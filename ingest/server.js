@@ -9,6 +9,11 @@ const PORT = process.env.PORT || 3002;
 
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
+// Express 5 leaves req.body undefined when there is no JSON body; routes expect an object.
+app.use((req, _res, next) => {
+  if (req.body === undefined) req.body = {};
+  next();
+});
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: 'ingest', date: new Date().toISOString() });
