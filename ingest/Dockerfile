@@ -1,4 +1,4 @@
-FROM node:20-alpine
+FROM node:24-alpine
 
 WORKDIR /app
 
@@ -10,7 +10,7 @@ COPY ingest/package.json ingest/package-lock.json* /app/ingest/
 
 WORKDIR /app/ingest
 # prisma is a devDependency; install all deps so generate + migrate work at runtime.
-RUN npm install \
+RUN npm ci \
   && npx prisma generate --schema=../backend/prisma/schema.prisma
 
 COPY ingest/ /app/ingest/

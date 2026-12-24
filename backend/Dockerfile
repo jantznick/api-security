@@ -1,4 +1,4 @@
-FROM node:20-alpine
+FROM node:24-alpine
 
 # Shared package for file: dependency (SF9 topology compare)
 COPY packages/shared /app/packages/shared
@@ -9,7 +9,7 @@ WORKDIR /app/backend
 # Install before NODE_ENV=production so prisma (devDependency) is available
 # for generate + migrate-on-boot (`npm start` → safe-migrate.js).
 # Railway auto-deploys on merge to main; migrations apply at container start.
-RUN npm install
+RUN npm ci
 
 COPY backend/ ./
 RUN npx prisma generate

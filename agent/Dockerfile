@@ -1,13 +1,13 @@
-FROM node:20-alpine
+FROM node:24-alpine
 
 WORKDIR /app
 
 # Shared package first so file: dependency resolves
 COPY packages/shared /app/packages/shared
-COPY agent/package.json /app/agent/package.json
+COPY agent/package.json agent/package-lock.json /app/agent/
 
 WORKDIR /app/agent
-RUN npm install --omit=dev
+RUN npm ci --omit=dev
 
 COPY agent/src /app/agent/src
 
