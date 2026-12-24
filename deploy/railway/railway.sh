@@ -58,9 +58,20 @@ add() { # "railway add" only knows the project linked to a folder
   rmdir "$d"
 }
 
+ids() { railway service list "${on[@]}" --json | jq -r '.[].id' | sort; }
+
+# Railway names every database "Postgres"; ours gets its own name so it can't be mistaken.
+new_database() {
+  local before after id; before=$(ids)
+  add --database postgres
+  after=$(ids); id=$(comm -13 <(echo "$before") <(echo "$after"))
+  [ "$(echo "$id" | grep -c .)" = 1 ] || { echo "can't tell which database is new"; exit 1; }
+  railway api 'mutation($id: String!, $n: String!) { serviceUpdate(id: $id, input: {name: $n}) { name } }' --raw-var "id=$id" --raw-var "n=$DB" >/dev/null
+}
+
 setup() {
   [ "$(stat -c %a "$SECRETS")" = 600 ] || { echo "$SECRETS must be mode 600"; exit 1; }
-  has_service "$DB" || add --database postgres
+  has_service "$DB" || new_database
   has_service "$APP" || add --service "$APP"
   local sid env
   sid=$(railway service list "${on[@]}" --json | jq -r --arg n "$APP" '.[] | select(.name==$n) | .id')
@@ -95,10 +106,12 @@ setup() {
 
 # Dumps hold customer accounts, so they are encrypted on disk. Restore: README.
 backup() {
-  if [ -z "$(railway ssh keys list 2>/dev/null | grep -i sha256)" ]; then
-    # Demo holds only test data. Production never deploys without a dump.
-    [ "$target" = demo ] && { echo "no SSH key on the Railway account: demo goes on without a dump"; return 0; }
-    echo "backup needs an SSH key on the Railway account (README, Backups)"; return 1
+  if ! railway ssh keys list 2>/dev/null | grep -qi sha256; then
+    # Hobby has no volume snapshots, so without SSH there is no backup at all.
+    if railway domain list "${on[@]}" --service "$APP" --json | grep -q "$SITE_DOMAIN"; then
+      echo "this copy is public and can't be backed up: add an SSH key to the Railway account (README, Backups)"; return 1
+    fi
+    echo "no backup: no SSH key on the Railway account, and this copy isn't public yet"; return 0
   fi
   local key=$HOME/.config/apiglimpse-backup.env db out list
   [ -f "$key" ] || ( umask 077; echo "BACKUP_PASSPHRASE=$(openssl rand -hex 32)" >"$key" )

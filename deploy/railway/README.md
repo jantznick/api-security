@@ -21,8 +21,7 @@ deploy/railway/railway.sh production deploy   # origin/main only
 migrations (`server/release.js`, before the new version gets traffic), waits for `/healthz`, then
 asks the running copy for every site (`smoke.mjs`). If any step fails, the old version stays up.
 
-The app keeps its tables in its own database, `apiglimpse`, on the Postgres server. Older
-databases on that server are left alone, and included in backups.
+The app keeps its tables in its own database, `apiglimpse`, on the Postgres server.
 
 ## Variables
 
@@ -60,11 +59,15 @@ collect have to go first. Keep the `mail.` and `_dmarc` records: email needs the
 `railway.sh TARGET backup` dumps every database over Railway's SSH (there is no public database
 port), encrypts it and checks it can be read. It keeps 30 days in
 `/mnt/media/b/glimpse/data/backups`. The passphrase is in `~/.config/apiglimpse-backup.env`;
-without it the dumps can't be opened. Railway's own daily volume backups are a second copy: turn
-them on under Postgres, Backups.
+without it the dumps can't be opened. Railway's own volume backups need the
+Pro plan.
 
 The dump goes over Railway's SSH, which needs a public key on the Railway account: the owner adds
-one at https://railway.com/account/ssh-keys. Until then production refuses to deploy.
+one at https://railway.com/account/ssh-keys. Without it there is no backup, and the script refuses to deploy a copy that
+has its public domain.
+
+Production also has an older database service called `Postgres`, from September 2026. It is off,
+nothing uses it, and the script never touches it. The app's database is `app-db`.
 
 Restore into a new database, look at it, then point `DATABASE_URL` at it:
 
