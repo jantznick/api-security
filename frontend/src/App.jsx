@@ -1,3 +1,4 @@
+import ErrorBoundary from './components/ErrorBoundary';
 import { useEffect } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { authAPI } from './api/api';
@@ -36,6 +37,7 @@ export default function App() {
   }, [setUser, setLoading]);
 
   return (
+    <ErrorBoundary>
     <AuthModalProvider>
       <ConfirmProvider>
         <AuthModal />
@@ -160,5 +162,6 @@ export default function App() {
       </Routes>
       </ConfirmProvider>
     </AuthModalProvider>
+    </ErrorBoundary>
   );
 }

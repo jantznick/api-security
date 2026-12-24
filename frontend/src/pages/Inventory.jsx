@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { billingAPI, inventoryAPI, projectsAPI } from '../api/api';
+import { PROTECT_BETA } from '../lib/features';
 import AppLayout from '../components/AppLayout';
 import Button from '../components/Button';
 import Card from '../components/Card';
@@ -345,17 +346,19 @@ export default function Inventory() {
         <Card className="mt-6 p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="text-sm font-semibold text-ink-900">Protect suggestions</h2>
+              <h2 className="text-sm font-semibold text-ink-900">Worth a look</h2>
               <p className="mt-1 text-xs text-ink-500">
-                Detect-only recommendations from inventory. Enable protect in settings to apply the
-                MVP rule across sensitive unauthenticated routes.
+                Endpoints that look sensitive and were called without a login. API Glimpse only
+                reports them; nothing is blocked.
               </p>
             </div>
-            <Link to={`${basePath}/settings`}>
-              <Button variant="secondary" className="min-h-9 px-3 py-1.5 text-sm">
-                Open protect settings
-              </Button>
-            </Link>
+            {PROTECT_BETA ? (
+              <Link to={`${basePath}/settings`}>
+                <Button variant="secondary" className="min-h-9 px-3 py-1.5 text-sm">
+                  Open protect settings
+                </Button>
+              </Link>
+            ) : null}
           </div>
           <ul className="mt-4 space-y-3">
             {policySuggestions.slice(0, 8).map((s) => (
@@ -372,7 +375,7 @@ export default function Inventory() {
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-ink-600">{s.reason}</p>
-                {s.rule?.match ? (
+                {PROTECT_BETA && s.rule?.match ? (
                   <p className="mt-1 font-mono text-xs text-ink-500">
                     {s.rule.action} · {s.rule.match.method} {s.rule.match.pathTemplate}
                   </p>

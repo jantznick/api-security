@@ -2,6 +2,8 @@ import express from 'express';
 import Stripe from 'stripe';
 import prisma from '../lib/prisma.js';
 import { requireAuth } from '../middleware/auth.js';
+import { parseLead, saveLead } from '../lib/leads.js';
+import { rateLimit } from '../lib/rateLimit.js';
 import {
   applyPlanToUser,
   DEFAULT_PLAN_SLUG,
@@ -208,60 +210,28 @@ router.get('/me', requireAuth, async (req, res) => {
   }
 });
 
+const limitContact = rateLimit({ name: 'contact', windowMs: 60 * 60_000, max: 5, byEmail: true });
+
 /**
- * POST /api/billing/contact-sales — public contact form for Enterprise / contact-sales plans.
- * Optional session: attaches userId when logged in.
- * Body: { name, email, company?, message?, planSlug?, source? }
+ * POST /api/billing/contact-sales — public contact form (Enterprise and general questions).
+ * Optional session: attaches userId when logged in. Saves a lead; see lib/leads.js for the
+ * checks and for who gets told.
+ * Body: { name, email, company?, message?, planSlug?, source?, website?, elapsedMs? }
  */
-router.post('/contact-sales', async (req, res) => {
+router.post('/contact-sales', limitContact, async (req, res) => {
   try {
-    const name = String(req.body?.name || '').trim();
-    const email = String(req.body?.email || '').trim().toLowerCase();
-    const company = String(req.body?.company || '').trim() || null;
-    const message = String(req.body?.message || '').trim() || null;
-    const planSlug = String(req.body?.planSlug || '')
-      .trim()
-      .toLowerCase() || null;
-    const sourceRaw = String(req.body?.source || 'billing').trim().toLowerCase();
-    const source = ['billing', 'marketing', 'other'].includes(sourceRaw)
-      ? sourceRaw
-      : 'billing';
-
-    if (!name || name.length > 200) {
-      res.status(400).json({ error: 'Name is required' });
+    const parsed = parseLead(req.body);
+    if (parsed.error) {
+      res.status(400).json({ error: parsed.error });
       return;
     }
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 320) {
-      res.status(400).json({ error: 'A valid email is required' });
+    if (parsed.spam) {
+      // Look like success so the bot moves on.
+      console.warn('[contact] honeypot filled, not saved');
+      res.status(201).json({ ok: true });
       return;
     }
-    if (company && company.length > 200) {
-      res.status(400).json({ error: 'Company is too long' });
-      return;
-    }
-    if (message && message.length > 5000) {
-      res.status(400).json({ error: 'Message is too long' });
-      return;
-    }
-
-    const userId = req.session?.userId || null;
-
-    const lead = await prisma.contactLead.create({
-      data: {
-        name,
-        email,
-        company,
-        message,
-        planSlug,
-        userId,
-        source,
-      },
-      select: {
-        id: true,
-        createdAt: true,
-      },
-    });
-
+    const lead = await saveLead({ ...parsed.lead, userId: req.session?.userId || null });
     res.status(201).json({ ok: true, id: lead.id, createdAt: lead.createdAt });
   } catch (error) {
     console.error('Contact sales submit error:', error);
@@ -292,7 +262,7 @@ router.post('/checkout', requireAuth, async (req, res) => {
     if (!priceId) {
       res.status(400).json({
         error:
-          'No Stripe price configured for this plan. Set Plan.stripePriceId in /admin or STRIPE_PRICE_PRO on Railway core.',
+          'This plan cannot be bought online yet. Contact us and we will set it up.',
       });
       return;
     }

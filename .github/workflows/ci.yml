@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dir: [backend, frontend, packages/shared, packages/middleware, packages/fastify, packages/nestjs, packages/next, packages/gateway-proxy]
+        dir: [backend, frontend, server, packages/shared, packages/middleware, packages/fastify, packages/nestjs, packages/next, packages/gateway-proxy]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,6 +26,7 @@ jobs:
         if: startsWith(matrix.dir, 'packages/')
         run: for d in shared middleware fastify; do (cd packages/$d && npm ci); done
       - name: Install
+        if: matrix.dir != 'server'
         working-directory: ${{ matrix.dir }}
         run: npm ci
       - name: Prisma client
@@ -63,3 +64,4 @@ jobs:
           docker build -f backend/Dockerfile -t ag-core .
           docker build -f ingest/Dockerfile -t ag-ingest .
           docker build -f agent/Dockerfile -t ag-collect .
+          docker build -f deploy/app.Dockerfile -t ag-app .

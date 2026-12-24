@@ -54,7 +54,7 @@ function emailLayout({ title, preheader, bodyHtml }) {
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;">
           <tr>
             <td style="padding-bottom:20px;text-align:center;">
-              <span style="display:inline-block;width:36px;height:36px;line-height:36px;border-radius:8px;background-color:${BRAND.pine700};color:${BRAND.white};font-size:13px;font-weight:700;">AS</span>
+              <span style="display:inline-block;width:36px;height:36px;line-height:36px;border-radius:8px;background-color:${BRAND.pine700};color:${BRAND.white};font-size:13px;font-weight:700;">AG</span>
               <p style="margin:10px 0 0;font-size:18px;font-weight:600;color:${BRAND.pine900};">${escapeHtml(APP_NAME)}</p>
             </td>
           </tr>
@@ -155,4 +155,28 @@ Accept the invite: ${inviteUrl}
 This invite expires in ${expiresDays} days.`;
 
   return { html, text };
+}
+
+export function leadEmail({ name, email, company, message, planSlug, source }) {
+  const rows = [
+    ['Name', name],
+    ['Email', email],
+    ['Company', company],
+    ['Plan', planSlug],
+    ['Came from', source],
+    ['Message', message],
+  ].filter(([, v]) => v);
+  const html = emailLayout({
+    title: 'New lead',
+    bodyHtml: `
+      <h1 style="margin:0 0 12px;font-size:22px;font-weight:600;color:${BRAND.pine900};">New lead</h1>
+      ${rows
+        .map(
+          ([k, v]) =>
+            `<p style="margin:0 0 10px;font-size:15px;line-height:1.6;color:#3d5248;white-space:pre-wrap;"><strong>${k}:</strong> ${escapeHtml(v)}</p>`,
+        )
+        .join('')}
+    `,
+  });
+  return { html, text: rows.map(([k, v]) => `${k}: ${v}`).join('\n') };
 }

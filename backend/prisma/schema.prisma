@@ -87,6 +87,22 @@ model ContactLead {
   @@index([planSlug])
 }
 
+/// Daily counts for the public site: how many page views, sign-ups and leads each ad or link
+/// brought. Totals only; nothing here is about one visitor (see lib/funnel.js).
+model FunnelDay {
+  day      DateTime @db.Date
+  /// view | sign_up | contact
+  event    String
+  /// The page the visit started on
+  page     String
+  /// utm_source and utm_campaign, cleaned; "direct" / "none" without them
+  source   String
+  campaign String
+  count    Int      @default(0)
+
+  @@id([day, event, page, source, campaign])
+}
+
 model MagicToken {
   id        String   @id @default(uuid())
   /// SHA-256 hash, never the raw value. Codes are hashed together with the email.

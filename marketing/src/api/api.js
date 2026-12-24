@@ -88,3 +88,14 @@ export const billingAPI = {
       body: JSON.stringify(body),
     }),
 };
+
+/** Adds one to a daily total (see lib/track.js). Never throws; nothing waits for it. */
+export function sendFunnel(body) {
+  fetch(`${API_BASE}/funnel`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    credentials: 'omit',
+    keepalive: true,
+  }).catch(() => {});
+}

@@ -12,7 +12,7 @@ const steps = [
   {
     n: '02',
     title: 'Add a connector',
-    body: 'Install a connector for your stack (Express, Nest, FastAPI, Spring, ASP.NET, Nginx/Kong, and more). Set your API key and API Glimpse URL, then mount it. Details are in the docs.',
+    body: 'Install the middleware for Express, Fastify, NestJS or Next.js. Set your API key and API Glimpse URL, then mount it. Details are in the docs.',
     cta: { href: integratingDocsUrl, label: 'Install guide →' },
   },
   {

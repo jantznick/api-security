@@ -17,16 +17,18 @@ Your app
 | [Fastify](#fastify) | Available | `npm install @apiglimpse/fastify` |
 | [NestJS](#nestjs) | Available | `npm install @apiglimpse/nestjs` |
 | [Next.js](#nextjs) | Available | `npm install @apiglimpse/next` |
-| [FastAPI](#fastapi) | Available | `pip install apiglimpse` |
-| [Django](#django) | Available | `pip install "apiglimpse[django]"` |
-| [Flask](#flask) | Available | `pip install "apiglimpse[flask]"` |
-| [Go (chi)](#go-chi) | Available | `go get …/connectors/go/apiglimpse` |
-| [Spring Boot](#spring-boot) | Available | Maven starter |
-| [ASP.NET Core](#aspnet-core) | Available | `ApiGlimpse.AspNetCore` |
-| [Node gateway sidecar](#node-gateway-sidecar) | Available | `@apiglimpse/gateway-proxy` |
-| Nginx (OpenResty) | Available | See repo `docs/GATEWAY_NGINX.md` |
-| Kong | Available | See repo `docs/GATEWAY_KONG.md` |
+| [FastAPI](#fastapi) | Coming soon | `pip install apiglimpse` |
+| [Django](#django) | Coming soon | `pip install "apiglimpse[django]"` |
+| [Flask](#flask) | Coming soon | `pip install "apiglimpse[flask]"` |
+| [Go (chi)](#go-chi) | Coming soon | `go get …/connectors/go/apiglimpse` |
+| [Spring Boot](#spring-boot) | Coming soon | Maven starter |
+| [ASP.NET Core](#aspnet-core) | Coming soon | `ApiGlimpse.AspNetCore` |
+| [Node gateway sidecar](#node-gateway-sidecar) | Coming soon | `@apiglimpse/gateway-proxy` |
+| Nginx (OpenResty) | Coming soon | See repo `docs/GATEWAY_NGINX.md` |
+| Kong | Coming soon | See repo `docs/GATEWAY_KONG.md` |
 | Hono | Coming soon | — |
+
+Setup notes for connectors marked "Coming soon" are below so you can see what is planned; their packages are not published yet.
 
 All connectors send the same samples to `https://collect.apiglimpse.com` (one hosted collector).
 
@@ -140,7 +142,7 @@ main();
 ### What gets captured
 
 - Method, path, status, latency, content-types, auth mode hints
-- Truncated / redacted body field names and types
+- Body field names and types. A value that looks like an email, phone, card, SSN or JWT is sent as that word, never as the value
 - Sensitive headers (`authorization`, cookies) are removed before data leaves your app
 
 API Glimpse stores inferred schemas and tags — not long-lived raw request bodies.

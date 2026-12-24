@@ -85,18 +85,24 @@ setup() {
   echo "$target is set up"
 }
 
+# Dumps hold customer accounts, so they are encrypted on disk. Restore: README.
 backup() {
-  mkdir -p "$BACKUPS"; chmod 700 "$BACKUPS"
-  local db out list
+  local key=$HOME/.config/apiglimpse-backup.env db out list
+  [ -f "$key" ] || ( umask 077; echo "BACKUP_PASSPHRASE=$(openssl rand -hex 32)" >"$key" )
+  mkdir -p "$BACKUPS"
   list=$(railway ssh "${on[@]}" --service "$DB" -- psql -U postgres -Atc "'select datname from pg_database where not datistemplate'" | tr -d '\r' | grep -E '^[a-z_]+$')
   for db in $list; do
-    out="$BACKUPS/$target-$db-$(date +%Y%m%d-%H%M%S).dump.b64"
-    railway ssh "${on[@]}" --service "$DB" -- sh -c "'pg_dump -U postgres -Fc $db | base64'" >"$out"
-    base64 -di "$out" >"${out%.b64}" && rm "$out"
-    docker run --rm -i postgres:18-alpine pg_restore -l <"${out%.b64}" >/dev/null || { echo "$db: dump is not readable"; return 1; }
-    chmod 600 "${out%.b64}"
-    echo "backup ${out%.b64} ($(stat -c %s "${out%.b64}") bytes)"
+    out="$BACKUPS/$target-$db-$(date +%Y%m%d-%H%M%S).dump.enc"
+    ( set -a; . "$key"; set +a
+      railway ssh "${on[@]}" --service "$DB" -- sh -c "'pg_dump -U postgres -Fc $db | base64'" | base64 -di \
+        | openssl enc -aes-256-cbc -pbkdf2 -pass env:BACKUP_PASSPHRASE -out "$out"
+      openssl enc -d -aes-256-cbc -pbkdf2 -pass env:BACKUP_PASSPHRASE -in "$out" \
+        | docker run --rm -i postgres:18-alpine pg_restore -l >/dev/null
+    ) || { echo "$db: dump is not readable"; return 1; }
+    echo "backup $out ($(stat -c %s "$out") bytes)"
   done
+  # The privacy page promises old copies go: keep 30 days of this target's dumps.
+  find "$BACKUPS" -maxdepth 1 -name "$target-*.dump.enc" -mtime +30 -delete
 }
 
 url() { railway domain list "${on[@]}" --service "$APP" --json | grep -oE '[a-z0-9-]+\.up\.railway\.app' | head -1; }

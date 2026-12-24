@@ -18,6 +18,7 @@ import prisma from './prisma.js';
 export const SEAT_LIMITS = Object.freeze({
   free: 3,
   pro: null,
+  enterprise: null,
 });
 
 export const FALLBACK_PLANS = Object.freeze({
@@ -46,6 +47,20 @@ export const FALLBACK_PLANS = Object.freeze({
     contactUrl: null,
     active: true,
     sortOrder: 10,
+  }),
+  // No price and no limits shown: both are agreed with sales.
+  enterprise: Object.freeze({
+    slug: 'enterprise',
+    name: 'Enterprise',
+    description: 'For larger teams. Limits, terms and rollout help agreed with you.',
+    endpointLimit: null,
+    seatLimit: SEAT_LIMITS.enterprise,
+    priceCentsMonthly: 0,
+    stripePriceId: null,
+    contactSales: true,
+    contactUrl: null,
+    active: true,
+    sortOrder: 20,
   }),
 });
 
@@ -84,9 +99,9 @@ function seatLimitForSlug(slug) {
   return SEAT_LIMITS.free;
 }
 
-/** Ensure Free/Pro rows exist (idempotent). Safe to call on boot or first admin load. */
+/** Ensure Free/Pro/Enterprise rows exist (idempotent). Safe to call on boot or first admin load. */
 export async function ensureDefaultPlans() {
-  const defaults = [FALLBACK_PLANS.free, FALLBACK_PLANS.pro];
+  const defaults = Object.values(FALLBACK_PLANS);
   for (const plan of defaults) {
     await prisma.plan.upsert({
       where: { slug: plan.slug },
@@ -300,7 +315,8 @@ export async function resolveStripePriceId(planSlug = 'pro') {
 
 /**
  * Public contact URL for a contact-sales plan.
- * Prefers plan.contactUrl, then CONTACT_SALES_URL / CONTACT_SALES_EMAIL, then mailto:ADMIN_EMAIL.
+ * Prefers plan.contactUrl, then CONTACT_SALES_URL / CONTACT_SALES_EMAIL. Null means the in-app
+ * form. This is public, so it never falls back to ADMIN_EMAIL.
  */
 export function resolveContactSalesUrl(plan) {
   if (!plan?.contactSales) return null;
@@ -308,8 +324,7 @@ export function resolveContactSalesUrl(plan) {
   if (fromPlan) return fromPlan;
   const envUrl = process.env.CONTACT_SALES_URL?.trim();
   if (envUrl) return envUrl;
-  const email =
-    process.env.CONTACT_SALES_EMAIL?.trim() || process.env.ADMIN_EMAIL?.trim();
+  const email = process.env.CONTACT_SALES_EMAIL?.trim();
   if (email) {
     const subject = encodeURIComponent(
       `API Glimpse — ${plan.name || 'Enterprise'} inquiry`,
@@ -324,5 +339,5 @@ export function isStripeConfigured() {
 }
 
 export function stripeUnavailableMessage() {
-  return 'Stripe is not configured. Set STRIPE_SECRET_KEY on the Railway core service.';
+  return 'Online payment is not switched on yet.';
 }

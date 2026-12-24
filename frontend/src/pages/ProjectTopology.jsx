@@ -438,7 +438,7 @@ export default function ProjectTopology() {
         <Card className="mt-6 border-signal-600/20 bg-signal-50/40 p-4">
           <h2 className="text-sm font-semibold text-ink-900">Acme live demo</h2>
           <p className="mt-1 text-xs text-ink-600">
-            Hosted stack on Railway. Run traffic against storefront-api, then refresh compare above.
+            Run traffic against storefront-api, then refresh compare above.
           </p>
           <ul className="mt-3 space-y-1 text-sm">
             <li>

@@ -4,15 +4,11 @@ A full private copy of the product for testing before launch. **Never opened to 
 names exist only in the home Pi-hole, Caddy serves them with Cloudflare DNS certificates, and
 no container publishes a host port. It does not use Railway or Render.
 
-| Name | Container | What |
-|------|-----------|------|
-| `apiglimpse.jantz.me` | `ag-web` | Marketing site |
-| `app.apiglimpse.jantz.me` | `ag-web` | Dashboard |
-| `docs.apiglimpse.jantz.me` | `ag-web` | Developer docs |
-| `api.apiglimpse.jantz.me` | `ag-core` (3001) | Core API: accounts, projects, inventory reads |
-| `collect.apiglimpse.jantz.me` | `ag-collect` (8080) | Collector the connectors send samples to |
-| (internal only) | `ag-ingest` (3002) | Ingest API, called by the collector |
-| (internal only) | `ag-db` | Postgres 16, volume `apiglimpse_postgres_data` |
+One container, `ag-app`, runs the same image as Railway and answers by host name:
+`apiglimpse.jantz.me` (marketing), `app.` (dashboard), `docs.`, `api.` (accounts, projects,
+inventory) and `collect.` (where connectors send samples). `ag-db` is Postgres 16 on the volume
+`apiglimpse_postgres_data`. Caddy still calls the old names `ag-web`, `ag-core` and `ag-collect`,
+which are aliases of `ag-app`.
 
 Same host layout as production (`apiglimpse.com`, `app.`, `api.`, `collect.`, `docs.`), so the
 cross-subdomain session cookie (`COOKIE_DOMAIN=.apiglimpse.jantz.me`) and CORS are tested the
@@ -26,13 +22,13 @@ same way they will run live. Change `HOME_DOMAIN` to run it under another name.
    them up**; then check `dig @192.168.1.1 NAME A` and `TYPE65` (NOERROR, not NXDOMAIN).
 3. Caddy: back up the Caddyfile, add the three site blocks (see `/mnt/media/b/caddy/Caddyfile`,
    "API Glimpse"), `caddy validate`, then `/mnt/media/b/caddy/reload.sh`.
-4. Start: `docker compose up -d --build` in this folder. Core and ingest run
-   `prisma migrate deploy` on start.
+4. Start: `docker compose up -d --build` in this folder. Migrations run
+   when `ag-app` starts.
 
 ## Signing in
 
 There is no email provider here (`AUTH_LOG_CODES=true`): sign-in codes and team invite links are
-written to the core log: `docker logs --tail 30 ag-core`. Password sign-up works without email.
+written to the app log: `docker logs --tail 30 ag-app`. Password sign-up works without email.
 
 ## End-to-end test
 

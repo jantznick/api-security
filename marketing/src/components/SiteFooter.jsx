@@ -53,8 +53,14 @@ export default function SiteFooter() {
           </div>
           <div className="flex min-w-[7rem] flex-col gap-2.5">
             <span className="font-display text-xs font-semibold uppercase tracking-[0.12em] text-ink">
-              Legal
+              Company
             </span>
+            <Link
+              to="/contact"
+              className="text-muted transition-colors hover:text-ink"
+            >
+              Contact sales
+            </Link>
             <Link
               to="/privacy"
               className="text-muted transition-colors hover:text-ink"

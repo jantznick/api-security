@@ -1,0 +1,88 @@
+# API Glimpse on Railway
+
+One `app` service and one Postgres, on the Hobby plan. The app is the same image the home copy
+runs (`deploy/app.Dockerfile`): a single Node process that serves the API, the collector, the
+marketing site, the dashboard and the docs, chosen by host name. The ingest API listens only
+inside the container.
+
+There are two projects (`targets.env`): **demo** for trying a release, **production** for the
+public site. `railway.sh TARGET COMMAND` does all the work; it never deletes anything.
+
+## Deploy
+
+```sh
+deploy/railway/railway.sh demo setup      # once, and again after changing a variable
+deploy/railway/railway.sh demo deploy
+deploy/railway/railway.sh demo stop       # when done testing, so it costs nothing
+deploy/railway/railway.sh production deploy   # origin/main only
+```
+
+`deploy` runs the security check, starts Postgres if it is off, takes a backup, builds, runs the
+migrations (`server/release.js`, before the new version gets traffic), waits for `/healthz`, then
+asks the running copy for every site (`smoke.mjs`). If any step fails, the old version stays up.
+
+The app keeps its tables in its own database, `apiglimpse`, on the Postgres server. Older
+databases on that server are left alone, and included in backups.
+
+## Variables
+
+Values come from `~/.config/apiglimpse-prod.env` (mode 600). `setup` writes them to Railway.
+
+| Variable | Needed | Without it |
+|---|---|---|
+| `ADMIN_EMAIL` | yes | nobody can open `/admin` |
+| `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | yes | no sign-in codes or team invites; password sign-up still works |
+| `COMPANY_API_TOKEN` | for lead alerts | `/api/company/*` answers 404; leads are still saved and listed in `/admin` |
+| `LEGAL_REVIEWED=yes` | before launch | Privacy and Terms say "Draft, waiting for review" |
+| `FUNNEL_TRACKING=on` | when ads start | visits and sign-ups are not counted |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO` | to sell Pro | the pricing page says upgrades open soon |
+| `LEADS_NOTIFY_EMAIL` | optional | no email copy of each lead |
+
+Made by `setup`: `SESSION_SECRET` and `PREVIEW_TOKEN` (once, then kept), `DATABASE_URL`, the host
+names, `CLIENT_IP_HEADER`, and `NOINDEX` on demo.
+
+## Trying it before DNS
+
+Railway gives the service one address, but the app answers by host name. A request with the
+headers `x-preview-host: app.apiglimpse.com` and `x-preview-token: $PREVIEW_TOKEN` is served as
+that host. `railway.sh TARGET smoke` checks them all this way.
+
+## Domains
+
+Hobby allows two custom domains on a service, so the app has one wildcard, `*.apiglimpse.com`
+(www, app, api, collect, docs), and the bare `apiglimpse.com` is forwarded to
+`https://www.apiglimpse.com` at the registrar. `railway domain "*.apiglimpse.com"` prints the
+records to add. Specific records win over a wildcard, so old ones for www, app, docs, api and
+collect have to go first. Keep the `mail.` and `_dmarc` records: email needs them.
+
+## Backups
+
+`railway.sh TARGET backup` dumps every database over Railway's SSH (there is no public database
+port), encrypts it and checks it can be read. It keeps 30 days in
+`/mnt/media/b/glimpse/data/backups`. The passphrase is in `~/.config/apiglimpse-backup.env`;
+without it the dumps can't be opened. Railway's own daily volume backups are a second copy: turn
+them on under Postgres, Backups.
+
+Restore into a new database, look at it, then point `DATABASE_URL` at it:
+
+```sh
+. ~/.config/apiglimpse-backup.env; export BACKUP_PASSPHRASE
+openssl enc -d -aes-256-cbc -pbkdf2 -pass env:BACKUP_PASSPHRASE -in FILE.dump.enc > /tmp/ag.dump
+pg_restore --no-owner -d "$NEW_DATABASE_URL" /tmp/ag.dump && rm /tmp/ag.dump
+```
+
+## Rollback
+
+`railway.sh TARGET rollback` puts the previous image back. Migrations are not undone; they are
+written to only add, so the older version keeps working. If one isn't, restore a dump.
+
+## Cost
+
+Usage is billed by the minute: memory $10 per GB-month, CPU $20 per vCPU-month, volume $0.15 per
+GB-month, traffic out $0.05 per GB. The $5 plan fee includes $5 of usage.
+`railway.sh TARGET status` shows what was really used.
+
+## Lead alerts
+
+`deploy/company/leads.py` runs on the company's machine, asks the app for new contact messages
+and posts each one to the company chat. The app never calls in. Try it with `--dry-run`.
