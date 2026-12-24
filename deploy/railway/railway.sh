@@ -52,18 +52,37 @@ wait_for() { # service, deployment id
   echo "$1: still ${s:-unknown} after 20 minutes"; return 1
 }
 
+add() { # "railway add" only knows the project linked to a folder
+  local d; d=$(mktemp -d)
+  ( cd "$d" && railway link "${on[@]}" --json >/dev/null && railway add "$@" --json >/dev/null )
+  rmdir "$d"
+}
+
+ids() { railway service list "${on[@]}" --json | jq -r '.[].id' | sort; }
+
+# Railway names every database "Postgres"; ours gets its own name so it can't be mistaken.
+new_database() {
+  local before after id; before=$(ids)
+  add --database postgres
+  after=$(ids); id=$(comm -13 <(echo "$before") <(echo "$after"))
+  [ "$(echo "$id" | grep -c .)" = 1 ] || { echo "can't tell which database is new"; exit 1; }
+  railway api 'mutation($id: String!, $n: String!) { serviceUpdate(id: $id, input: {name: $n}) { name } }' --raw-var "id=$id" --raw-var "n=$DB" >/dev/null
+}
+
 setup() {
   [ "$(stat -c %a "$SECRETS")" = 600 ] || { echo "$SECRETS must be mode 600"; exit 1; }
-  has_service "$DB" || railway add --project "$PROJECT" --environment production --database postgres --json >/dev/null
-  has_service "$APP" || railway add --project "$PROJECT" --environment production --service "$APP" --json >/dev/null
-  railway environment edit "${on[@]}" --message "API Glimpse app settings" \
-    --service-config "$APP" build.builder DOCKERFILE \
-    --service-config "$APP" build.dockerfilePath deploy/app.Dockerfile \
-    --service-config "$APP" deploy.preDeployCommand "node server/release.js" \
-    --service-config "$APP" deploy.healthcheckPath /healthz \
-    --service-config "$APP" deploy.healthcheckTimeout 120 \
-    --service-config "$APP" deploy.restartPolicyType ON_FAILURE \
-    --service-config "$APP" deploy.restartPolicyMaxRetries 5 >/dev/null
+  has_service "$DB" || new_database
+  has_service "$APP" || add --service "$APP"
+  local sid env
+  sid=$(railway service list "${on[@]}" --json | jq -r --arg n "$APP" '.[] | select(.name==$n) | .id')
+  env=$(railway api 'query($p: String!) { project(id: $p) { environments { edges { node { id name } } } } }' --var "p=$PROJECT" \
+    | jq -r '.data.project.environments.edges[].node | select(.name=="production") | .id')
+  railway api 'mutation($s: String!, $e: String!, $i: ServiceInstanceUpdateInput!) { serviceInstanceUpdate(serviceId: $s, environmentId: $e, input: $i) }' \
+    --variables "$(jq -n --arg s "$sid" --arg e "$env" '{s: $s, e: $e, i: {
+      dockerfilePath: "deploy/app.Dockerfile",
+      preDeployCommand: ["node server/release.js"],
+      healthcheckPath: "/healthz", healthcheckTimeout: 120,
+      restartPolicyType: "ON_FAILURE", restartPolicyMaxRetries: 5}}')" | jq -e '.data.serviceInstanceUpdate' >/dev/null
 
   put SITE_DOMAIN "$SITE_DOMAIN"; put MARKETING_HOST "$MARKETING_HOST"
   put MARKETING_URL "https://$MARKETING_HOST"
@@ -85,18 +104,31 @@ setup() {
   echo "$target is set up"
 }
 
+# Dumps hold customer accounts, so they are encrypted on disk. Restore: README.
 backup() {
-  mkdir -p "$BACKUPS"; chmod 700 "$BACKUPS"
-  local db out list
+  if ! railway ssh keys list 2>/dev/null | grep -qi sha256; then
+    # Hobby has no volume snapshots, so without SSH there is no backup at all.
+    if railway domain list "${on[@]}" --service "$APP" --json | grep -q "$SITE_DOMAIN"; then
+      echo "this copy is public and can't be backed up: add an SSH key to the Railway account (README, Backups)"; return 1
+    fi
+    echo "no backup: no SSH key on the Railway account, and this copy isn't public yet"; return 0
+  fi
+  local key=$HOME/.config/apiglimpse-backup.env db out list
+  [ -f "$key" ] || ( umask 077; echo "BACKUP_PASSPHRASE=$(openssl rand -hex 32)" >"$key" )
+  mkdir -p "$BACKUPS"
   list=$(railway ssh "${on[@]}" --service "$DB" -- psql -U postgres -Atc "'select datname from pg_database where not datistemplate'" | tr -d '\r' | grep -E '^[a-z_]+$')
   for db in $list; do
-    out="$BACKUPS/$target-$db-$(date +%Y%m%d-%H%M%S).dump.b64"
-    railway ssh "${on[@]}" --service "$DB" -- sh -c "'pg_dump -U postgres -Fc $db | base64'" >"$out"
-    base64 -di "$out" >"${out%.b64}" && rm "$out"
-    docker run --rm -i postgres:18-alpine pg_restore -l <"${out%.b64}" >/dev/null || { echo "$db: dump is not readable"; return 1; }
-    chmod 600 "${out%.b64}"
-    echo "backup ${out%.b64} ($(stat -c %s "${out%.b64}") bytes)"
+    out="$BACKUPS/$target-$db-$(date +%Y%m%d-%H%M%S).dump.enc"
+    ( set -a; . "$key"; set +a
+      railway ssh "${on[@]}" --service "$DB" -- sh -c "'pg_dump -U postgres -Fc $db | base64'" | base64 -di \
+        | openssl enc -aes-256-cbc -pbkdf2 -pass env:BACKUP_PASSPHRASE -out "$out"
+      openssl enc -d -aes-256-cbc -pbkdf2 -pass env:BACKUP_PASSPHRASE -in "$out" \
+        | docker run --rm -i postgres:18-alpine pg_restore -l >/dev/null
+    ) || { echo "$db: dump is not readable"; return 1; }
+    echo "backup $out ($(stat -c %s "$out") bytes)"
   done
+  # The privacy page promises old copies go: keep 30 days of this target's dumps.
+  find "$BACKUPS" -maxdepth 1 -name "$target-*.dump.enc" -mtime +30 -delete
 }
 
 url() { railway domain list "${on[@]}" --service "$APP" --json | grep -oE '[a-z0-9-]+\.up\.railway\.app' | head -1; }

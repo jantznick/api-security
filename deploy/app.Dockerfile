@@ -5,6 +5,8 @@
 FROM node:24-alpine AS sites
 ARG SITE_DOMAIN=apiglimpse.com
 ARG MARKETING_HOST=www.apiglimpse.com
+# yes once the owner has approved the Privacy and Terms text
+ARG LEGAL_REVIEWED=no
 WORKDIR /src
 COPY marketing/package.json marketing/package-lock.json marketing/
 COPY frontend/package.json frontend/package-lock.json frontend/
@@ -14,7 +16,8 @@ COPY marketing/ marketing/
 COPY frontend/ frontend/
 COPY docs-site/ docs-site/
 COPY server/precompress.js server/package.json server/
-ENV VITE_API_URL=https://api.${SITE_DOMAIN} \
+ENV VITE_LEGAL_REVIEWED=${LEGAL_REVIEWED} \
+    VITE_API_URL=https://api.${SITE_DOMAIN} \
     VITE_APP_URL=https://app.${SITE_DOMAIN} \
     VITE_DOCS_URL=https://docs.${SITE_DOMAIN} \
     VITE_COLLECT_URL=https://collect.${SITE_DOMAIN} \

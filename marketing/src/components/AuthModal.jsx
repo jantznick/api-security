@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { authAPI } from '../api/api';
 import { APP_TAGLINE } from '../lib/brand';
+import { trackSignUp } from '../lib/track';
 import { useAuthModal } from '../context/AuthModalContext';
 import { resolvePostAuthRedirect } from '../lib/urls';
 
@@ -77,7 +78,8 @@ export default function AuthModal() {
 
     authAPI
       .loginWithMagicToken(token)
-      .then(() => {
+      .then((data) => {
+        trackSignUp(data);
         setSearchParams(
           (prev) => {
             const next = new URLSearchParams(prev);
@@ -161,6 +163,7 @@ export default function AuthModal() {
     try {
       if (isRegister) {
         await authAPI.register(email, password);
+        trackSignUp();
       } else {
         await authAPI.login(email, password);
       }
@@ -193,7 +196,7 @@ export default function AuthModal() {
     setLoading(true);
     setError('');
     try {
-      await authAPI.loginWithMagicToken(code, email);
+      trackSignUp(await authAPI.loginWithMagicToken(code, email));
       goToApp(redirectTo);
     } catch (err) {
       setError(err.message);

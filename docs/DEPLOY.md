@@ -1,5 +1,7 @@
 # Deploy API Glimpse
 
+> **Out of date for hosting.** Deploy with [deploy/railway/README.md](../deploy/railway/README.md). The steps below describe the older setup of four Railway services and three Render sites; the npm and connector parts still apply.
+
 End-to-end checklist for Nick: **Railway** (Postgres, ingest, core, agent) → **Render** (dashboard, marketing, docs) → **DNS** → **npm** → **verify**.
 
 Platform URLs (`*.up.railway.app`, `*.onrender.com`) are fine until custom domains on **apiglimpse.com** are attached. Same wiring either way.

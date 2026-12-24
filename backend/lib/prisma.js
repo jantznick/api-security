@@ -20,11 +20,9 @@ function databaseUrl() {
   }
 }
 
-const prisma = new PrismaClient({
-  datasources: {
-    db: { url: databaseUrl() },
-  },
-});
+const url = databaseUrl();
+// Without a URL (unit tests) the client is made but any query fails.
+const prisma = new PrismaClient(url ? { datasources: { db: { url } } } : {});
 
 // Lets ingest reuse this client in the single-service build (server/index.js).
 globalThis.__apiglimpsePrisma = prisma;

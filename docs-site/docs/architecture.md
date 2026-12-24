@@ -14,7 +14,7 @@ Your app
 
 | Piece | Role |
 | --- | --- |
-| **Connector** | Samples requests in your app (or at the gateway); sends batches in the background. Supported stacks today include Express, Fastify, NestJS, Next.js, FastAPI, Django, Flask, Go (chi), Spring Boot, ASP.NET Core, Nginx/OpenResty, Kong, and a Node gateway sidecar. See [Connectors](/integrating#connectors). |
+| **Connector** | Samples requests in your app (or at the gateway); sends batches in the background. Works today with Express, Fastify, NestJS and Next.js; others are coming. See [Connectors](/integrating#connectors). |
 | **API Glimpse** (`collect.apiglimpse.com`) | Accepts batches with your service API key; aggregates per service |
 | **API and store** | Saves endpoints, schemas, and tags; serves the dashboard and APIs |
 | **Dashboard** (`app.apiglimpse.com`) | Orgs, projects, services, API keys, endpoints, endpoint detail |
@@ -25,7 +25,7 @@ Your app talks to the `collect` URL. Reading endpoints and managing keys goes th
 
 ### Connector
 
-Captures method, path, status, latency, header names, and truncated body field names/types. Removes secrets. Buffers and sends asynchronously so sampling stays off the critical request path. If API Glimpse is unreachable, samples are dropped and your app keeps serving traffic.
+Captures method, path, status, latency, header names, and body field names and types. Values never leave your app. Buffers and sends asynchronously so sampling stays off the critical request path. If API Glimpse is unreachable, samples are dropped and your app keeps serving traffic.
 
 See [Connectors](/integrating#connectors) for what is available now and what is coming soon.
 

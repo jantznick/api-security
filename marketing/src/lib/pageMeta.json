@@ -15,6 +15,14 @@
     "title": "Pricing | API Glimpse",
     "description": "Start free, move to Pro as your API grows, or talk to sales about Enterprise."
   },
+  "/contact": {
+    "title": "Contact sales | API Glimpse",
+    "description": "Ask about Enterprise, limits or anything else. A person replies."
+  },
+  "/api-inventory": {
+    "title": "Find every endpoint your API really serves | API Glimpse",
+    "description": "Add one middleware to your Node app and see every endpoint, its fields, and where emails, tokens and card numbers show up."
+  },
   "/privacy": {
     "title": "Privacy | API Glimpse",
     "description": "What API Glimpse collects, what it never stores, and how to delete it."

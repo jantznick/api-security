@@ -8,7 +8,7 @@ const steps = [
   {
     n: '01',
     title: 'Add a connector',
-    body: 'Install a connector for your stack—Express, Nest, FastAPI, Spring, ASP.NET, Nginx/Kong, and more. Set your API key and API Glimpse URL.',
+    body: 'Install the middleware for Express, Fastify, NestJS or Next.js. Set your API key and the API Glimpse URL.',
   },
   {
     n: '02',
@@ -27,16 +27,18 @@ const connectorsAvailable = [
   { name: 'Fastify' },
   { name: 'NestJS' },
   { name: 'Next.js' },
-  { name: 'FastAPI' },
-  { name: 'Django / Flask' },
-  { name: 'Go (chi)' },
-  { name: 'Spring Boot' },
-  { name: 'ASP.NET Core' },
-  { name: 'Nginx / Kong' },
-  { name: 'Node gateway sidecar' },
 ];
 
-const connectorsSoon = ['Hono', 'Envoy'];
+const connectorsSoon = [
+  'FastAPI',
+  'Django / Flask',
+  'Go (chi)',
+  'Spring Boot',
+  'ASP.NET Core',
+  'Nginx / Kong',
+  'Hono',
+  'Envoy',
+];
 
 const whatYouSee = [
   {
@@ -69,7 +71,7 @@ const useCases = [
   },
   {
     t: 'OpenAPI bootstrap',
-    d: 'Turn live traffic into a usable OpenAPI 3.0 export in a day — paths and schemas from what your app served.',
+    d: 'Turn live traffic into an OpenAPI 3.0 export: paths and schemas from what your app served.',
   },
   {
     t: 'Pre-audit surface map',
@@ -84,11 +86,11 @@ const useCases = [
 const privacyPoints = [
   {
     t: 'Metadata, not payloads',
-    d: 'We keep structure and tags. We do not keep long-lived copies of request bodies.',
+    d: 'We keep structure and tags. Values in your requests never leave your app.',
   },
   {
     t: 'Secrets redacted',
-    d: 'Authorization headers, cookies, and similar fields are stripped in your app.',
+    d: 'Authorization headers and cookies are stripped in your app. We only learn that they were there.',
   },
   {
     t: 'Does not block requests',
@@ -168,7 +170,7 @@ export default function Home() {
         <div className="page-shell py-20 sm:py-28">
           <p className="section-eyebrow">Use cases</p>
           <h2 className="section-title mt-3 max-w-2xl text-3xl sm:text-4xl">
-            Five ways teams use API Glimpse today
+            Five things to use it for
           </h2>
           <p className="section-lede">
             Same inventory you get after adding a connector — no extra products
@@ -239,12 +241,12 @@ export default function Home() {
         <div className="page-shell py-20 sm:py-28">
           <p className="section-eyebrow">Privacy</p>
           <h2 className="section-title mt-3 max-w-2xl text-3xl sm:text-4xl">
-            We store field names and types, not full request bodies
+            We get field names and types, never the values
           </h2>
           <p className="section-lede">
-            API Glimpse keeps methods, paths, and schema info. We do not store
-            full request or response bodies. Secrets like auth headers are
-            removed before data leaves your app.
+            The connector sends methods, paths, field names and types. If a value
+            looks like an email or card number, it sends that word, not the
+            value.
           </p>
           <ul className="mt-14 grid gap-10 sm:grid-cols-3 sm:gap-8">
             {privacyPoints.map((item) => (

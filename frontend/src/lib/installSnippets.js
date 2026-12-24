@@ -8,6 +8,10 @@ export const INSTALL_STACKS = [
   { id: 'fastify', label: 'Fastify', packageName: '@apiglimpse/fastify' },
   { id: 'nestjs', label: 'NestJS', packageName: '@apiglimpse/nestjs' },
   { id: 'next', label: 'Next.js', packageName: '@apiglimpse/next' },
+];
+
+/** Built but not published yet: not offered in the dashboard until customers can install them. */
+export const UNPUBLISHED_STACKS = [
   { id: 'fastapi', label: 'FastAPI', packageName: 'apiglimpse' },
   { id: 'django', label: 'Django', packageName: 'apiglimpse[django]' },
   { id: 'flask', label: 'Flask', packageName: 'apiglimpse[flask]' },

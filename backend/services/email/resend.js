@@ -1,4 +1,4 @@
-import { magicLinkEmail, orgInviteEmail } from './templates.js';
+import { leadEmail, magicLinkEmail, orgInviteEmail } from './templates.js';
 
 const RESEND_API_URL = 'https://api.resend.com/emails';
 
@@ -6,7 +6,7 @@ export function isResendConfigured() {
   return Boolean(process.env.RESEND_API_KEY && process.env.RESEND_FROM_EMAIL);
 }
 
-async function sendResendEmail({ to, subject, html, text }) {
+async function sendResendEmail({ to, subject, html, text, replyTo }) {
   const response = await fetch(RESEND_API_URL, {
     method: 'POST',
     headers: {
@@ -19,6 +19,7 @@ async function sendResendEmail({ to, subject, html, text }) {
       subject,
       html,
       text,
+      ...(replyTo ? { reply_to: replyTo } : {}),
     }),
   });
 
@@ -71,5 +72,19 @@ export async function sendOrgInviteEmail({
     subject: `Join ${organizationName || 'your team'} on API Glimpse`,
     html,
     text,
+  });
+}
+
+/** Tell the owner about a new contact-form lead; replying answers the person directly. */
+export async function sendLeadEmail({ to, lead }) {
+  if (!isResendConfigured()) return { skipped: true };
+  const { html, text } = leadEmail(lead);
+  const who = `${lead.name}${lead.company ? `, ${lead.company}` : ''}`.replace(/\s+/g, ' ');
+  return sendResendEmail({
+    to,
+    subject: `New API Glimpse lead: ${who.slice(0, 120)}`,
+    html,
+    text,
+    replyTo: lead.email,
   });
 }

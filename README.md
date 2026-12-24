@@ -12,7 +12,7 @@ Your app (or gateway)
   → Dashboard (session auth)
 ```
 
-**[Deploy](docs/DEPLOY.md)** — end-to-end Railway + Render + DNS + npm. Detail: [RAILWAY.md](docs/RAILWAY.md), [RENDER.md](docs/RENDER.md). **[Connector publish](docs/CONNECTOR_PUBLISH.md)** — npm / PyPI / Go / Maven / NuGet / gateways.
+**[Deploy](deploy/railway/README.md)** — one app and one Postgres on Railway. **[Connector publish](docs/CONNECTOR_PUBLISH.md)** — npm / PyPI / Go / Maven / NuGet / gateways.
 ## Quick start
 
 Nick verifies manually — see **[docs/TESTING.md](docs/TESTING.md)** for the full step-by-step. Short local-dev notes: **[docs/DEPLOY.md#local-dev](docs/DEPLOY.md#local-dev)**.
@@ -69,8 +69,8 @@ Both marketing and the dashboard open a tabbed AuthModal (Sign in | Create accou
 
 - **[Deploy](docs/DEPLOY.md)** — production checklist (Railway, Render, DNS, npm, verify)
 - **[npm publish](docs/NPM_PUBLISH.md)** — first-time publish of `@apiglimpse/shared` and `@apiglimpse/middleware`
-- [Railway](docs/RAILWAY.md) — Postgres / ingest / collector / core detail
-- [Render](docs/RENDER.md) — static dashboard, marketing, and docs sites
+- [Railway](deploy/railway/README.md) — the public host
+- [Home copy](deploy/home/README.md) — private staging
 - [Productization](docs/PRODUCTIZATION.md) — product shape, phases, launch checklist
 - [SaaS plan](docs/SAAS_PLAN.md) — account/usage UX, Org→Project→Service, teams + RBAC
 - [Marketing](docs/MARKETING.md) — site IA, CTAs; brand **API Glimpse**

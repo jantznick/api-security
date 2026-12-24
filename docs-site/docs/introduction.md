@@ -19,12 +19,12 @@ Your app
 | Fastify | Available (`npm install @apiglimpse/fastify`) |
 | NestJS | Available (`npm install @apiglimpse/nestjs`) |
 | Next.js | Available (`npm install @apiglimpse/next`) |
-| FastAPI / Django / Flask | Available (`pip install apiglimpse`) |
-| Go (chi) | Available (`go get …/connectors/go/apiglimpse`) |
-| Spring Boot | Available (Maven starter) |
-| ASP.NET Core | Available (`ApiGlimpse.AspNetCore`) |
-| Nginx (OpenResty) / Kong | Available (Lua plugins) |
-| Node gateway sidecar | Available (`@apiglimpse/gateway-proxy`) |
+| FastAPI / Django / Flask | Coming soon |
+| Go (chi) | Coming soon |
+| Spring Boot | Coming soon |
+| ASP.NET Core | Coming soon |
+| Nginx (OpenResty) / Kong | Coming soon |
+| Node gateway sidecar | Coming soon |
 | Hono | Coming soon |
 
 See [Connect your app](/integrating) for install snippets.

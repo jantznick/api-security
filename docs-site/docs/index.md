@@ -18,7 +18,7 @@ hero:
 
 features:
   - title: Connectors
-    details: Express, Fastify, NestJS, Next.js, FastAPI, Django, Flask, Go, Spring Boot, ASP.NET Core, Nginx, Kong, and a Node gateway sidecar are available. Hono and Envoy are coming soon.
+    details: Express, Fastify, NestJS and Next.js. Python, Go, Java, .NET, Nginx and Kong are coming.
   - title: Endpoints in the dashboard
     details: Methods and paths show up in your project as requests come in, with schemas and tags.
   - title: Field names and types
