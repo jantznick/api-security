@@ -63,6 +63,9 @@ port), encrypts it and checks it can be read. It keeps 30 days in
 without it the dumps can't be opened. Railway's own daily volume backups are a second copy: turn
 them on under Postgres, Backups.
 
+The dump goes over Railway's SSH, which needs a public key on the Railway account: the owner adds
+one at https://railway.com/account/ssh-keys. Until then production refuses to deploy.
+
 Restore into a new database, look at it, then point `DATABASE_URL` at it:
 
 ```sh

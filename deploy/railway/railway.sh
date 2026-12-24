@@ -52,10 +52,16 @@ wait_for() { # service, deployment id
   echo "$1: still ${s:-unknown} after 20 minutes"; return 1
 }
 
+add() { # "railway add" only knows the project linked to a folder
+  local d; d=$(mktemp -d)
+  ( cd "$d" && railway link "${on[@]}" --json >/dev/null && railway add "$@" --json >/dev/null )
+  rmdir "$d"
+}
+
 setup() {
   [ "$(stat -c %a "$SECRETS")" = 600 ] || { echo "$SECRETS must be mode 600"; exit 1; }
-  has_service "$DB" || railway add --project "$PROJECT" --environment production --database postgres --json >/dev/null
-  has_service "$APP" || railway add --project "$PROJECT" --environment production --service "$APP" --json >/dev/null
+  has_service "$DB" || add --database postgres
+  has_service "$APP" || add --service "$APP"
   railway environment edit "${on[@]}" --message "API Glimpse app settings" \
     --service-config "$APP" build.builder DOCKERFILE \
     --service-config "$APP" build.dockerfilePath deploy/app.Dockerfile \
@@ -63,7 +69,7 @@ setup() {
     --service-config "$APP" deploy.healthcheckPath /healthz \
     --service-config "$APP" deploy.healthcheckTimeout 120 \
     --service-config "$APP" deploy.restartPolicyType ON_FAILURE \
-    --service-config "$APP" deploy.restartPolicyMaxRetries 5 >/dev/null
+    --service-config "$APP" deploy.restartPolicyMaxRetries 5 </dev/null >/dev/null
 
   put SITE_DOMAIN "$SITE_DOMAIN"; put MARKETING_HOST "$MARKETING_HOST"
   put MARKETING_URL "https://$MARKETING_HOST"
@@ -87,6 +93,11 @@ setup() {
 
 # Dumps hold customer accounts, so they are encrypted on disk. Restore: README.
 backup() {
+  if [ -z "$(railway ssh keys list 2>/dev/null | grep -i sha256)" ]; then
+    # Demo holds only test data. Production never deploys without a dump.
+    [ "$target" = demo ] && { echo "no SSH key on the Railway account: demo goes on without a dump"; return 0; }
+    echo "backup needs an SSH key on the Railway account (README, Backups)"; return 1
+  fi
   local key=$HOME/.config/apiglimpse-backup.env db out list
   [ -f "$key" ] || ( umask 077; echo "BACKUP_PASSPHRASE=$(openssl rand -hex 32)" >"$key" )
   mkdir -p "$BACKUPS"
