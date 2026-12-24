@@ -13,6 +13,7 @@ import {
 } from '../lib/sessionAuth.js';
 import { isResendConfigured, sendMagicLinkEmail } from '../services/email/resend.js';
 import { rateLimit } from '../lib/rateLimit.js';
+import { deleteUserAccount } from '../lib/adminUsers.js';
 import {
   MAGIC_CODE_MAX_ATTEMPTS,
   hashCode,
@@ -325,7 +326,7 @@ router.post('/logout', (req, res) => {
     if (err) {
       return res.status(500).json({ error: 'Failed to logout' });
     }
-    res.clearCookie('connect.sid');
+    res.clearCookie('connect.sid', { domain: process.env.COOKIE_DOMAIN || undefined, path: '/' });
     res.json({ message: 'Logged out successfully' });
   });
 });
@@ -428,6 +429,37 @@ router.patch('/me', async (req, res) => {
   } catch (error) {
     console.error('Update profile error:', error);
     res.status(500).json({ error: 'Failed to update profile' });
+  }
+});
+
+/**
+ * DELETE /api/auth/me — delete your own account and personal workspace.
+ * Body: { confirmEmail } must match the account email.
+ */
+router.delete('/me', limitPasswordAuth, async (req, res) => {
+  if (!req.session?.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.session.userId },
+      select: { id: true, email: true },
+    });
+    if (!user) return res.status(401).json({ error: 'Not authenticated' });
+    if (normalizeEmail(req.body?.confirmEmail) !== user.email) {
+      return res.status(400).json({ error: 'Type your email address to confirm' });
+    }
+    await deleteUserAccount(user.id);
+    req.session.destroy(() => {
+      res.clearCookie('connect.sid', { domain: process.env.COOKIE_DOMAIN || undefined, path: '/' });
+      res.json({ ok: true });
+    });
+  } catch (error) {
+    console.error('Delete account error:', error);
+    res.status(error.status || 500).json({
+      error: error.status ? error.message : 'Failed to delete account',
+      blockingOrgs: error.blockingOrgs || undefined,
+    });
   }
 });
 

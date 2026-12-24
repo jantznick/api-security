@@ -184,6 +184,56 @@ function SecuritySection({ onLogout }) {
   );
 }
 
+function DeleteAccountSection({ user, onDeleted }) {
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const matches = confirm.trim().toLowerCase() === String(user?.email || '').toLowerCase();
+
+  const onDelete = async (e) => {
+    e.preventDefault();
+    if (!matches) return;
+    setBusy(true);
+    setError('');
+    try {
+      await authAPI.deleteMe(confirm.trim());
+      toast.success('Account deleted');
+      onDeleted();
+    } catch (err) {
+      setError(err?.message || 'Could not delete account');
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card className="p-6">
+      <h2 className="font-display text-lg font-bold text-ink-900">Delete account</h2>
+      <p className="mt-1 text-sm text-ink-500">
+        Permanently deletes your account, your personal workspace and everything in it
+        (services, keys, inventory). Teams you belong to keep their data. This can&apos;t be undone.
+      </p>
+      <form onSubmit={onDelete} className="mt-4 flex flex-col gap-3 sm:max-w-md">
+        <FormField label={`Type ${user?.email || "your email"} to confirm`} id="delete-confirm">
+          <input
+            id="delete-confirm"
+            type="email"
+            autoComplete="off"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            className={inputClassName}
+          />
+        </FormField>
+        {error ? <p className="text-sm text-danger-700">{error}</p> : null}
+        <div>
+          <Button type="submit" variant="danger" disabled={!matches || busy}>
+            {busy ? 'Deleting…' : 'Delete my account'}
+          </Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
 function OrganizationsSection({ user }) {
   const orgs = Array.isArray(user?.orgs) ? user.orgs : [];
   const { setActiveOrgId } = useActiveOrg();
@@ -415,7 +465,16 @@ export default function Account() {
             <ProfileSection user={user} onSaved={setUser} />
           ) : null}
           {section === 'security' ? (
-            <SecuritySection onLogout={handleLogout} />
+            <div className="flex flex-col gap-6">
+              <SecuritySection onLogout={handleLogout} />
+              <DeleteAccountSection
+                user={user}
+                onDeleted={() => {
+                  logout();
+                  window.location.assign(loginUrl());
+                }}
+              />
+            </div>
           ) : null}
           {section === 'organizations' ? (
             <OrganizationsSection user={user} />
