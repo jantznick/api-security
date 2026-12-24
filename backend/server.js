@@ -88,6 +88,11 @@ app.post(
 );
 
 app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || '1mb' }));
+// Express 5 leaves req.body undefined when there is no JSON body; routes expect an object.
+app.use((req, _res, next) => {
+  if (req.body === undefined) req.body = {};
+  next();
+});
 app.use(cookieParser());
 
 const PgSession = connectPgSimple(session);
