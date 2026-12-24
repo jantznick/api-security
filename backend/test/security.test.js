@@ -8,6 +8,7 @@ import { hashCode, hashLinkToken, isSixDigitCode, timingSafeEqualHex } from '../
 import { isPrivateAddress, webhookUrlProblem } from '../lib/outboundUrl.js';
 import { createLimiter } from '../lib/rateLimit.js';
 import { isAdminUser } from '../lib/admin.js';
+import { needsCurrentPassword, EMAIL_SIGNIN_RESET_WINDOW_MS } from '../lib/passwordPolicy.js';
 
 describe('magic token hashing', () => {
   it('binds codes to the email (case-insensitive) and never stores the raw code', () => {
@@ -81,5 +82,26 @@ describe('admin check', () => {
     assert.ok(!isAdminUser({ email: 'owner@example.com', emailVerifiedAt: null }));
     assert.ok(isAdminUser({ email: 'Owner@example.com', emailVerifiedAt: new Date() }));
     assert.ok(!isAdminUser({ email: 'x@example.com', emailVerifiedAt: new Date() }));
+  });
+});
+
+describe('password change rules', () => {
+  const now = 1_000_000_000;
+  it('needs no current password when none is set', () => {
+    assert.equal(needsCurrentPassword(false, {}), false);
+  });
+  it('needs the current password after a password sign-in', () => {
+    assert.equal(needsCurrentPassword(true, { authMethod: 'password', authAt: now }, now), true);
+    assert.equal(needsCurrentPassword(true, {}, now), true);
+  });
+  it('lets a fresh emailed sign-in replace a forgotten password, for a short time only', () => {
+    assert.equal(needsCurrentPassword(true, { authMethod: 'email', authAt: now - 60_000 }, now), false);
+    assert.equal(
+      needsCurrentPassword(true, { authMethod: 'email', authAt: now - EMAIL_SIGNIN_RESET_WINDOW_MS }, now),
+      true,
+    );
+  });
+  it('does not treat an invite link as proof of email', () => {
+    assert.equal(needsCurrentPassword(true, { authMethod: 'invite', authAt: now }, now), true);
   });
 });

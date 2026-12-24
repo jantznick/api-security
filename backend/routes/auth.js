@@ -7,6 +7,7 @@ import { resolveOrgSeatLimit } from '../lib/plans.js';
 import {
   completeMagicLogin,
   establishUserSession,
+  needsCurrentPassword,
   normalizeEmail,
   publicUser,
   userSelect,
@@ -36,6 +37,7 @@ const limitPasswordAuth = rateLimit({ name: 'password', windowMs: 15 * MIN, max:
 const limitRegister = rateLimit({ name: 'register', windowMs: 60 * MIN, max: 10 });
 const limitMagicRequest = rateLimit({ name: 'magic-request', windowMs: 15 * MIN, max: 5, byEmail: true });
 const limitMagicLogin = rateLimit({ name: 'magic-login', windowMs: 15 * MIN, max: 20, byEmail: true });
+const limitPasswordChange = rateLimit({ name: 'password-change', windowMs: 15 * MIN, max: 10 });
 
 /**
  * Write sign-in codes to the server log instead of email. Always on outside production;
@@ -393,8 +395,19 @@ router.get('/me', async (req, res) => {
       }),
     );
 
+    const withPassword = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { password: true },
+    });
+    const hasPassword = Boolean(withPassword?.password);
+
     res.json({
-      user: publicUser({ ...user, orgs }),
+      user: publicUser({
+        ...user,
+        orgs,
+        hasPassword,
+        currentPasswordRequired: needsCurrentPassword(hasPassword, req.session),
+      }),
       orgs,
     });
   } catch (error) {
@@ -429,6 +442,56 @@ router.patch('/me', async (req, res) => {
   } catch (error) {
     console.error('Update profile error:', error);
     res.status(500).json({ error: 'Failed to update profile' });
+  }
+});
+
+/**
+ * PUT /api/auth/password — set a password, or change it.
+ * Body: { newPassword, currentPassword? }. The current password is needed when one exists,
+ * except within 15 minutes of signing in with an emailed code or link (forgotten password).
+ * Other sessions of this user are signed out; this one stays.
+ */
+router.put('/password', limitPasswordChange, async (req, res) => {
+  if (!req.session?.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+  try {
+    const { newPassword, currentPassword } = req.body || {};
+    if (typeof newPassword !== 'string' || newPassword.length < PASSWORD_MIN) {
+      return res.status(400).json({ error: `Password must be at least ${PASSWORD_MIN} characters` });
+    }
+    if (newPassword.length > PASSWORD_MAX) {
+      return res.status(400).json({ error: `Password must be ${PASSWORD_MAX} characters or fewer` });
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: req.session.userId },
+      select: { id: true, password: true },
+    });
+    if (!user) return res.status(401).json({ error: 'Not authenticated' });
+
+    if (needsCurrentPassword(Boolean(user.password), req.session)) {
+      const ok =
+        typeof currentPassword === 'string' &&
+        currentPassword.length <= PASSWORD_MAX &&
+        (await bcrypt.compare(currentPassword, user.password));
+      if (!ok) {
+        return res.status(400).json({ error: 'Current password is incorrect' });
+      }
+    }
+
+    const hashed = await bcrypt.hash(newPassword, 10);
+    await prisma.user.update({ where: { id: user.id }, data: { password: hashed } });
+    await prisma.$executeRaw`DELETE FROM "session" WHERE (sess::jsonb ->> 'userId') = ${user.id} AND sid <> ${req.sessionID}`;
+
+    // The emailed sign-in has been used for its one reset; the next change needs this password.
+    req.session.authMethod = 'password';
+    req.session.save(() => {
+      res.json({ ok: true, hasPassword: true, currentPasswordRequired: true });
+    });
+  } catch (error) {
+    console.error('Set password error:', error);
+    res.status(500).json({ error: 'Failed to set password' });
   }
 });
 
