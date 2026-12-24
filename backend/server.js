@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import express from 'express';
 import cors from 'cors';
 import session from 'express-session';
@@ -18,6 +20,7 @@ import orgRoutes from './routes/orgs.js';
 import inviteRoutes from './routes/invites.js';
 import { ensureDefaultPlans } from './lib/plans.js';
 import { csrfProtection } from './lib/csrf.js';
+import { rateLimit } from './lib/rateLimit.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -95,6 +98,12 @@ app.use((req, _res, next) => {
 });
 app.use(cookieParser());
 
+// Ceiling per client IP for the whole API; sign-in and sign-up have tighter limits of their own.
+app.use(
+  '/api',
+  rateLimit({ name: 'api', windowMs: 60_000, max: Number(process.env.API_RATE_LIMIT_MAX || 600) }),
+);
+
 const PgSession = connectPgSimple(session);
 // Separate from Prisma's pool (sessions via connect-pg-simple). Keep tiny at idle.
 const pgPool = new Pool({
@@ -145,9 +154,18 @@ app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', service: 'core', date: new Date().toISOString() });
 });
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Core API running on port ${PORT}`);
+export function onCoreStart() {
   ensureDefaultPlans().catch((err) => {
     console.warn('ensureDefaultPlans on boot failed:', err.message);
   });
-});
+}
+
+/** Listen only when run directly; server/index.js mounts this app in the single-service build. */
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Core API running on port ${PORT}`);
+    onCoreStart();
+  });
+}
+
+export default app;

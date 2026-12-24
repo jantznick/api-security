@@ -1,0 +1,152 @@
+#!/usr/bin/env bash
+# API Glimpse on Railway: one app service and one Postgres. Steps and undo: README.md here.
+#
+#   railway.sh TARGET setup      create what is missing, set the config and variables (repeatable)
+#   railway.sh TARGET backup     pg_dump to $BACKUPS, over Railway's own SSH (no public database port)
+#   railway.sh TARGET deploy     checks, backup, build, migrate, health check, smoke test
+#   railway.sh TARGET smoke      ask the running copy for every host, before or after DNS
+#   railway.sh TARGET rollback   go back to the previous deployment's image
+#   railway.sh TARGET status     deployments, domains and measured use
+#   railway.sh TARGET stop       take the app and database down (keeps services, volume, data)
+#
+# TARGET is demo or production (IDs in targets.env). Sign-in: a project token in
+# ~/.config/apiglimpse-railway.env (RAILWAY_TOKEN=...), else the Railway CLI's own login.
+# Nothing here deletes a service, volume, database or domain.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../.." && pwd)
+target=${1:?demo or production}; cmd=${2:?command}
+SECRETS=${AG_PROD_ENV:-$HOME/.config/apiglimpse-prod.env}
+BACKUPS=${AG_BACKUPS:-/mnt/media/b/glimpse/data/backups}
+APP=app
+PATH=$PATH:$HOME/.railway/bin
+
+# shellcheck source=targets.env
+. "$here/targets.env"
+case $target in
+  demo) PROJECT=$DEMO_PROJECT DB=$DEMO_DB_SERVICE ;;
+  production) PROJECT=$PRODUCTION_PROJECT DB=$PRODUCTION_DB_SERVICE ;;
+  *) echo "unknown target $target"; exit 2 ;;
+esac
+if [ -f "$HOME/.config/apiglimpse-railway.env" ]; then
+  set -a; . "$HOME/.config/apiglimpse-railway.env"; set +a
+fi
+on=(--project "$PROJECT" --environment production)
+
+secret() { ( set +u; set -a; . "$SECRETS"; printf %s "${!1}" ); }          # one value, never echoed
+has_service() { railway service list "${on[@]}" --json | jq -e --arg n "$1" 'any(.[]; .name==$n)' >/dev/null; }
+put() { printf %s "$2" | railway variable set "$1" --stdin --skip-deploys "${on[@]}" --service "$APP" >/dev/null; }
+have_var() { railway variable list "${on[@]}" --service "$APP" --json | jq -e --arg n "$1" 'has($n)' >/dev/null; }
+latest() { railway deployment list "${on[@]}" --service "$1" --json | jq -r '.[0] | "\(.id) \(.status)"'; }
+
+wait_for() { # service, deployment id
+  local s
+  for _ in $(seq 120); do
+    s=$(railway deployment list "${on[@]}" --service "$1" --json | jq -r --arg i "$2" '.[] | select(.id==$i) | .status')
+    case $s in
+      SUCCESS) echo "$1: $s"; return 0 ;;
+      FAILED | CRASHED | REMOVED | SKIPPED) echo "$1: $s"; return 1 ;;
+    esac
+    sleep 10
+  done
+  echo "$1: still ${s:-unknown} after 20 minutes"; return 1
+}
+
+setup() {
+  [ "$(stat -c %a "$SECRETS")" = 600 ] || { echo "$SECRETS must be mode 600"; exit 1; }
+  has_service "$DB" || railway add --project "$PROJECT" --environment production --database postgres --json >/dev/null
+  has_service "$APP" || railway add --project "$PROJECT" --environment production --service "$APP" --json >/dev/null
+  railway environment edit "${on[@]}" --message "API Glimpse app settings" \
+    --service-config "$APP" build.builder DOCKERFILE \
+    --service-config "$APP" build.dockerfilePath deploy/app.Dockerfile \
+    --service-config "$APP" deploy.preDeployCommand "node server/release.js" \
+    --service-config "$APP" deploy.healthcheckPath /healthz \
+    --service-config "$APP" deploy.healthcheckTimeout 120 \
+    --service-config "$APP" deploy.restartPolicyType ON_FAILURE \
+    --service-config "$APP" deploy.restartPolicyMaxRetries 5 >/dev/null
+
+  put SITE_DOMAIN "$SITE_DOMAIN"; put MARKETING_HOST "$MARKETING_HOST"
+  put MARKETING_URL "https://$MARKETING_HOST"
+  put FRONTEND_URLS "https://app.$SITE_DOMAIN,https://$MARKETING_HOST"
+  put COOKIE_DOMAIN ".$SITE_DOMAIN"
+  put CLIENT_IP_HEADER x-real-ip
+  # Its own database on the server; whatever else is there is left alone.
+  put DATABASE_URL "postgresql://\${{$DB.PGUSER}}:\${{$DB.PGPASSWORD}}@\${{$DB.RAILWAY_PRIVATE_DOMAIN}}:5432/apiglimpse"
+  for v in RESEND_API_KEY RESEND_FROM_EMAIL ADMIN_EMAIL COMPANY_API_TOKEN \
+           STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_PRICE_PRO LEADS_NOTIFY_EMAIL LEGAL_REVIEWED; do
+    [ -z "$(secret $v)" ] || put $v "$(secret $v)"
+  done
+  # Made once and kept, so people stay signed in across releases.
+  have_var SESSION_SECRET || put SESSION_SECRET "$(openssl rand -hex 32)"
+  have_var PREVIEW_TOKEN || put PREVIEW_TOKEN "$(openssl rand -hex 24)"
+  if [ "$target" = demo ]; then put NOINDEX true; fi
+  railway domain list "${on[@]}" --service "$APP" --json | grep -q up.railway.app \
+    || railway domain "${on[@]}" --service "$APP" --port 8080 --json >/dev/null
+  echo "$target is set up"
+}
+
+backup() {
+  mkdir -p "$BACKUPS"; chmod 700 "$BACKUPS"
+  local db out list
+  list=$(railway ssh "${on[@]}" --service "$DB" -- psql -U postgres -Atc "'select datname from pg_database where not datistemplate'" | tr -d '\r' | grep -E '^[a-z_]+$')
+  for db in $list; do
+    out="$BACKUPS/$target-$db-$(date +%Y%m%d-%H%M%S).dump.b64"
+    railway ssh "${on[@]}" --service "$DB" -- sh -c "'pg_dump -U postgres -Fc $db | base64'" >"$out"
+    base64 -di "$out" >"${out%.b64}" && rm "$out"
+    docker run --rm -i postgres:18-alpine pg_restore -l <"${out%.b64}" >/dev/null || { echo "$db: dump is not readable"; return 1; }
+    chmod 600 "${out%.b64}"
+    echo "backup ${out%.b64} ($(stat -c %s "${out%.b64}") bytes)"
+  done
+}
+
+url() { railway domain list "${on[@]}" --service "$APP" --json | grep -oE '[a-z0-9-]+\.up\.railway\.app' | head -1; }
+
+smoke() {
+  PREVIEW_TOKEN=$(railway variable list "${on[@]}" --service "$APP" --json | jq -r .PREVIEW_TOKEN) \
+    node "$here/smoke.mjs" "https://$(url)" "$SITE_DOMAIN" "$MARKETING_HOST"
+}
+
+deploy() {
+  glimpse check | grep -qx ok || { echo "the company is paused"; exit 1; }
+  [ -z "$(git -C "$repo" status --porcelain)" ] || { echo "commit first: only committed code is deployed"; exit 1; }
+  if [ "$target" = production ]; then
+    git -C "$repo" fetch -q origin main
+    [ "$(git -C "$repo" rev-parse HEAD)" = "$(git -C "$repo" rev-parse origin/main)" ] || { echo "production runs origin/main only"; exit 1; }
+  fi
+  python3 -I "$HOME/.local/share/security/sec.py" check "$repo"
+  if [ "$(latest "$DB" | cut -d' ' -f2)" != SUCCESS ]; then
+    echo "starting $DB"; railway redeploy "${on[@]}" --service "$DB" --yes >/dev/null
+    sleep 5; wait_for "$DB" "$(latest "$DB" | cut -d' ' -f1)"
+  fi
+  backup
+  local rev; rev=$(git -C "$repo" rev-parse --short HEAD)
+  local before; before=$(latest "$APP")
+  ( cd "$repo" && railway up --detach "${on[@]}" --service "$APP" -m "$rev" >/dev/null )
+  for _ in $(seq 30); do [ "$(latest "$APP")" = "$before" ] && sleep 2 || break; done
+  wait_for "$APP" "$(latest "$APP" | cut -d' ' -f1)"
+  smoke
+}
+
+rollback() {
+  local prev
+  prev=$(railway deployment list "${on[@]}" --service "$APP" --json \
+    | jq -r '[.[] | select(.status=="REMOVED" or .status=="SUCCESS")][1].id // empty')
+  [ -n "$prev" ] || { echo "no earlier deployment"; exit 1; }
+  railway api 'mutation($id: String!) { deploymentRollback(id: $id) }' --variables "{\"id\":\"$prev\"}" >/dev/null
+  sleep 5; wait_for "$APP" "$(latest "$APP" | cut -d' ' -f1)"
+  echo "Migrations are not undone; if the old version can't use the new tables, restore a dump (README)."
+}
+
+status() {
+  railway status "${on[@]}"
+  railway metrics "${on[@]}" --all --since "${SINCE:-1h}" --cpu --memory --network || true
+  railway usage projects --project "$PROJECT" --json \
+    | jq -r '"this billing month: $\(.currentUsageDollars)", (.services[] | "  \(.name): memory $\(.memoryDollars) cpu $\(.cpuDollars) egress $\(.egressDollars) volume $\(.volumeDollars)")'
+}
+
+stop() { for s in "$APP" "$DB"; do railway down "${on[@]}" --service "$s" --yes || true; done; }
+
+case $cmd in
+  setup | backup | deploy | smoke | rollback | status | stop) $cmd ;;
+  *) sed -n 2,20p "$0"; exit 2 ;;
+esac

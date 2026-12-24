@@ -1,0 +1,7 @@
+{
+  "name": "apiglimpse-server",
+  "private": true,
+  "type": "module",
+  "description": "Single-service build: core, ingest, collector and the static sites in one process",
+  "scripts": { "test": "node --test test/*.test.js" }
+}

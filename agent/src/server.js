@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import express from 'express';
 import { validateEnvelope } from '@apiglimpse/shared';
 import { InventoryAggregator } from './pipeline/aggregate.js';
@@ -14,6 +16,21 @@ const RATE_WINDOW_MS = Number(process.env.AGENT_RATE_LIMIT_WINDOW_MS || 60_000);
 const RATE_MAX = Number(process.env.AGENT_RATE_LIMIT_MAX || 120);
 
 const app = express();
+app.disable('x-powered-by');
+if (process.env.NODE_ENV === 'production') {
+  app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS || 1));
+}
+
+// Per client IP, before the body is read or a key is looked up, so made-up keys stay cheap.
+const ipLimiter = createRateLimiter({
+  windowMs: RATE_WINDOW_MS,
+  maxRequests: Number(process.env.AGENT_IP_RATE_LIMIT_MAX || 1200),
+});
+app.use('/v1', (req, res, next) => {
+  if (ipLimiter.allow(req.ip)) return next();
+  res.status(429).json({ error: 'Rate limit exceeded' });
+});
+
 app.use(express.json({ limit: '2mb' }));
 
 const keyResolver = createKeyResolver({ ingestUrl: INGEST_URL });
@@ -141,7 +158,7 @@ async function flushBucket(serviceId, bucket) {
   }
 }
 
-async function flushToIngest() {
+export async function flushToIngest() {
   const entries = [...buckets.entries()];
   for (const [serviceId, bucket] of entries) {
     await flushBucket(serviceId, bucket);
@@ -250,9 +267,14 @@ if (DEBUG_BUFFER) {
   });
 }
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`[agent] Listening on :${PORT}`);
-  console.log(`[agent] Ingest URL: ${INGEST_URL}`);
-  console.log(`[agent] Debug buffer: ${DEBUG_BUFFER}`);
-  console.log(`[agent] Rate limit: ${RATE_MAX}/${RATE_WINDOW_MS}ms`);
-});
+/** Listen only when run directly; server/index.js mounts this app in the single-service build. */
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`[agent] Listening on :${PORT}`);
+    console.log(`[agent] Ingest URL: ${INGEST_URL}`);
+    console.log(`[agent] Debug buffer: ${DEBUG_BUFFER}`);
+    console.log(`[agent] Rate limit: ${RATE_MAX}/${RATE_WINDOW_MS}ms`);
+  });
+}
+
+export default app;

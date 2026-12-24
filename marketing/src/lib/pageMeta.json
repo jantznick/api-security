@@ -1,0 +1,36 @@
+{
+  "/": {
+    "title": "API Glimpse: see what your API actually serves",
+    "description": "Add a connector and see the endpoints, schemas and sensitive fields your real traffic uses. Free to start."
+  },
+  "/how-it-works": {
+    "title": "How it works | API Glimpse",
+    "description": "A connector in your app samples requests, strips secrets and sends only structure. The dashboard shows every endpoint it saw."
+  },
+  "/get-started": {
+    "title": "Get started | API Glimpse",
+    "description": "Create an account, copy a key, add the connector and call a few routes. Your endpoints appear within seconds."
+  },
+  "/pricing": {
+    "title": "Pricing | API Glimpse",
+    "description": "Start free, move to Pro as your API grows, or talk to sales about Enterprise."
+  },
+  "/privacy": {
+    "title": "Privacy | API Glimpse",
+    "description": "What API Glimpse collects, what it never stores, and how to delete it."
+  },
+  "/terms": {
+    "title": "Terms of service | API Glimpse",
+    "description": "The terms for using API Glimpse."
+  },
+  "/login": {
+    "title": "Sign in | API Glimpse",
+    "description": "Sign in to API Glimpse.",
+    "noindex": true
+  },
+  "/register": {
+    "title": "Create an account | API Glimpse",
+    "description": "Create a free API Glimpse account.",
+    "noindex": true
+  }
+}

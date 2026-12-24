@@ -16,10 +16,13 @@ function databaseUrl() {
   }
 }
 
-const prisma = new PrismaClient({
-  datasources: {
-    db: { url: databaseUrl() },
-  },
-});
+// In the single-service build core has already made a client; share its small pool.
+const prisma =
+  globalThis.__apiglimpsePrisma ||
+  new PrismaClient({
+    datasources: {
+      db: { url: databaseUrl() },
+    },
+  });
 
 export default prisma;

@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Syne", ui-sans-serif, sans-serif;
-  --font-sans: "Figtree", ui-sans-serif, sans-serif;
+  --font-display: "Syne Variable", ui-sans-serif, sans-serif;
+  --font-sans: "Figtree Variable", ui-sans-serif, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
   --color-canvas: #eef3f0;
