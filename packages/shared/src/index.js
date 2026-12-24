@@ -2,9 +2,8 @@ export {
   ENVELOPE_VERSION,
   SENSITIVE_HEADER_NAMES,
   redactHeaders,
-  redactValue,
+  detectFormat,
   shapeBody,
-  truncateString,
 } from './redaction.js';
 
 export {

@@ -85,15 +85,51 @@ describe('createSample + redaction stable shapes', () => {
     });
     assert.equal(out.authorization, '[REDACTED]');
     assert.equal(out.cookie, '[REDACTED]');
-    assert.equal(out['x-request-id'], 'abc');
+    assert.equal('x-request-id' in out, false);
   });
 
-  it('shapeBody redacts password/token fields', () => {
-    const shaped = shapeBody({ password: 'secret', token: 't', name: 'Ada' });
-    assert.equal(shaped.type, 'object');
-    assert.equal(shaped.properties.password.sample, '[REDACTED]');
-    assert.equal(shaped.properties.token.sample, '[REDACTED]');
-    assert.equal(shaped.properties.name.sample, 'Ada');
+  it('no value from a body or header is ever in a sample', () => {
+    const secrets = {
+      name: 'Ada Lovelace',
+      note: 'hunter2',
+      age: 36417,
+      price: 99.125,
+      email: 'ada@example.com',
+      phone: '+1 (555) 010-4477',
+      ssn: '078-05-1120',
+      pan: '4111 1111 1111 1111',
+      jwt: 'eyJhbGciOi.eyJzdWIi.sig',
+      nested: { list: [{ city: 'Turin' }, 'plainword'] },
+      byOwner: { 'grace@example.com': { id: 'usr_9' } },
+    };
+    const sample = createSample({
+      method: 'POST',
+      path: '/x',
+      statusCode: 200,
+      latencyMs: 1,
+      requestHeaders: {
+        'content-type': 'application/json',
+        authorization: 'Bearer abc.def',
+        'x-forwarded-for': '203.0.113.9',
+        referer: 'https://shop.example/u/ada',
+      },
+      requestBody: secrets,
+      responseBody: secrets,
+    });
+    const sent = JSON.stringify(sample);
+    for (const v of [
+      'Ada', 'hunter2', '36417', '99.125', 'ada@', '010-4477', '078-05', '4111', 'eyJ', 'Turin',
+      'plainword', 'grace', 'usr_9', 'abc.def', '203.0.113.9', 'shop.example',
+    ]) {
+      assert.ok(!sent.includes(v), `${v} leaked`);
+    }
+    const p = sample.request.bodyShape.properties;
+    assert.deepEqual(
+      [p.email, p.phone, p.ssn, p.pan, p.jwt].map((x) => x.format),
+      ['email', 'phone', 'ssn', 'card', 'jwt'],
+    );
+    assert.deepEqual(p.name, { type: 'string' });
+    assert.ok(sample.request.headerNames.includes('referer'));
   });
 
   it('createEnvelope uses version 1 and samples array', () => {

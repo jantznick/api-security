@@ -91,8 +91,8 @@ describe('Fastify apiSensor onSend response capture', () => {
         assert.equal(res.status, 200);
         assert.equal(sample.responseBodyCaptured, true);
         assert.equal(sample.response.bodyShape?.type, 'object');
-        assert.equal(sample.response.bodyShape?.properties?.id?.sample, '1');
-        assert.equal(sample.response.bodyShape?.properties?.email?.sample, 'a@b.co');
+        assert.equal(sample.response.bodyShape?.properties?.id?.type, 'string');
+        assert.equal(sample.response.bodyShape?.properties?.email?.format, 'email');
       },
     );
   });
@@ -108,8 +108,8 @@ describe('Fastify apiSensor onSend response capture', () => {
       async ({ request }) => {
         const { sample } = await request('GET', '/raw-json');
         assert.equal(sample.responseBodyCaptured, true);
-        assert.equal(sample.response.bodyShape?.properties?.ok?.sample, true);
-        assert.equal(sample.response.bodyShape?.properties?.n?.sample, 3);
+        assert.equal(sample.response.bodyShape?.properties?.ok?.type, 'boolean');
+        assert.equal(sample.response.bodyShape?.properties?.n?.type, 'integer');
       },
     );
   });
@@ -125,7 +125,7 @@ describe('Fastify apiSensor onSend response capture', () => {
       async ({ request }) => {
         const { sample } = await request('GET', '/buf-json');
         assert.equal(sample.responseBodyCaptured, true);
-        assert.equal(sample.response.bodyShape?.properties?.via?.sample, 'buffer');
+        assert.equal(sample.response.bodyShape?.properties?.via?.type, 'string');
       },
     );
   });

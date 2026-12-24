@@ -101,8 +101,8 @@ describe('Express apiSensor response capture', () => {
         assert.equal(res.status, 200);
         assert.equal(sample.responseBodyCaptured, true);
         assert.equal(sample.response.bodyShape?.type, 'object');
-        assert.equal(sample.response.bodyShape?.properties?.id?.sample, '1');
-        assert.equal(sample.response.bodyShape?.properties?.email?.sample, 'a@b.co');
+        assert.equal(sample.response.bodyShape?.properties?.id?.type, 'string');
+        assert.equal(sample.response.bodyShape?.properties?.email?.format, 'email');
         assert.ok(String(sample.response.contentType || '').includes('application/json'));
       },
     );
@@ -119,8 +119,8 @@ describe('Express apiSensor response capture', () => {
         const { res, sample } = await request('GET', '/send-json');
         assert.equal(res.status, 200);
         assert.equal(sample.responseBodyCaptured, true);
-        assert.equal(sample.response.bodyShape?.properties?.ok?.sample, true);
-        assert.equal(sample.response.bodyShape?.properties?.n?.sample, 2);
+        assert.equal(sample.response.bodyShape?.properties?.ok?.type, 'boolean');
+        assert.equal(sample.response.bodyShape?.properties?.n?.type, 'integer');
       },
     );
   });
@@ -138,7 +138,7 @@ describe('Express apiSensor response capture', () => {
         const { res, sample } = await request('GET', '/end-json');
         assert.equal(res.status, 200);
         assert.equal(sample.responseBodyCaptured, true);
-        assert.equal(sample.response.bodyShape?.properties?.via?.sample, 'end');
+        assert.equal(sample.response.bodyShape?.properties?.via?.type, 'string');
       },
     );
   });
@@ -154,7 +154,7 @@ describe('Express apiSensor response capture', () => {
       async ({ request }) => {
         const { sample } = await request('GET', '/end-buf');
         assert.equal(sample.responseBodyCaptured, true);
-        assert.equal(sample.response.bodyShape?.properties?.buf?.sample, true);
+        assert.equal(sample.response.bodyShape?.properties?.buf?.type, 'boolean');
       },
     );
   });

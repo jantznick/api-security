@@ -14,6 +14,16 @@ const NAME_RULES = [
   { re: /address|street|zipcode|postal/i, category: 'pii', severity: 'low' },
 ];
 
+/** Connectors that decide locally send `format` instead of a value. */
+const FORMAT_RULES = {
+  email: { category: 'email', severity: 'medium' },
+  phone: { category: 'phone', severity: 'medium' },
+  ssn: { category: 'ssn', severity: 'high' },
+  jwt: { category: 'jwt', severity: 'medium' },
+  card: { category: 'card', severity: 'high' },
+};
+
+/** Older envelopes: a short sample value, checked here and dropped. */
 const VALUE_RULES = [
   {
     category: 'email',
@@ -66,7 +76,10 @@ export function detectSensitiveFields(shape, prefix = 'body') {
           break;
         }
       }
-      if (child?.sample !== undefined) {
+      const known = Object.hasOwn(FORMAT_RULES, child?.format ?? '') && FORMAT_RULES[child.format];
+      if (known) {
+        signals.push({ type: 'sensitive_field', fieldPath: path, ...known });
+      } else if (child?.sample !== undefined) {
         for (const rule of VALUE_RULES) {
           if (rule.test(child.sample)) {
             signals.push({

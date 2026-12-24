@@ -166,14 +166,13 @@ describe('@apiglimpse/nestjs Express adapter', () => {
           type?: string;
           properties?: Record<
             string,
-            { sample?: unknown; properties?: Record<string, { sample?: unknown }> }
+            { type?: string; format?: string; properties?: Record<string, { type?: string; format?: string }> }
           >;
         };
       };
       assert.equal(shape.bodyShape?.type, 'object');
       assert.equal(
-        shape.bodyShape?.properties?.user?.properties?.email?.sample,
-        'alice@example.com',
+        shape.bodyShape?.properties?.user?.properties?.email?.format, 'email',
       );
     });
   });
@@ -188,9 +187,9 @@ describe('@apiglimpse/nestjs Express adapter', () => {
       assert.equal(sample.method, 'POST');
       assert.equal(sample.path, '/api/users');
       const reqShape = sample.request as {
-        bodyShape?: { properties?: Record<string, { sample?: unknown }> };
+        bodyShape?: { properties?: Record<string, { type?: string; format?: string }> };
       };
-      assert.equal(reqShape.bodyShape?.properties?.email?.sample, 'bob@example.com');
+      assert.equal(reqShape.bodyShape?.properties?.email?.format, 'email');
     });
   });
 });
@@ -205,9 +204,9 @@ describe('@apiglimpse/nestjs Fastify adapter', () => {
       assert.equal(sample.statusCode, 200);
       assert.equal(sample.responseBodyCaptured, true);
       const shape = sample.response as {
-        bodyShape?: { properties?: Record<string, { sample?: unknown }> };
+        bodyShape?: { properties?: Record<string, { type?: string; format?: string }> };
       };
-      assert.equal(shape.bodyShape?.properties?.status?.sample, 'ok');
+      assert.equal(shape.bodyShape?.properties?.status?.type, 'string');
     });
   });
 
@@ -220,11 +219,11 @@ describe('@apiglimpse/nestjs Fastify adapter', () => {
         bodyShape?: {
           properties?: Record<
             string,
-            { properties?: Record<string, { sample?: unknown }> }
+            { properties?: Record<string, { type?: string; format?: string }> }
           >;
         };
       };
-      assert.equal(shape.bodyShape?.properties?.user?.properties?.id?.sample, '42');
+      assert.equal(shape.bodyShape?.properties?.user?.properties?.id?.type, 'string');
     });
   });
 });

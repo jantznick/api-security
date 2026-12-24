@@ -47,7 +47,7 @@ See `packages/shared/fixtures/sample-shaped.json` for a full shaped example and 
 
 1. **Fail-open** — never block or fail the customer request because of API Glimpse.
 2. **Async flush** — buffer + periodic / max-batch POST; circuit breaker on collector failures.
-3. **Client-side redaction** — strip secrets before leave-app (mirror `SENSITIVE_HEADER_NAMES` + `shapeBody` caps in `@apiglimpse/shared`).
+3. **No values leave the app** — `bodyShape` nodes carry `type` and, when the value looks sensitive, `format` (`email`, `phone`, `ssn`, `jwt`, `card`), decided locally. Never a value. Header values: `content-type` only; credential headers as `[REDACTED]`; the rest as names. Mirror `shapeBody` and `redactHeaders` in `@apiglimpse/shared`. The Python, Go, Java, .NET, Nginx and Kong connectors still send a short `sample` instead of `format` and must be changed before they are published.
 4. **Auth** — send `X-API-Key` (and envelope `apiKey`). The agent validates via ingest introspect **before** 202.
 5. **Env** — `API_SENSOR_AGENT_URL`, `API_SENSOR_KEY`, optional `API_SENSOR_SAMPLE_RATE`.
 
