@@ -44,5 +44,8 @@
   },
   "devDependencies": {
     "express": "^4.22.2"
+  },
+  "overrides": {
+    "qs": "^6.17.2"
   }
 }

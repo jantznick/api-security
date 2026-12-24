@@ -1,0 +1,65 @@
+# Tests and builds on every pull request and push to main. No deploys, no secrets.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: [backend, packages/shared, packages/middleware, packages/fastify, packages/nestjs]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # Connector packages link each other with file: deps, which don't install their own deps.
+      - name: Install linked packages
+        if: startsWith(matrix.dir, 'packages/')
+        run: for d in shared middleware fastify; do (cd packages/$d && npm ci); done
+      - name: Install
+        working-directory: ${{ matrix.dir }}
+        run: npm ci
+      - name: Prisma client
+        if: matrix.dir == 'backend'
+        working-directory: backend
+        run: npx prisma generate
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      - name: Test
+        working-directory: ${{ matrix.dir }}
+        run: npm test
+
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: [frontend, marketing, docs-site]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - working-directory: ${{ matrix.dir }}
+        run: npm ci && npm run build
+        env:
+          DOCS_LAST_UPDATED: "false"
+
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build service images
+        run: |
+          docker build -f backend/Dockerfile -t ag-core .
+          docker build -f ingest/Dockerfile -t ag-ingest .
+          docker build -f agent/Dockerfile -t ag-collect .
