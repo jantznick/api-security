@@ -566,7 +566,10 @@ export default function Account() {
 
         <div className="min-w-0 flex-1">
           {section === 'profile' ? (
-            <ProfileSection user={user} onSaved={setUser} />
+            <ProfileSection
+              user={user}
+              onSaved={(saved) => setUser({ ...user, displayName: saved?.displayName ?? null })}
+            />
           ) : null}
           {section === 'security' ? (
             <div className="flex flex-col gap-6">

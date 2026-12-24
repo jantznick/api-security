@@ -14,6 +14,7 @@ import {
 } from '../lib/sessionAuth.js';
 import { isResendConfigured, sendMagicLinkEmail } from '../services/email/resend.js';
 import { rateLimit } from '../lib/rateLimit.js';
+import { issueCsrfToken } from '../lib/csrf.js';
 import { deleteUserAccount } from '../lib/adminUsers.js';
 import {
   MAGIC_CODE_MAX_ATTEMPTS,
@@ -331,6 +332,13 @@ router.post('/logout', (req, res) => {
     res.clearCookie('connect.sid', { domain: process.env.COOKIE_DOMAIN || undefined, path: '/' });
     res.json({ message: 'Logged out successfully' });
   });
+});
+
+/** GET /api/auth/csrf — the token the dashboard sends in X-CSRF-Token (null when signed out). */
+router.get('/csrf', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!req.session?.userId) return res.json({ csrfToken: null });
+  res.json({ csrfToken: issueCsrfToken(req.session) });
 });
 
 router.get('/me', async (req, res) => {

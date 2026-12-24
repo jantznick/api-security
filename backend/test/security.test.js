@@ -9,6 +9,7 @@ import { isPrivateAddress, webhookUrlProblem } from '../lib/outboundUrl.js';
 import { createLimiter } from '../lib/rateLimit.js';
 import { isAdminUser } from '../lib/admin.js';
 import { needsCurrentPassword, EMAIL_SIGNIN_RESET_WINDOW_MS } from '../lib/passwordPolicy.js';
+import { csrfProblem, issueCsrfToken } from '../lib/csrf.js';
 
 describe('magic token hashing', () => {
   it('binds codes to the email (case-insensitive) and never stores the raw code', () => {
@@ -103,5 +104,32 @@ describe('password change rules', () => {
   });
   it('does not treat an invite link as proof of email', () => {
     assert.equal(needsCurrentPassword(true, { authMethod: 'invite', authAt: now }, now), true);
+  });
+});
+
+describe('CSRF check', () => {
+  const allowed = ['https://app.example.com', 'https://example.com'];
+  const session = { userId: 'u1', csrfToken: 'tok-123' };
+  it('lets reads through', () => {
+    assert.equal(csrfProblem({ method: 'GET', origin: 'https://evil.test', session }, allowed), null);
+  });
+  it('refuses writes from other origins, signed in or not', () => {
+    assert.equal(csrfProblem({ method: 'POST', origin: 'https://evil.test' }, allowed).code, 'CSRF_ORIGIN');
+    assert.equal(csrfProblem({ method: 'POST', origin: 'null', session, token: 'tok-123' }, allowed).code, 'CSRF_ORIGIN');
+  });
+  it('needs the session token for signed-in writes', () => {
+    assert.equal(csrfProblem({ method: 'DELETE', origin: allowed[0], session }, allowed).code, 'CSRF_INVALID');
+    assert.equal(csrfProblem({ method: 'POST', origin: allowed[0], session, token: 'tok-12' }, allowed).code, 'CSRF_INVALID');
+    assert.equal(csrfProblem({ method: 'POST', session: { userId: 'u1' }, token: '' }, allowed).code, 'CSRF_INVALID');
+    assert.equal(csrfProblem({ method: 'POST', origin: allowed[0], session, token: 'tok-123' }, allowed), null);
+  });
+  it('leaves signed-out requests without an Origin alone (curl, servers)', () => {
+    assert.equal(csrfProblem({ method: 'POST' }, allowed), null);
+  });
+  it('creates one token per session', () => {
+    const s = {};
+    const t = issueCsrfToken(s);
+    assert.ok(t.length >= 40);
+    assert.equal(issueCsrfToken(s), t);
   });
 });
