@@ -1,6 +1,7 @@
 import express from 'express';
 import prisma from '../lib/prisma.js';
 import { requireApiKey } from '../middleware/apiKey.js';
+import { assertPublicDestination } from '../lib/outboundUrl.js';
 
 const router = express.Router();
 
@@ -38,6 +39,7 @@ function onlyNoneAuth(modes) {
 async function fireWebhook(url, payload) {
   if (!url) return;
   try {
+    await assertPublicDestination(url);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3000);
     await fetch(url, {
@@ -45,6 +47,7 @@ async function fireWebhook(url, payload) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       signal: controller.signal,
+      redirect: 'manual',
     });
     clearTimeout(timer);
   } catch {

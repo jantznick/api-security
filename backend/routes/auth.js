@@ -12,12 +12,29 @@ import {
   userSelect,
 } from '../lib/sessionAuth.js';
 import { isResendConfigured, sendMagicLinkEmail } from '../services/email/resend.js';
+import { rateLimit } from '../lib/rateLimit.js';
+import {
+  MAGIC_CODE_MAX_ATTEMPTS,
+  hashCode,
+  hashLinkToken,
+  isSixDigitCode,
+  timingSafeEqualHex,
+} from '../lib/magicTokens.js';
 
 const router = express.Router();
 
 const TOKEN_TTL_MS = 15 * 60 * 1000;
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DISPLAY_NAME_MAX = 80;
+const PASSWORD_MIN = 8;
+const PASSWORD_MAX = 200;
+
+const MIN = 60 * 1000;
+// Per client IP, and per email where the body has one.
+const limitPasswordAuth = rateLimit({ name: 'password', windowMs: 15 * MIN, max: 20, byEmail: true });
+const limitRegister = rateLimit({ name: 'register', windowMs: 60 * MIN, max: 10 });
+const limitMagicRequest = rateLimit({ name: 'magic-request', windowMs: 15 * MIN, max: 5, byEmail: true });
+const limitMagicLogin = rateLimit({ name: 'magic-login', windowMs: 15 * MIN, max: 20, byEmail: true });
 
 /**
  * Write sign-in codes to the server log instead of email. Always on outside production;
@@ -94,17 +111,41 @@ async function issueMagicTokens(email) {
     where: { email: normalizedEmail },
   });
 
+  // Only hashes are stored. The code hash includes the email, so the same 6 digits
+  // issued to two people never collide and a code alone can't sign anyone in.
   await prisma.magicToken.createMany({
     data: [
-      { token: sixDigitCode, email: normalizedEmail, expiresAt },
-      { token: linkToken, email: normalizedEmail, expiresAt },
+      { token: hashCode(normalizedEmail, sixDigitCode), kind: 'code', email: normalizedEmail, expiresAt },
+      { token: hashLinkToken(linkToken), kind: 'link', email: normalizedEmail, expiresAt },
     ],
   });
 
   return { sixDigitCode, linkToken, expiresAt };
 }
 
-router.post('/register', async (req, res) => {
+/**
+ * Find the sign-in token for a login attempt. Codes need the email they were sent to and
+ * are deleted after MAGIC_CODE_MAX_ATTEMPTS wrong guesses. Returns the row or null.
+ */
+async function findMagicToken(rawToken, rawEmail) {
+  if (isSixDigitCode(rawToken)) {
+    const email = normalizeEmail(rawEmail);
+    if (!email) return { error: 'Enter the email the code was sent to', status: 400 };
+    const row = await prisma.magicToken.findFirst({ where: { email, kind: 'code' } });
+    if (!row) return null;
+    if (timingSafeEqualHex(row.token, hashCode(email, rawToken))) return row;
+    const attempts = row.attempts + 1;
+    if (attempts >= MAGIC_CODE_MAX_ATTEMPTS) {
+      await prisma.magicToken.deleteMany({ where: { id: row.id } });
+    } else {
+      await prisma.magicToken.update({ where: { id: row.id }, data: { attempts } });
+    }
+    return null;
+  }
+  return prisma.magicToken.findUnique({ where: { token: hashLinkToken(rawToken) } });
+}
+
+router.post('/register', limitRegister, async (req, res) => {
   try {
     const { email, password } = req.body;
 
@@ -116,8 +157,11 @@ router.post('/register', async (req, res) => {
       return res.status(400).json({ error: 'Please enter a valid email address' });
     }
 
-    if (password.length < 6) {
-      return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    if (typeof password !== 'string' || password.length < PASSWORD_MIN) {
+      return res.status(400).json({ error: `Password must be at least ${PASSWORD_MIN} characters` });
+    }
+    if (password.length > PASSWORD_MAX) {
+      return res.status(400).json({ error: `Password must be ${PASSWORD_MAX} characters or fewer` });
     }
 
     const normalizedEmail = normalizeEmail(email);
@@ -149,11 +193,11 @@ router.post('/register', async (req, res) => {
   }
 });
 
-router.post('/login', async (req, res) => {
+router.post('/login', limitPasswordAuth, async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    if (!email || !password) {
+    if (!email || !password || typeof password !== 'string' || password.length > PASSWORD_MAX) {
       return res.status(400).json({ error: 'Email and password are required' });
     }
 
@@ -179,6 +223,7 @@ router.post('/login', async (req, res) => {
       email: user.email,
       displayName: user.displayName ?? null,
       planSlug: user.planSlug || 'free',
+      emailVerifiedAt: user.emailVerifiedAt ?? null,
       createdAt: user.createdAt,
     });
   } catch (error) {
@@ -187,7 +232,7 @@ router.post('/login', async (req, res) => {
   }
 });
 
-router.post('/magic-token/request', async (req, res) => {
+router.post('/magic-token/request', limitMagicRequest, async (req, res) => {
   try {
     const { email, intent = 'login' } = req.body;
 
@@ -243,7 +288,7 @@ router.post('/magic-token/request', async (req, res) => {
   }
 });
 
-router.post('/magic-token/login', async (req, res) => {
+router.post('/magic-token/login', limitMagicLogin, async (req, res) => {
   try {
     const token = normalizeToken(req.body.token);
 
@@ -251,20 +296,22 @@ router.post('/magic-token/login', async (req, res) => {
       return res.status(400).json({ error: 'Token is required' });
     }
 
-    const magicToken = await prisma.magicToken.findUnique({
-      where: { token },
-    });
+    const magicToken = await findMagicToken(token, req.body.email);
+    if (magicToken?.error) {
+      return res.status(magicToken.status).json({ error: magicToken.error });
+    }
 
     if (!magicToken) {
       return res.status(401).json({ error: 'Invalid or expired sign-in link' });
     }
 
     if (magicToken.expiresAt < new Date()) {
-      await prisma.magicToken.delete({ where: { id: magicToken.id } });
+      await prisma.magicToken.deleteMany({ where: { id: magicToken.id } });
       return res.status(401).json({ error: 'Sign-in link has expired' });
     }
 
-    await prisma.magicToken.delete({ where: { id: magicToken.id } });
+    // One use: the code and the link from the same email are both spent.
+    await prisma.magicToken.deleteMany({ where: { email: magicToken.email } });
 
     await completeMagicLogin(req, res, magicToken.email);
   } catch (error) {

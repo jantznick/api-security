@@ -5,6 +5,7 @@
  */
 
 import express from 'express';
+import { webhookUrlProblem } from '../lib/outboundUrl.js';
 import prisma from '../lib/prisma.js';
 import { generateApiKey } from '../lib/apiKeys.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -44,21 +45,14 @@ function serializeService(service) {
   };
 }
 
-/** Allow http(s) URLs only; empty clears. */
+/** Allow public http(s) URLs only (https in production); empty clears. */
 function normalizeWebhookUrl(raw) {
   if (raw === undefined) return undefined;
   if (raw === null) return null;
   const trimmed = String(raw).trim();
   if (!trimmed) return null;
-  let parsed;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    return { error: 'webhookUrl must be a valid URL' };
-  }
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    return { error: 'webhookUrl must use http or https' };
-  }
+  const problem = webhookUrlProblem(trimmed);
+  if (problem) return { error: problem };
   return { value: trimmed };
 }
 

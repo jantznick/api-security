@@ -252,6 +252,25 @@ router.post('/:token/redeem', async (req, res) => {
       });
     }
 
+    // An invite link is not a sign-in link for an existing account: whoever holds the link
+    // (the inviter too, when the email could not be sent) must not get that user's session.
+    // Existing users sign in first, then accept.
+    const alreadyMatchingSession =
+      sessionUser && normalizeEmail(sessionUser.email) === inviteEmail;
+    if (!alreadyMatchingSession) {
+      const existing = await prisma.user.findUnique({
+        where: { email: inviteEmail },
+        select: { id: true },
+      });
+      if (existing) {
+        return res.status(401).json({
+          error: `Sign in as ${invite.email} to accept this invite.`,
+          code: 'SIGN_IN_REQUIRED',
+          expectedEmail: invite.email,
+        });
+      }
+    }
+
     // Pending or already-accepted (idempotent): find/create the invitee and ensure membership.
     const created = await findOrCreateUser(invite.email);
     let result;
@@ -270,8 +289,6 @@ router.post('/:token/redeem', async (req, res) => {
     });
 
     // Establish session for invite email (same as completeMagicLogin), unless already that session.
-    const alreadyMatchingSession =
-      sessionUser && normalizeEmail(sessionUser.email) === inviteEmail;
     if (!alreadyMatchingSession) {
       try {
         await establishUserSession(req, user);

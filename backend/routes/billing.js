@@ -456,6 +456,11 @@ export async function stripeWebhookHandler(req, res) {
     if (webhookSecret) {
       const signature = req.headers['stripe-signature'];
       event = stripe.webhooks.constructEvent(req.body, signature, webhookSecret);
+    } else if (process.env.NODE_ENV === 'production') {
+      // Unsigned events could grant paid plans to anyone; never accept them live.
+      console.error('STRIPE_WEBHOOK_SECRET unset in production — rejecting webhook');
+      res.status(503).json({ error: 'Webhook signing is not configured' });
+      return;
     } else {
       // Dev-only path when secret unset — still parse JSON body
       console.warn('STRIPE_WEBHOOK_SECRET unset — skipping signature verification');
@@ -465,7 +470,7 @@ export async function stripeWebhookHandler(req, res) {
     }
   } catch (err) {
     console.error('Webhook signature verification failed:', err.message);
-    res.status(400).json({ error: `Webhook Error: ${err.message}` });
+    res.status(400).json({ error: 'Webhook signature verification failed' });
     return;
   }
 

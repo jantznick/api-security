@@ -25,6 +25,9 @@ model User {
   id                   String       @id @default(uuid())
   email                String       @unique
   password             String?
+  /// Set when the user proves they own the email (sign-in code/link, invite link).
+  /// Password sign-up alone does not verify it. Required for the admin pages.
+  emailVerifiedAt      DateTime?
   /// Optional public display name (not unique)
   displayName          String?
   /// Stripe Customer id (cus_…); set on first Checkout
@@ -86,8 +89,13 @@ model ContactLead {
 
 model MagicToken {
   id        String   @id @default(uuid())
+  /// SHA-256 hash, never the raw value. Codes are hashed together with the email.
   token     String   @unique
   email     String
+  /// "code" (6 digits, needs the email too) or "link" (long random token)
+  kind      String   @default("link")
+  /// Wrong code guesses; the code is deleted after MAGIC_CODE_MAX_ATTEMPTS
+  attempts  Int      @default(0)
   expiresAt DateTime
   createdAt DateTime @default(now())
 

@@ -11,6 +11,7 @@ export const userSelect = {
   email: true,
   displayName: true,
   planSlug: true,
+  emailVerifiedAt: true,
   createdAt: true,
 };
 
@@ -78,15 +79,34 @@ export async function findOrCreateUser(email) {
   return user;
 }
 
+/** The user proved they own the email (code, link or emailed invite). */
+export async function markEmailVerified(userId) {
+  const current = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { ...userSelect, password: true },
+  });
+  if (!current) return null;
+  const { password, ...rest } = current;
+  if (current.emailVerifiedAt) return rest;
+  // First proof of ownership. A password set before that may belong to someone who signed
+  // up with this address without owning it: drop it and end that account's other sessions.
+  // The owner can set a new password later.
+  if (password) {
+    await prisma.$executeRaw`DELETE FROM "session" WHERE (sess::jsonb ->> 'userId') = ${userId}`;
+  }
+  return prisma.user.update({
+    where: { id: userId },
+    data: { emailVerifiedAt: new Date(), ...(password ? { password: null } : {}) },
+    select: userSelect,
+  });
+}
+
 /**
  * Magic-login completion: find/create user, establish session, respond with { user }.
  */
 export async function completeMagicLogin(req, res, email) {
   const created = await findOrCreateUser(email);
-  const user = await prisma.user.findUnique({
-    where: { id: created.id },
-    select: userSelect,
-  });
+  const user = await markEmailVerified(created.id);
   try {
     await establishUserSession(req, user);
   } catch (err) {
