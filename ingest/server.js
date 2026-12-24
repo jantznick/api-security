@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import express from 'express';
 import cors from 'cors';
 import inventoryRoutes from './routes/inventory.js';
@@ -22,6 +24,11 @@ app.get('/health', (_req, res) => {
 app.use('/v1/auth', authRoutes);
 app.use('/v1/inventory', inventoryRoutes);
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Ingest API running on port ${PORT}`);
-});
+/** Listen only when run directly; server/index.js mounts this app in the single-service build. */
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Ingest API running on port ${PORT}`);
+  });
+}
+
+export default app;

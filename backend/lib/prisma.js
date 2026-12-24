@@ -26,4 +26,7 @@ const prisma = new PrismaClient({
   },
 });
 
+// Lets ingest reuse this client in the single-service build (server/index.js).
+globalThis.__apiglimpsePrisma = prisma;
+
 export default prisma;

@@ -58,7 +58,7 @@
   --vp-custom-block-tip-bg: rgba(15, 122, 98, 0.08);
   --vp-custom-block-tip-code-bg: rgba(15, 122, 98, 0.1);
 
-  --vp-font-family-base: 'Figtree', ui-sans-serif, sans-serif;
+  --vp-font-family-base: 'Figtree Variable', ui-sans-serif, sans-serif;
   --vp-font-family-mono: 'IBM Plex Mono', ui-monospace, monospace;
 
   --vp-nav-height: 56px;
@@ -114,20 +114,20 @@
 
 /* —— Typography —— */
 .VPNavBarTitle .title {
-  font-family: 'Syne', ui-sans-serif, sans-serif;
+  font-family: 'Syne Variable', ui-sans-serif, sans-serif;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
 
 .VPHero .name {
-  font-family: 'Syne', ui-sans-serif, sans-serif;
+  font-family: 'Syne Variable', ui-sans-serif, sans-serif;
   font-weight: 800;
   letter-spacing: -0.035em;
   line-height: 1.05;
 }
 
 .VPHero .text {
-  font-family: 'Syne', ui-sans-serif, sans-serif;
+  font-family: 'Syne Variable', ui-sans-serif, sans-serif;
   font-weight: 700;
   letter-spacing: -0.025em;
   max-width: 18ch;
@@ -160,7 +160,7 @@
 }
 
 .VPFeature .title {
-  font-family: 'Syne', ui-sans-serif, sans-serif;
+  font-family: 'Syne Variable', ui-sans-serif, sans-serif;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
@@ -175,14 +175,14 @@
 }
 
 .vp-doc h1 {
-  font-family: 'Syne', ui-sans-serif, sans-serif;
+  font-family: 'Syne Variable', ui-sans-serif, sans-serif;
   font-weight: 800;
   letter-spacing: -0.03em;
   line-height: 1.15;
 }
 
 .vp-doc h2 {
-  font-family: 'Syne', ui-sans-serif, sans-serif;
+  font-family: 'Syne Variable', ui-sans-serif, sans-serif;
   font-weight: 700;
   letter-spacing: -0.02em;
   border-top-color: var(--vp-c-divider);
@@ -191,7 +191,7 @@
 }
 
 .vp-doc h3 {
-  font-family: 'Syne', ui-sans-serif, sans-serif;
+  font-family: 'Syne Variable', ui-sans-serif, sans-serif;
   font-weight: 700;
   letter-spacing: -0.015em;
 }
@@ -240,7 +240,7 @@
 }
 
 .VPSidebarItem.level-0 > .item .text {
-  font-family: 'Syne', ui-sans-serif, sans-serif;
+  font-family: 'Syne Variable', ui-sans-serif, sans-serif;
   font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--vp-c-text-1);

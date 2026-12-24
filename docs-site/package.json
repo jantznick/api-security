@@ -10,5 +10,10 @@
   },
   "devDependencies": {
     "vitepress": "^1.6.4"
+  },
+  "dependencies": {
+    "@fontsource-variable/figtree": "^5.3.1",
+    "@fontsource-variable/syne": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2"
   }
 }
