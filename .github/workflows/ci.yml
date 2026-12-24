@@ -21,6 +21,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      # Connector packages link each other with file: deps, which don't install their own deps.
+      - name: Install linked packages
+        if: startsWith(matrix.dir, 'packages/')
+        run: for d in shared middleware fastify; do (cd packages/$d && npm ci); done
       - name: Install
         working-directory: ${{ matrix.dir }}
         run: npm ci
