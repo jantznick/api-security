@@ -305,6 +305,15 @@ export async function adminDeleteUser(userId, { actorUserId, actorEmail } = {}) 
     err.status = 400;
     throw err;
   }
+  return deleteUserAccount(userId, { actorEmail });
+}
+
+/**
+ * Delete a user and their personal workspace (shared by Admin and self-service delete).
+ * Blocks: platform admin, last owner of a team org, an active paid subscription.
+ * Also ends all of the user's sessions.
+ */
+export async function deleteUserAccount(userId, { actorEmail } = {}) {
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -322,6 +331,7 @@ export async function adminDeleteUser(userId, { actorUserId, actorEmail } = {}) 
           },
         },
       },
+      stripeSubscriptionId: true,
     },
   });
 
@@ -333,6 +343,12 @@ export async function adminDeleteUser(userId, { actorUserId, actorEmail } = {}) 
 
   if (isAdminEmail(user.email) || (actorEmail && isAdminEmail(user.email))) {
     const err = new Error('Cannot delete the platform admin account');
+    err.status = 400;
+    throw err;
+  }
+
+  if (user.stripeSubscriptionId) {
+    const err = new Error('Cancel the paid plan on the Billing page before deleting the account.');
     err.status = 400;
     throw err;
   }
@@ -380,6 +396,7 @@ export async function adminDeleteUser(userId, { actorUserId, actorEmail } = {}) 
 
     // Remaining team memberships cascade from User delete
     await tx.user.delete({ where: { id: user.id } });
+    await tx.$executeRaw`DELETE FROM "session" WHERE (sess::jsonb ->> 'userId') = ${user.id}`;
   });
 
   return { ok: true, id: user.id, email: user.email };

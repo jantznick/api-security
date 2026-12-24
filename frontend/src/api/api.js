@@ -61,6 +61,8 @@ export const authAPI = {
   me: () => request('/auth/me'),
   updateMe: (body) =>
     request('/auth/me', { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteMe: (confirmEmail) =>
+    request('/auth/me', { method: 'DELETE', body: JSON.stringify({ confirmEmail }) }),
 };
 
 export const projectsAPI = {
