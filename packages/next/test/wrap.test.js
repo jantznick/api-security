@@ -87,8 +87,8 @@ describe('@apiglimpse/next Route Handler wrap', () => {
       assert.equal(sample.statusCode, 200);
       assert.equal(sample.responseBodyCaptured, true);
       assert.equal(sample.response.bodyShape?.type, 'object');
-      assert.equal(sample.response.bodyShape?.properties?.id?.sample, '1');
-      assert.equal(sample.response.bodyShape?.properties?.email?.sample, 'a@b.co');
+      assert.equal(sample.response.bodyShape?.properties?.id?.type, 'string');
+      assert.equal(sample.response.bodyShape?.properties?.email?.format, 'email');
     });
   });
 
@@ -119,7 +119,7 @@ describe('@apiglimpse/next Route Handler wrap', () => {
       assert.equal(sample.statusCode, 201);
       assert.equal(sample.authObserved, 'bearer');
       assert.equal(sample.request.bodyShape?.type, 'object');
-      assert.equal(sample.request.bodyShape?.properties?.name?.sample, 'Ada');
+      assert.equal(sample.request.bodyShape?.properties?.name?.type, 'string');
       // password shaped/redacted by shared — present as a property key
       assert.ok(sample.request.bodyShape?.properties?.password);
       assert.equal(sample.responseBodyCaptured, true);

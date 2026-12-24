@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dir: [backend, frontend, packages/shared, packages/middleware, packages/fastify, packages/nestjs]
+        dir: [backend, frontend, packages/shared, packages/middleware, packages/fastify, packages/nestjs, packages/next, packages/gateway-proxy]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
