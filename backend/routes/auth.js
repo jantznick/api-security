@@ -19,6 +19,15 @@ const TOKEN_TTL_MS = 15 * 60 * 1000;
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DISPLAY_NAME_MAX = 80;
 
+/**
+ * Write sign-in codes to the server log instead of email. Always on outside production;
+ * in production only with AUTH_LOG_CODES=true (private test installs with no email
+ * provider, e.g. the home LAN copy). Never set it on a public deployment.
+ */
+function shouldLogCodes() {
+  return process.env.NODE_ENV !== 'production' || process.env.AUTH_LOG_CODES === 'true';
+}
+
 function normalizeDisplayName(value) {
   if (value === null || value === undefined) {
     return { ok: true, value: null };
@@ -186,7 +195,7 @@ router.post('/magic-token/request', async (req, res) => {
       return res.status(400).json({ error: 'Please enter a valid email address' });
     }
 
-    if (!isResendConfigured() && process.env.NODE_ENV === 'production') {
+    if (!isResendConfigured() && !shouldLogCodes()) {
       return res.status(503).json({ error: 'Email sign-in is not configured' });
     }
 
@@ -210,12 +219,12 @@ router.post('/magic-token/request', async (req, res) => {
       });
     } catch (emailError) {
       console.error('Failed to send magic link email:', emailError);
-      if (process.env.NODE_ENV === 'production') {
+      if (!shouldLogCodes()) {
         throw emailError;
       }
     }
 
-    if (process.env.NODE_ENV !== 'production') {
+    if (shouldLogCodes()) {
       console.log('\n=== MAGIC TOKEN ===');
       console.log(`Email: ${normalizedEmail}`);
       console.log(`6-Digit Code: ${sixDigitCode}`);

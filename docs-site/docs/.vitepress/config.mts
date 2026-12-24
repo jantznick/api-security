@@ -1,6 +1,8 @@
 import { defineConfig } from 'vitepress';
 
-const APP_URL = 'https://app.apiglimpse.com';
+// Build-time overrides (home LAN copy, staging). Defaults are production.
+const APP_URL = (process.env.DOCS_APP_URL || 'https://app.apiglimpse.com').replace(/\/$/, '');
+const MARKETING_URL = (process.env.DOCS_MARKETING_URL || 'https://apiglimpse.com').replace(/\/$/, '');
 
 export default defineConfig({
   title: 'API Glimpse',
@@ -8,7 +10,8 @@ export default defineConfig({
     'Developer docs for API Glimpse — add a connector, then see endpoints and schemas in the dashboard.',
   lang: 'en-US',
   cleanUrls: true,
-  lastUpdated: true,
+  // Needs git history; off for container builds (DOCS_LAST_UPDATED=false).
+  lastUpdated: process.env.DOCS_LAST_UPDATED !== 'false',
 
   head: [
     [
@@ -51,7 +54,7 @@ export default defineConfig({
       },
       {
         text: 'Homepage',
-        link: 'https://apiglimpse.com',
+        link: MARKETING_URL,
         target: '_blank',
         rel: 'noopener noreferrer',
       },

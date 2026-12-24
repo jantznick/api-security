@@ -1,0 +1,107 @@
+# API Glimpse on the home server: a private, LAN-only copy for testing before launch.
+# Never opened to the internet. Steps and undo: deploy/home/README.md.
+# Secrets: /home/nick/.config/apiglimpse.env (template: deploy/home/env.example).
+# No host ports: Caddy reaches ag-web, ag-core and ag-collect over caddy_net.
+# Same host layout as production, under HOME_DOMAIN (default apiglimpse.jantz.me):
+#   HOME_DOMAIN          marketing      -> ag-web
+#   app.HOME_DOMAIN      dashboard      -> ag-web
+#   docs.HOME_DOMAIN     developer docs -> ag-web
+#   api.HOME_DOMAIN      core API       -> ag-core:3001
+#   collect.HOME_DOMAIN  collector      -> ag-collect:8080
+# ag-ingest (3002) is internal: only the collector calls it.
+name: apiglimpse
+
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  postgres:
+    <<: *common
+    image: postgres:16-alpine
+    container_name: ag-db
+    env_file: &env ${AG_ENV:-/home/nick/.config/apiglimpse.env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  core:
+    <<: *common
+    build:
+      context: ../..
+      dockerfile: backend/Dockerfile
+    container_name: ag-core
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: *env
+    environment:
+      NODE_ENV: production
+      PORT: "3001"
+      FRONTEND_URLS: https://app.${HOME_DOMAIN:-apiglimpse.jantz.me},https://${HOME_DOMAIN:-apiglimpse.jantz.me}
+      MARKETING_URL: https://${HOME_DOMAIN:-apiglimpse.jantz.me}
+      COOKIE_DOMAIN: .${HOME_DOMAIN:-apiglimpse.jantz.me}
+      # No email provider here: sign-in codes and invite links go to the ag-core log.
+      AUTH_LOG_CODES: "true"
+    networks: [default, caddy_net]
+
+  ingest:
+    <<: *common
+    build:
+      context: ../..
+      dockerfile: ingest/Dockerfile
+    container_name: ag-ingest
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: *env
+    environment:
+      NODE_ENV: production
+      PORT: "3002"
+      ENDPOINT_LIMIT: "0"
+
+  collect:
+    <<: *common
+    build:
+      context: ../..
+      dockerfile: agent/Dockerfile
+    container_name: ag-collect
+    init: true
+    depends_on:
+      - ingest
+    environment:
+      NODE_ENV: production
+      PORT: "8080"
+      INGEST_URL: http://ag-ingest:3002
+    networks: [default, caddy_net]
+
+  web:
+    <<: *common
+    build:
+      context: ../..
+      dockerfile: deploy/home/web.Dockerfile
+      args:
+        HOME_DOMAIN: ${HOME_DOMAIN:-apiglimpse.jantz.me}
+    container_name: ag-web
+    networks: [caddy_net]
+
+networks:
+  # Fixed range: Docker's automatic address pools on this server are used up
+  # (meals .80, trips .81, review .82, puckpairings .83).
+  default:
+    ipam:
+      config:
+        - subnet: 10.213.84.0/28
+  caddy_net:
+    external: true
+
+volumes:
+  postgres_data:
