@@ -291,7 +291,7 @@ router.post('/:token/redeem', async (req, res) => {
     // Establish session for invite email (same as completeMagicLogin), unless already that session.
     if (!alreadyMatchingSession) {
       try {
-        await establishUserSession(req, user);
+        await establishUserSession(req, user, 'invite');
       } catch (err) {
         console.error('Invite redeem session error:', err);
         return res.status(500).json({ error: 'Failed to save session' });

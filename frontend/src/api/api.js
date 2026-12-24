@@ -61,6 +61,12 @@ export const authAPI = {
   me: () => request('/auth/me'),
   updateMe: (body) =>
     request('/auth/me', { method: 'PATCH', body: JSON.stringify(body) }),
+  /** Set a first password, or change it (currentPassword when the account needs it). */
+  setPassword: (newPassword, currentPassword) =>
+    request('/auth/password', {
+      method: 'PUT',
+      body: JSON.stringify(currentPassword ? { newPassword, currentPassword } : { newPassword }),
+    }),
   deleteMe: (confirmEmail) =>
     request('/auth/me', { method: 'DELETE', body: JSON.stringify({ confirmEmail }) }),
 };

@@ -172,14 +172,118 @@ function SecuritySection({ onLogout }) {
     <Card className="p-6">
       <h2 className="font-display text-lg font-bold text-ink-900">Security</h2>
       <p className="mt-1 text-sm text-ink-500">
-        Sign out of this browser. Password and magic-link sign-in both remain available —
-        use whichever you prefer when you return.
+        Sign out of this browser. You can sign back in with your password or an emailed code.
       </p>
       <div className="mt-6">
         <Button variant="secondary" onClick={onLogout}>
           Sign out
         </Button>
       </div>
+    </Card>
+  );
+}
+
+const PASSWORD_MIN = 8;
+
+function PasswordSection({ user, onChanged }) {
+  const hasPassword = Boolean(user?.hasPassword);
+  const needsCurrent = hasPassword && user?.currentPasswordRequired !== false;
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const mismatch = confirm.length > 0 && next !== confirm;
+  const canSubmit =
+    !busy && next.length >= PASSWORD_MIN && next === confirm && (!needsCurrent || current.length > 0);
+
+  const onSubmit = async (e) => {
+    e.preventDefault();
+    if (!canSubmit) return;
+    setBusy(true);
+    setError('');
+    try {
+      await authAPI.setPassword(next, needsCurrent ? current : undefined);
+      toast.success(hasPassword ? 'Password changed' : 'Password set');
+      setCurrent('');
+      setNext('');
+      setConfirm('');
+      onChanged();
+    } catch (err) {
+      setError(err?.message || 'Could not save password');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card className="p-6">
+      <h2 className="font-display text-lg font-bold text-ink-900">
+        {hasPassword ? 'Change password' : 'Set a password'}
+      </h2>
+      <p className="mt-1 text-sm text-ink-500">
+        {hasPassword
+          ? needsCurrent
+            ? 'Enter your current password, then the new one. Other browsers signed in to this account are signed out.'
+            : 'You signed in with an emailed code, so you can choose a new password without the old one for the next few minutes.'
+          : 'Your account signs in with emailed codes. Add a password to sign in with it as well.'}
+      </p>
+      <form onSubmit={onSubmit} className="mt-4 flex flex-col gap-3 sm:max-w-md">
+        {needsCurrent ? (
+          <FormField label="Current password" id="current-password">
+            <input
+              id="current-password"
+              type="password"
+              autoComplete="current-password"
+              value={current}
+              onChange={(e) => setCurrent(e.target.value)}
+              className={inputClassName}
+            />
+          </FormField>
+        ) : null}
+        <FormField
+          label="New password"
+          id="new-password"
+          hint={`At least ${PASSWORD_MIN} characters.`}
+        >
+          <input
+            id="new-password"
+            type="password"
+            autoComplete="new-password"
+            maxLength={200}
+            value={next}
+            onChange={(e) => setNext(e.target.value)}
+            className={inputClassName}
+          />
+        </FormField>
+        <FormField
+          label="Confirm new password"
+          id="confirm-password"
+          hint={mismatch ? 'The passwords do not match.' : undefined}
+        >
+          <input
+            id="confirm-password"
+            type="password"
+            autoComplete="new-password"
+            maxLength={200}
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            className={inputClassName}
+          />
+        </FormField>
+        {error ? <p className="text-sm text-danger-700">{error}</p> : null}
+        <div>
+          <Button type="submit" disabled={!canSubmit}>
+            {busy ? 'Saving…' : hasPassword ? 'Change password' : 'Set password'}
+          </Button>
+        </div>
+        {needsCurrent ? (
+          <p className="text-xs text-ink-500">
+            Forgot it? Sign out, sign in with an emailed code, then come back here.
+          </p>
+        ) : null}
+      </form>
     </Card>
   );
 }
@@ -467,6 +571,15 @@ export default function Account() {
           {section === 'security' ? (
             <div className="flex flex-col gap-6">
               <SecuritySection onLogout={handleLogout} />
+              <PasswordSection
+                user={user}
+                onChanged={() =>
+                  authAPI
+                    .me()
+                    .then((d) => setUser(d.user))
+                    .catch(() => {})
+                }
+              />
               <DeleteAccountSection
                 user={user}
                 onDeleted={() => {

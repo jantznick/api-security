@@ -6,6 +6,8 @@ import prisma from './prisma.js';
 import { withAdminFlag } from './admin.js';
 import { ensurePersonalOrg } from './orgs.js';
 
+export { needsCurrentPassword, EMAIL_SIGNIN_RESET_WINDOW_MS } from './passwordPolicy.js';
+
 export const userSelect = {
   id: true,
   email: true,
@@ -51,11 +53,15 @@ export async function saveSessionAsync(req) {
 
 /**
  * Regenerate the session cookie and attach the user (same as magic-link login).
+ * method: 'password', or 'email' when the user just proved they own the address
+ * (code or link), or 'invite'. Only 'email' allows a forgotten password to be replaced.
  */
-export async function establishUserSession(req, user) {
+export async function establishUserSession(req, user, method = 'password') {
   await regenerateSession(req);
   req.session.userId = user.id;
   req.session.email = user.email;
+  req.session.authMethod = method;
+  req.session.authAt = Date.now();
   await saveSessionAsync(req);
 }
 
@@ -108,7 +114,7 @@ export async function completeMagicLogin(req, res, email) {
   const created = await findOrCreateUser(email);
   const user = await markEmailVerified(created.id);
   try {
-    await establishUserSession(req, user);
+    await establishUserSession(req, user, 'email');
   } catch (err) {
     console.error('Session save error:', err);
     res.status(500).json({ error: 'Failed to save session' });
