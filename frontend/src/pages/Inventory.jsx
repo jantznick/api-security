@@ -8,6 +8,7 @@ import Card from '../components/Card';
 import EmptyState from '../components/EmptyState';
 import PageHeader from '../components/PageHeader';
 import { COLLECT_URL, integratingDocsUrl } from '../lib/urls';
+import { describeGroup, groupEvents } from '../lib/groupEvents';
 
 function severityClass(severity) {
   if (severity === 'high') return 'bg-danger-50 text-danger-700';
@@ -84,6 +85,7 @@ export default function Inventory() {
   const [exportingEvidence, setExportingEvidence] = useState(false);
 
   const basePath = `/projects/${projectId}/services/${serviceId}`;
+  const eventGroups = useMemo(() => groupEvents(events), [events]);
 
   const riskByEndpointId = useMemo(() => {
     const map = new Map();
@@ -99,7 +101,7 @@ export default function Inventory() {
       const [p, e, ev, topo, postureRes, policyRes] = await Promise.all([
         projectsAPI.getService(projectId, serviceId),
         inventoryAPI.listEndpoints(serviceId),
-        inventoryAPI.listEvents(serviceId, { limit: 10 }).catch(() => ({ events: [], unreadCount: 0 })),
+        inventoryAPI.listEvents(serviceId, { limit: 50 }).catch(() => ({ events: [], unreadCount: 0 })),
         inventoryAPI.getTopology(serviceId).catch(() => null),
         inventoryAPI.getPosture(serviceId).catch(() => null),
         inventoryAPI.getPolicySuggestions(serviceId).catch(() => ({ suggestions: [] })),
@@ -407,18 +409,36 @@ export default function Inventory() {
               </button>
             ) : null}
           </div>
-          <ul className="mt-3 space-y-2 text-sm text-ink-700">
-            {events.slice(0, 5).map((ev) => (
-              <li key={ev.id} className={ev.readAt ? 'opacity-60' : ''}>
-                <span className="font-mono text-xs text-ink-500">{ev.type}</span>
-                {' · '}
-                {ev.payload?.method} {ev.payload?.pathTemplate || ev.payload?.fieldPath || ''}
-                <span className="ml-2 text-xs text-ink-400">
-                  {ev.createdAt ? new Date(ev.createdAt).toLocaleString() : ''}
+          <ul className="mt-3 divide-y divide-ink-100 text-sm text-ink-700">
+            {eventGroups.slice(0, 6).map((g) => (
+              <li key={g.id} className={`flex flex-wrap items-baseline gap-x-2 gap-y-1 py-2 ${g.unread ? '' : 'opacity-60'}`}>
+                {g.severity ? (
+                  <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${severityClass(g.severity)}`}>
+                    {g.severity}
+                  </span>
+                ) : null}
+                {g.endpointId ? (
+                  <Link
+                    to={`${basePath}/endpoints/${g.endpointId}`}
+                    className="font-mono text-xs font-medium text-ink-900 hover:text-signal-700"
+                  >
+                    {g.method} {g.pathTemplate}
+                  </Link>
+                ) : (
+                  <span className="font-mono text-xs font-medium text-ink-900">
+                    {g.method} {g.pathTemplate}
+                  </span>
+                )}
+                <span className="text-ink-600">{describeGroup(g)}</span>
+                <span className="ml-auto text-xs text-ink-400">
+                  {g.latestAt ? new Date(g.latestAt).toLocaleString() : ''}
                 </span>
               </li>
             ))}
           </ul>
+          {eventGroups.length > 6 ? (
+            <p className="mt-2 text-xs text-ink-500">+{eventGroups.length - 6} more endpoints changed</p>
+          ) : null}
         </Card>
       ) : null}
 
