@@ -16,11 +16,29 @@ export function hasConfiguredApiUrl() {
   return Boolean((import.meta.env.VITE_API_URL || '').trim());
 }
 
-async function request(endpoint, options = {}) {
+// CSRF: signed-in writes send the session's token (GET /auth/csrf). Cleared when the
+// session changes (sign-in, sign-out), and fetched again once if the server says it is stale.
+let csrfToken = null;
+
+async function loadCsrfToken() {
+  try {
+    const r = await fetch(`${API_BASE}/auth/csrf`, { credentials: 'include' });
+    csrfToken = r.ok ? (await r.json()).csrfToken || null : null;
+  } catch {
+    csrfToken = null;
+  }
+  return csrfToken;
+}
+
+async function request(endpoint, options = {}, retried = false) {
+  const method = String(options.method || 'GET').toUpperCase();
+  const isWrite = method !== 'GET' && method !== 'HEAD';
+  const token = isWrite ? csrfToken || (await loadCsrfToken()) : null;
   const response = await fetch(`${API_BASE}${endpoint}`, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
+      ...(token ? { 'X-CSRF-Token': token } : {}),
       ...options.headers,
     },
     credentials: 'include',
@@ -28,10 +46,15 @@ async function request(endpoint, options = {}) {
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Request failed' }));
+    if (response.status === 403 && error.code === 'CSRF_INVALID' && isWrite && !retried) {
+      csrfToken = null;
+      return request(endpoint, options, true);
+    }
     const err = new Error(error.error || 'Request failed');
     err.status = response.status;
     throw err;
   }
+  if (isWrite && endpoint.startsWith('/auth/')) csrfToken = null;
   if (response.status === 204) return null;
   return response.json();
 }

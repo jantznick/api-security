@@ -17,6 +17,7 @@ import usageRoutes from './routes/usage.js';
 import orgRoutes from './routes/orgs.js';
 import inviteRoutes from './routes/invites.js';
 import { ensureDefaultPlans } from './lib/plans.js';
+import { csrfProtection } from './lib/csrf.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -121,6 +122,8 @@ app.use(
     proxy: isProduction,
   }),
 );
+
+app.use(csrfProtection(corsOrigins));
 
 app.use('/api/auth', authRoutes);
 app.use('/api/projects', projectRoutes);
