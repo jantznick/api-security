@@ -64,7 +64,9 @@ ids() { railway service list "${on[@]}" --json | jq -r '.[].id' | sort; }
 new_database() {
   local before after id; before=$(ids)
   add --database postgres
-  after=$(ids); id=$(comm -13 <(echo "$before") <(echo "$after"))
+  for _ in $(seq 15); do # it takes a moment to show up
+    after=$(ids); id=$(comm -13 <(echo "$before") <(echo "$after")); [ -n "$id" ] && break; sleep 2
+  done
   [ "$(echo "$id" | grep -c .)" = 1 ] || { echo "can't tell which database is new"; exit 1; }
   railway api 'mutation($id: String!, $n: String!) { serviceUpdate(id: $id, input: {name: $n}) { name } }' --raw-var "id=$id" --raw-var "n=$DB" >/dev/null
 }
