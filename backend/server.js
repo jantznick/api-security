@@ -22,9 +22,26 @@ const app = express();
 const PORT = process.env.PORT || 3001;
 const isProduction = process.env.NODE_ENV === 'production';
 
+app.disable('x-powered-by');
+
 if (isProduction) {
-  app.set('trust proxy', 1);
+  // Number of proxies in front (Caddy/Render/LB = 1). Needed for real client IPs in rate limits.
+  app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS || 1));
 }
+
+const sessionSecret = process.env.SESSION_SECRET || '';
+if (isProduction && (sessionSecret.length < 32 || /change|dev-secret/i.test(sessionSecret))) {
+  console.error('SESSION_SECRET must be set to a long random value (32+ characters) in production.');
+  process.exit(1);
+}
+
+app.use((_req, res, next) => {
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('X-Frame-Options', 'DENY');
+  res.set('Referrer-Policy', 'no-referrer');
+  res.set('Cross-Origin-Resource-Policy', 'same-site');
+  next();
+});
 
 function resolveCorsOrigins() {
   const fromList = (process.env.FRONTEND_URLS || '')
@@ -89,7 +106,7 @@ app.use(
       tableName: 'session',
       createTableIfMissing: false,
     }),
-    secret: process.env.SESSION_SECRET || 'dev-secret-change-me',
+    secret: sessionSecret || 'dev-secret-change-me',
     resave: false,
     saveUninitialized: false,
     name: 'connect.sid',

@@ -1,8 +1,8 @@
 import prisma from '../lib/prisma.js';
-import { isAdminEmail } from '../lib/admin.js';
+import { isAdminUser } from '../lib/admin.js';
 
 /**
- * Requires an authenticated session whose user email matches ADMIN_EMAIL.
+ * Requires an authenticated session whose verified user email matches ADMIN_EMAIL.
  * Must run after requireAuth (or checks session itself).
  */
 export async function requireAdmin(req, res, next) {
@@ -15,10 +15,10 @@ export async function requireAdmin(req, res, next) {
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, email: true },
+      select: { id: true, email: true, emailVerifiedAt: true },
     });
 
-    if (!user || !isAdminEmail(user.email)) {
+    if (!isAdminUser(user)) {
       res.status(403).json({ error: 'Forbidden' });
       return;
     }

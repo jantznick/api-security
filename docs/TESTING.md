@@ -99,7 +99,7 @@ curl -s http://localhost:4000/health   # after demo is up
 ## 4. Auth (vacation-home parity)
 
 1. Open http://localhost:5173 → **welcome** page; click **Sign in** or **Create account** (AuthModal)
-2. Register with email + password (min 6 chars)
+2. Register with email + password (min 8 chars)
 3. Confirm you land on **Projects**
 4. Sign out → welcome again → sign in with password
 5. Magic link (dev):

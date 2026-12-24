@@ -51,10 +51,11 @@ export const authAPI = {
       method: 'POST',
       body: JSON.stringify({ email, intent }),
     }),
-  loginWithMagicToken: (token) =>
+  /** 6-digit codes need the email they were sent to; long link tokens work alone. */
+  loginWithMagicToken: (token, email) =>
     request('/auth/magic-token/login', {
       method: 'POST',
-      body: JSON.stringify({ token }),
+      body: JSON.stringify(email ? { token, email } : { token }),
     }),
   logout: () => request('/auth/logout', { method: 'POST' }),
   me: () => request('/auth/me'),

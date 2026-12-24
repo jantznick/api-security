@@ -193,7 +193,7 @@ export default function AuthModal() {
     setLoading(true);
     setError('');
     try {
-      await authAPI.loginWithMagicToken(code);
+      await authAPI.loginWithMagicToken(code, email);
       goToApp(redirectTo);
     } catch (err) {
       setError(err.message);
@@ -313,7 +313,7 @@ export default function AuthModal() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  minLength={isRegister ? 6 : undefined}
+                  minLength={isRegister ? 8 : undefined}
                   autoComplete={isRegister ? 'new-password' : 'current-password'}
                   className="w-full border border-line bg-white px-3 py-2.5 text-sm text-ink focus:border-signal focus:outline-none focus:ring-2 focus:ring-signal/20"
                 />

@@ -26,7 +26,7 @@ export default function AcceptInvite() {
   const navigate = useNavigate();
   const { user, setUser, isAuthenticated, isLoading: authLoading } = useAuthStore();
   const { setActiveOrgId } = useActiveOrg();
-  const [phase, setPhase] = useState('loading'); // loading | redeeming | mismatch | error | ready
+  const [phase, setPhase] = useState('loading'); // loading | redeeming | mismatch | signin | error | ready
   const [status, setStatus] = useState(null);
   const [invite, setInvite] = useState(null);
   const [error, setError] = useState(null);
@@ -113,7 +113,9 @@ export default function AcceptInvite() {
         } catch (err) {
           if (cancelled) return;
           redeemStarted.current = false;
-          if (err?.status === 403) {
+          if (err?.status === 401) {
+            setPhase('signin');
+          } else if (err?.status === 403) {
             setMismatch({
               sessionEmail: sessionEmailAtBoot || sessionEmail,
               expectedEmail: inviteEmail,
@@ -168,7 +170,9 @@ export default function AcceptInvite() {
       await finishJoin(data);
     } catch (err) {
       redeemStarted.current = false;
-      if (err?.status === 403) {
+      if (err?.status === 401) {
+        setPhase('signin');
+      } else if (err?.status === 403) {
         setMismatch({
           sessionEmail: user?.email,
           expectedEmail: invite?.email,
@@ -213,7 +217,25 @@ export default function AcceptInvite() {
         <Card className="p-6">
           <h1 className="font-display text-2xl font-bold text-ink-900">Organization invite</h1>
 
-          {phase === 'mismatch' && mismatch ? (
+          {phase === 'signin' ? (
+            <div className="mt-4 space-y-4">
+              <p className="text-sm text-ink-600">
+                <strong className="text-ink-900">{invite?.email}</strong> already has an account.
+                Sign in as that email, then you&apos;ll come back here to join{' '}
+                <strong className="text-ink-900">{orgName}</strong>.
+              </p>
+              <Button
+                type="button"
+                onClick={() =>
+                  navigate(
+                    `/login?email=${encodeURIComponent(invite?.email || '')}&redirect=${encodeURIComponent(`/invites/${token}`)}`,
+                  )
+                }
+              >
+                Sign in to accept
+              </Button>
+            </div>
+          ) : phase === 'mismatch' && mismatch ? (
             <div className="mt-4 space-y-4">
               <p className="text-sm text-ink-600">{mismatch.message}</p>
               <p className="text-sm text-ink-500">
