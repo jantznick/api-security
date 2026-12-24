@@ -62,14 +62,16 @@ setup() {
   [ "$(stat -c %a "$SECRETS")" = 600 ] || { echo "$SECRETS must be mode 600"; exit 1; }
   has_service "$DB" || add --database postgres
   has_service "$APP" || add --service "$APP"
-  railway environment edit "${on[@]}" --message "API Glimpse app settings" \
-    --service-config "$APP" build.builder DOCKERFILE \
-    --service-config "$APP" build.dockerfilePath deploy/app.Dockerfile \
-    --service-config "$APP" deploy.preDeployCommand "node server/release.js" \
-    --service-config "$APP" deploy.healthcheckPath /healthz \
-    --service-config "$APP" deploy.healthcheckTimeout 120 \
-    --service-config "$APP" deploy.restartPolicyType ON_FAILURE \
-    --service-config "$APP" deploy.restartPolicyMaxRetries 5 </dev/null >/dev/null
+  local sid env
+  sid=$(railway service list "${on[@]}" --json | jq -r --arg n "$APP" '.[] | select(.name==$n) | .id')
+  env=$(railway api 'query($p: String!) { project(id: $p) { environments { edges { node { id name } } } } }' --var "p=$PROJECT" \
+    | jq -r '.data.project.environments.edges[].node | select(.name=="production") | .id')
+  railway api 'mutation($s: String!, $e: String!, $i: ServiceInstanceUpdateInput!) { serviceInstanceUpdate(serviceId: $s, environmentId: $e, input: $i) }' \
+    --variables "$(jq -n --arg s "$sid" --arg e "$env" '{s: $s, e: $e, i: {
+      dockerfilePath: "deploy/app.Dockerfile",
+      preDeployCommand: ["node server/release.js"],
+      healthcheckPath: "/healthz", healthcheckTimeout: 120,
+      restartPolicyType: "ON_FAILURE", restartPolicyMaxRetries: 5}}')" | jq -e '.data.serviceInstanceUpdate' >/dev/null
 
   put SITE_DOMAIN "$SITE_DOMAIN"; put MARKETING_HOST "$MARKETING_HOST"
   put MARKETING_URL "https://$MARKETING_HOST"
