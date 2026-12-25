@@ -17,6 +17,7 @@ import * as secondCheck from './second-check.mjs';
 import * as secondNames from './second-check-names.mjs';
 import * as thirdCheck from './third-check.mjs';
 import * as fourthCheck from './fourth-check.mjs';
+import * as fifthCheck from './fifth-check.mjs';
 
 const require = createRequire(new URL('../../packages/middleware/package.json', import.meta.url));
 const express = require('express');
@@ -89,6 +90,7 @@ export const SETS = {
   'second check, names': asSet(secondNames),
   'third check': asSet(thirdCheck),
   'fourth check': asSet(fourthCheck),
+  'fifth check': asSet(fifthCheck),
 };
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
