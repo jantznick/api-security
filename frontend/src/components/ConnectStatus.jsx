@@ -122,7 +122,7 @@ function Text({ status, basePath }) {
         <p className="break-words">
           <strong>First finding.</strong> {finding.title}.
         </p>
-        <ShowMe to={basePath}>Show me</ShowMe>
+        <ShowMe to={`${basePath}/findings/${finding.id}`}>Show me</ShowMe>
       </>
     );
   }
@@ -134,7 +134,7 @@ function Text({ status, basePath }) {
         </strong>{' '}
         We only know what gets called. Click through your app or run your tests, and check back.
       </p>
-      <ShowMe to={basePath}>{endpoints === 1 ? 'See the endpoint' : `See the ${endpoints} endpoints`}</ShowMe>
+      <ShowMe to={`${basePath}/endpoints`}>{endpoints === 1 ? 'See the endpoint' : `See the ${endpoints} endpoints`}</ShowMe>
     </>
   );
 }

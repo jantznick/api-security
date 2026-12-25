@@ -12,7 +12,10 @@ import RootRedirect from './pages/RootRedirect';
 import Start from './pages/Start';
 import Connect from './pages/Connect';
 import Projects from './pages/Projects';
-import Inventory from './pages/Inventory';
+import Changes from './pages/Changes';
+import Endpoints from './pages/Endpoints';
+import FindingDetail from './pages/FindingDetail';
+import Findings from './pages/Findings';
 import EndpointDetail from './pages/EndpointDetail';
 import ProjectSettings from './pages/ProjectSettings';
 import ProjectTopology from './pages/ProjectTopology';
@@ -83,7 +86,31 @@ export default function App() {
           path="/projects/:projectId/services/:serviceId"
           element={
             <ProtectedRoute>
-              <Inventory />
+              <Findings />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/projects/:projectId/services/:serviceId/findings/:findingId"
+          element={
+            <ProtectedRoute>
+              <FindingDetail />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/projects/:projectId/services/:serviceId/endpoints"
+          element={
+            <ProtectedRoute>
+              <Endpoints />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/projects/:projectId/services/:serviceId/changes"
+          element={
+            <ProtectedRoute>
+              <Changes />
             </ProtectedRoute>
           }
         />

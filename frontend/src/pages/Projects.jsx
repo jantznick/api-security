@@ -52,7 +52,7 @@ function ServiceRows({ rows, showProjectColumn }) {
                   to={`/projects/${s.projectId}/services/${s.id}`}
                   className="font-medium text-ink-700 hover:text-ink-900"
                 >
-                  Inventory →
+                  Open →
                 </Link>
               </div>
             </td>

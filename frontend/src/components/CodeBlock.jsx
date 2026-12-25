@@ -13,7 +13,7 @@ export async function copyText(text, label) {
 export default function CodeBlock({ code, label = 'Code' }) {
   return (
     <div className="relative mt-2 rounded-lg bg-ink-950">
-      <pre className="overflow-x-auto p-4 pr-20 text-xs leading-relaxed text-ink-50">
+      <pre className="overflow-x-auto p-4 pt-12 text-xs sm:pr-20 sm:pt-4 leading-relaxed text-ink-50">
         <code>{code}</code>
       </pre>
       <button

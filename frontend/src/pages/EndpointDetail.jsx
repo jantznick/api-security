@@ -2,17 +2,14 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { inventoryAPI } from '../api/api';
-import AppLayout from '../components/AppLayout';
 import Card from '../components/Card';
 import EmptyState from '../components/EmptyState';
-import PageHeader from '../components/PageHeader';
 import SchemaTree from '../components/SchemaTree';
+import ServiceLayout from '../components/ServiceLayout';
+import Severity from '../components/Severity';
+import { timeWords } from '../lib/when';
 
-function severityClass(severity) {
-  if (severity === 'high') return 'bg-danger-50 text-danger-700';
-  if (severity === 'medium') return 'bg-warn-50 text-warn-700';
-  return 'bg-ink-100 text-ink-700';
-}
+const isGraphQL = (path) => /\/graphql\/?$/i.test(path);
 
 function MetaBlock({ label, children }) {
   return (
@@ -48,37 +45,40 @@ export default function EndpointDetail() {
   }, [projectId, serviceId, endpointId]);
 
   return (
-    <AppLayout>
-      <PageHeader
-        breadcrumb={
-          <div className="flex flex-wrap items-center gap-2 text-sm text-ink-500">
-            <Link to="/projects" className="hover:text-ink-900">
-              Projects
-            </Link>
-            <span aria-hidden>/</span>
-            <Link to={basePath} className="hover:text-ink-900">
-              Inventory
-            </Link>
-            <span aria-hidden>/</span>
-            <span className="text-ink-700">Endpoint</span>
-          </div>
-        }
-        title={
-          endpoint ? (
-            <>
-              <span className="text-ink-500">{endpoint.method}</span> {endpoint.pathTemplate}
-            </>
-          ) : (
-            'Endpoint'
-          )
-        }
-        titleClassName="font-mono font-semibold"
-        description={
-          endpoint
-            ? `${endpoint.hitCount} hits · first ${new Date(endpoint.firstSeenAt).toLocaleString()} · last ${new Date(endpoint.lastSeenAt).toLocaleString()}`
-            : undefined
-        }
-      />
+    <ServiceLayout>
+      <p className="mt-5 text-sm">
+        <Link to={`${basePath}/endpoints`} className="font-medium text-signal-700 hover:text-signal-800">
+          ← All endpoints
+        </Link>
+      </p>
+      {endpoint ? (
+        <>
+          <h1 className="mt-3 break-all font-mono text-xl font-semibold text-ink-900">
+            <span className="text-ink-500">{endpoint.method}</span> {endpoint.pathTemplate}
+          </h1>
+          <p className="mt-1 text-sm text-ink-500">
+            Called {endpoint.hitCount.toLocaleString('en-US')} times · first {timeWords(endpoint.firstSeenAt)} · last{' '}
+            {timeWords(endpoint.lastSeenAt)}
+          </p>
+          {isGraphQL(endpoint.pathTemplate) ? (
+            <p className="mt-4 text-sm text-ink-700">
+              <strong>GraphQL:</strong> One address, many actions. We can’t check these yet.
+            </p>
+          ) : null}
+          {endpoint.findings.length ? (
+            <ul className="mt-4 divide-y divide-ink-100 rounded-lg border border-ink-200 bg-white text-sm">
+              {endpoint.findings.map((finding) => (
+                <li key={finding.id}>
+                  <Link to={`${basePath}/findings/${finding.id}`} className="flex items-baseline gap-3 px-4 py-3 hover:bg-ink-50">
+                    <Severity value={finding.severity} />
+                    <span className="min-w-0 break-words font-medium text-ink-900">{finding.title}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </>
+      ) : null}
 
       {loading ? (
         <p className="mt-8 text-sm text-ink-600">Loading…</p>
@@ -89,10 +89,10 @@ export default function EndpointDetail() {
             description="It may have been removed, or the link is incorrect."
             action={
               <Link
-                to={basePath}
+                to={`${basePath}/endpoints`}
                 className="text-sm font-medium text-signal-600 hover:text-signal-800"
               >
-                ← Back to inventory
+                ← All endpoints
               </Link>
             }
           />
@@ -127,15 +127,15 @@ export default function EndpointDetail() {
           </div>
 
           <div className="mt-8">
-            <h2 className="font-display text-lg font-semibold text-ink-900">Signals</h2>
+            <h2 className="font-display text-lg font-semibold text-ink-900">Sensitive fields</h2>
             <p className="mt-1 text-sm text-ink-500">
-              Sensitive or interesting field patterns inferred from traffic shape.
+              Seen in requests or answers, by name or by how the value looks. Being here is not a problem by itself.
             </p>
             {(endpoint.signals || []).length === 0 ? (
               <Card className="mt-4">
                 <EmptyState
-                  title="No signals yet"
-                  description="As more traffic is observed, field-level signals will show up here."
+                  title="None seen"
+                  description="Emails, tokens, card numbers and the like show up here when they are seen."
                 />
               </Card>
             ) : (
@@ -145,12 +145,8 @@ export default function EndpointDetail() {
                     key={s.id}
                     className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm"
                   >
-                    <span className={`rounded px-1.5 py-0.5 text-xs ${severityClass(s.severity)}`}>
-                      {s.severity}
-                    </span>
                     <span className="font-medium text-ink-800">{s.category}</span>
-                    <span className="font-mono text-ink-600">{s.fieldPath}</span>
-                    <span className="text-ink-400">{s.type}</span>
+                    <span className="break-all font-mono text-ink-600">{s.fieldPath}</span>
                   </li>
                 ))}
               </ul>
@@ -158,6 +154,6 @@ export default function EndpointDetail() {
           </div>
         </>
       )}
-    </AppLayout>
+    </ServiceLayout>
   );
 }

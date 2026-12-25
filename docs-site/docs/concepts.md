@@ -19,6 +19,27 @@ API Glimpse stores **schemas, counters, and tags** — not long-lived raw reques
 - Samples may include optional `responseBodyCaptured` so you can tell when a response schema came from a real body
 - Samples exist briefly for aggregation, then are discarded
 
+## Findings
+
+A finding is a problem we saw in a real answer, with how often. It is the first page of a service. We check for six:
+
+| Finding | It needs |
+|---|---|
+| Sensitive data without sign-in | One successful answer with an email, phone, address, birth date, social security or card number, or token, to a caller who wasn't signed in |
+| Sign-in is missing sometimes | An endpoint that used to need sign-in and stopped, or that refuses some callers and lets others in |
+| A password, secret or card number in an answer | One successful answer, whoever got it |
+| Data can be changed without sign-in | Three successful POST, PUT, PATCH or DELETE calls without sign-in |
+| An old version is still in use | `/v1/orders` and `/v2/orders` both answer |
+| Error messages show your code | One JSON error with a field such as `stack` or `sqlMessage` |
+
+- Only the last 7 days count. A refusal (401 or 403) is good news and never a finding
+- Login, sign-up and password reset are left out of the sign-in checks. So are webhooks, carts and open forms for changes
+- Each finding shows its proof as counts, and code for the fix in Express, Fastify, NestJS and Next.js
+- It closes by itself when real calls prove the fix, for example when a caller without sign-in gets a 401. It opens again when the problem comes back. Without traffic it stays open
+- Is it meant to be like that, or is it wrong? **Accept** it, with a reason
+
+"No findings" doesn't mean secure. We can't see endpoints that nobody calls, whether one customer can read another's data, or attacks.
+
 ## Endpoint limits
 
 A **service** may have an **endpoint limit** (from your org’s plan snapshot):
