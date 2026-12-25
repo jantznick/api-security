@@ -21,6 +21,7 @@ import inviteRoutes from './routes/invites.js';
 import companyRoutes from './routes/company.js';
 import funnelRoutes from './routes/funnel.js';
 import { ensureDefaultPlans } from './lib/plans.js';
+import { linkMessages } from './lib/crm.js';
 import { csrfProtection } from './lib/csrf.js';
 import { rateLimit } from './lib/rateLimit.js';
 
@@ -161,6 +162,9 @@ app.get('/api/health', (_req, res) => {
 export function onCoreStart() {
   ensureDefaultPlans().catch((err) => {
     console.warn('ensureDefaultPlans on boot failed:', err.message);
+  });
+  linkMessages().catch((err) => {
+    console.warn('linkMessages on boot failed:', err.message);
   });
 }
 

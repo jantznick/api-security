@@ -24,6 +24,7 @@ import Account from './pages/Account';
 import Billing from './pages/Billing';
 import Usage from './pages/Usage';
 import Admin from './pages/Admin';
+import LeadDetail from './pages/LeadDetail';
 import OrgMembers from './pages/OrgMembers';
 import OrgSettings from './pages/OrgSettings';
 import AcceptInvite from './pages/AcceptInvite';
@@ -200,6 +201,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <Admin />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/leads/:id"
+          element={
+            <ProtectedRoute>
+              <LeadDetail />
             </ProtectedRoute>
           }
         />

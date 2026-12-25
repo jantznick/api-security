@@ -70,7 +70,46 @@ model Plan {
   updatedAt         DateTime @updatedAt
 }
 
-/// Contact-sales inquiries (Enterprise, etc.) — simple lead inbox for Admin
+enum LeadStatus {
+  new
+  contacted
+  call_booked
+  trial
+  won
+  lost
+}
+
+/// Someone who wrote to us through the contact form, one per email address. Signing up never makes one.
+model LeadPerson {
+  id            String        @id @default(uuid())
+  email         String        @unique
+  name          String
+  company       String?
+  status        LeadStatus    @default(new)
+  /// Only with status lost
+  lostReason    String?
+  nextStep      String?
+  nextStepOn    DateTime?     @db.Date
+  lastMessageAt DateTime
+  createdAt     DateTime      @default(now())
+  messages      ContactLead[]
+  notes         LeadNote[]
+}
+
+model LeadNote {
+  id        String     @id @default(uuid())
+  personId  String
+  person    LeadPerson @relation(fields: [personId], references: [id], onDelete: Cascade)
+  author    String
+  /// Written by one of the company's agents, through /api/company
+  prepared  Boolean    @default(false)
+  text      String
+  createdAt DateTime   @default(now())
+
+  @@index([personId])
+}
+
+/// One message from the contact form
 model ContactLead {
   id        String   @id @default(uuid())
   name      String
@@ -84,7 +123,10 @@ model ContactLead {
   /// marketing | billing | other
   source    String   @default("billing")
   createdAt DateTime @default(now())
+  personId  String?
+  person    LeadPerson? @relation(fields: [personId], references: [id], onDelete: Cascade)
 
+  @@index([personId])
   @@index([createdAt])
   @@index([email])
   @@index([planSlug])

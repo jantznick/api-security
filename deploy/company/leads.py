@@ -35,7 +35,10 @@ def message(lead):
     who = clean(lead["name"], 80)
     if lead.get("company"):
         who += ", " + clean(lead["company"], 80)
-    return (f"New sales message on API Glimpse from {who} ({clean(lead['email'], 120)}). "
+    # The one live link, made by the app, stands before anything a stranger typed.
+    url = str(lead.get("url") or "")
+    page = f" {url}" if re.fullmatch(r"https://[\w.-]+/admin/leads/[\w-]+", url) else ""
+    return (f"New sales message on API Glimpse:{page}\nFrom {who} ({clean(lead['email'], 120)}). "
             f"They wrote: \"{clean(lead.get('message'), 400)}\"")
 
 
