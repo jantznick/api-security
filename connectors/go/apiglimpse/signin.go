@@ -1,6 +1,7 @@
 package apiglimpse
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -14,17 +15,52 @@ var (
 	apiKeySchemes = []string{"apikey", "api-key", "token"}
 	apiKeyQuery   = []string{"api_key", "api-key", "apikey", "access_token"}
 	unsureQuery   = []string{"key", "token", "auth", "jwt", "sig", "signature"}
-	maybeHeader   = []string{"sign", "token", "key", "auth", "jwt"}
+	// Whole words in a header name, so x-design-version is not a signature.
+	maybeWords = []string{
+		"sign", "signed", "signature", "key", "apikey", "jwt", "user", "userid", "username", "cert", "certificate",
+		"principal", "license", "licence", "credential", "credentials", "identity", "sid",
+	}
+	// Also as a part of a word: x-authtoken, x-sessionid.
+	maybeParts = []string{"token", "auth", "session", "secret", "passw"}
+	// Added by hosts to every request.
+	hostHeaders = []string{"x-vercel-", "sec-"}
+	// What web apps send when there is no sign-in: "Bearer null", or a user name and password that are empty.
+	noValue = []string{"null", "undefined", "none", "nil", "false", "nan", "[object", "og=="}
 
 	// Sent by browsers and libraries whether or not anyone is signed in.
-	notASignIn      = []string{"csrf", "xsrf", "antiforgery", "idempotency", "websocket", "authority", "callback-url"}
+	notASignIn      = []string{"csrf", "xsrf", "antiforgery", "idempotency", "websocket", "authority", "callback-url", "user-agent"}
 	everydayCookies = []string{
 		"_ga", "_gid", "_gcl", "_fb", "_hj", "_pk_", "_ym", "__utm", "__cf", "_cf", "cf_", "__stripe", "ajs_",
-		"mp_", "amp_", "ph_", "intercom", "optanon", "cookie", "consent", "theme", "lang", "locale", "i18n",
+		"mp_", "amp_", "ph_", "intercom", "hubspot", "messagesutk", "optanon", "cookie", "consent", "theme", "lang", "locale", "i18n",
 	}
-	sessionCookie = []string{"sess", "auth", "token", "jwt", "identity", "remember", "aspnetcore.cookies"}
+	sessionCookie = []string{"session", "sessid", "auth", "token", "jwt", "identity", "remember", "aspnetcore.cookies"}
 	visitorCookie = []string{"anon", "guest", "visitor"}
+	sessionName   = regexp.MustCompile(`(^|[._-])(sess|sid$)`)
+	plainID       = regexp.MustCompile(`[._-]id$`)
+	personID      = regexp.MustCompile(`user|account|acct|member|customer|client|login|emp|person|uid`)
+	hostOnly      = regexp.MustCompile(`^__(host|secure)-`)
+
+	// An author is not a sign-in, and "unauth" says there is none. "authorized" stays.
+	withoutAuthor = strings.NewReplacer("authoriz", "authz", "author", "", "unauth", "")
 )
+
+func isValue(text string) bool {
+	words := strings.Fields(strings.ToLower(text))
+	return len(words) > 0 && !slices.Contains(noValue, words[0])
+}
+
+func startsWith(text string, starts []string) bool {
+	return slices.ContainsFunc(starts, func(start string) bool { return strings.HasPrefix(text, start) })
+}
+
+func isMaybeHeader(name string) bool {
+	if hasAny(name, notASignIn) || startsWith(name, hostHeaders) {
+		return false
+	}
+	plain := withoutAuthor.Replace(name)
+	words := strings.FieldsFunc(plain, func(r rune) bool { return strings.ContainsRune("-_.", r) })
+	return hasAny(plain, maybeParts) || slices.ContainsFunc(words, func(w string) bool { return slices.Contains(maybeWords, w) })
+}
 
 func hasAny(text string, parts []string) bool {
 	return slices.ContainsFunc(parts, func(part string) bool { return strings.Contains(text, part) })
@@ -34,17 +70,20 @@ func cookieWord(header string) string {
 	word := "none"
 	for _, pair := range strings.FieldsFunc(header, func(r rune) bool { return r == ';' || r == ',' }) {
 		name, value, _ := strings.Cut(pair, "=")
-		name = strings.ToLower(strings.TrimSpace(name))
-		if name == "" || strings.TrimSpace(value) == "" || hasAny(name, notASignIn) ||
-			slices.ContainsFunc(everydayCookies, func(start string) bool { return strings.HasPrefix(name, start) }) {
+		name = withoutAuthor.Replace(hostOnly.ReplaceAllString(strings.ToLower(strings.TrimSpace(name)), ""))
+		if name == "" || !isValue(value) || hasAny(name, notASignIn) || startsWith(name, everydayCookies) {
 			continue
 		}
-		session := hasAny(name, sessionCookie) || name == "sid" || strings.HasSuffix(name, ".sid") ||
-			strings.HasSuffix(name, "_sid") || strings.HasSuffix(name, "-sid")
+		session := hasAny(name, sessionCookie) || sessionName.MatchString(name)
 		if session && !hasAny(name, visitorCookie) {
 			return "cookie"
 		}
-		word = "unsure"
+		// Names that start with _ belong to analytics and ads. The id of a visit, a device or an ad click
+		// is no sign-in either: "user_id" could be one, "assessment_id" is not.
+		isPlainID := plainID.MatchString(name) && !personID.MatchString(name)
+		if session || !(strings.HasPrefix(name, "_") || isPlainID) {
+			word = "unsure"
+		}
 	}
 	return word
 }
@@ -54,7 +93,7 @@ func queryWord(query string) string {
 	for _, pair := range strings.Split(query, "&") {
 		name, value, _ := strings.Cut(pair, "=")
 		name = strings.ToLower(name)
-		if value == "" || hasAny(name, notASignIn) {
+		if !isValue(value) || hasAny(name, notASignIn) {
 			continue
 		}
 		if slices.Contains(apiKeyQuery, name) {
@@ -71,12 +110,14 @@ func queryWord(query string) string {
 func ObserveSignIn(headers map[string]string, query string) string {
 	sent := map[string]string{}
 	for k, v := range headers {
-		if v = strings.TrimSpace(v); v != "" {
+		if v = strings.TrimSpace(v); isValue(v) {
 			sent[strings.ToLower(k)] = v
 		}
 	}
 	scheme, credentials, _ := strings.Cut(strings.ToLower(sent["authorization"]), " ")
-	if strings.TrimSpace(credentials) != "" {
+	if credentials = strings.TrimSpace(credentials); credentials != "" && !isValue(credentials) {
+		delete(sent, "authorization")
+	} else if credentials != "" {
 		if scheme == "bearer" || scheme == "basic" {
 			return scheme
 		}
@@ -98,7 +139,7 @@ func ObserveSignIn(headers map[string]string, query string) string {
 		return byCookie
 	}
 	for name := range sent {
-		if hasAny(name, maybeHeader) && !hasAny(name, notASignIn) {
+		if isMaybeHeader(name) {
 			return "unsure"
 		}
 	}

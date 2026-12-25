@@ -47,7 +47,10 @@ def test_no_value_is_ever_in_a_sample():
     assert sample["request"]["headers"] == f["sentRequestHeaders"]
     assert sample["response"]["headers"] == f["sentResponseHeaders"]
     assert sample["request"]["bodyShape"] == f["bodyShape"]
-    assert sample["response"]["bodyShape"] == f["bodyShape"]
+    # The same values came back: each is marked, and otherwise the shape is the same.
+    marked = json.dumps(sample["response"]["bodyShape"])
+    assert '"sent": true' in marked
+    assert json.loads(marked.replace(', "sent": true', "")) == f["bodyShape"]
     sample["timestamp"] = ""
     sent = json.dumps(sample)
     assert [v for v in f["neverSent"] if v in sent] == []
@@ -94,7 +97,13 @@ def test_redact_headers():
         ("eyJhbGciOiJIUzI1NiJ9.payload.signature", "jwt"),
         ("123-45-6789", "ssn"),
         ("4111-1111-1111-1111", "card"),
-        ("4111 1111 1111 1112", None),
+        ("4111 1111 1111 1112", "digits"),
+        ("5901234123457", None),
+        ("192.168.100.200", None),
+        ("support@example.com", None),
+        ("000-12-3456", None),
+        ("***-**-1234", "masked"),
+        ("", "empty"),
         ("+1 (555) 010-4477", "phone"),
         ("2026-12-24", None),
         ("hello", None),
@@ -118,19 +127,22 @@ def test_shape_body_primitives():
 
 
 def test_shape_body_caps():
-    # depth truncate
-    deep = {"x": {"y": {"z": {"id": {"name": "too deep"}}}}}
+    deep = "too deep"
+    for _ in range(13):
+        deep = {"data": deep}
     shaped = shape_body(deep)
-    leaf = shaped["properties"]["x"]["properties"]["y"]["properties"]["z"]["properties"]["id"]
-    assert leaf == {"type": "truncated"}
+    for _ in range(12):
+        shaped = shaped["properties"]["data"]
+    assert shaped == {"type": "truncated"}
 
-    # array item cap
-    arr = shape_body(list(range(10)))
-    assert arr["length"] == 10
-    assert len(arr["items"]) == 5
+    # every row counts, rows that look the same are described once
+    rows = shape_body([{"id": 1}] * 40 + [{"id": 1, "email": "ada@example.com"}])
+    assert rows["length"] == 41
+    assert [list(row["properties"]) for row in rows["items"]] == [["id"], ["id", "email"]]
 
-    # key cap
-    many = {f"value{i}": i for i in range(50)}
-    obj = shape_body(many)
-    assert len(obj["properties"]) == 40
-    assert obj["truncatedKeys"] is True
+    many = shape_body({f"value{a}Count{b}": 1 for a in range(26) for b in range(10)})
+    assert many["truncatedKeys"] is True
+
+    big = shape_body([[[i] for i in range(100)] for _ in range(100)])
+    assert big["length"] == 100
+    assert len(json.dumps(big)) < 1000

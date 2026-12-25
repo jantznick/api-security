@@ -46,6 +46,7 @@ Point clients at the proxy (`http://localhost:9080`), not the app. Traffic appea
 | `API_SENSOR_PROXY_PORT` | no | `9080` | Listen port |
 | `API_SENSOR_PROXY_HOST` | no | `0.0.0.0` | Listen host |
 | `API_SENSOR_MAX_BODY_BYTES` | no | `65536` | Max JSON body size for shape sampling |
+| `API_SENSOR_MAX_FORWARD_BYTES` | no | `10485760` | Largest request body it passes on. A bigger one gets 413 and never reaches your API |
 
 ## Programmatic use
 

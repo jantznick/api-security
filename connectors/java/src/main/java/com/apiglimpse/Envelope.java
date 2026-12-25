@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.Optional;
 
 /**
@@ -69,14 +70,15 @@ public final class Envelope {
     request.put("headerNames", reqNames);
     request.put("headers", Redaction.redactHeaders(reqHeaders));
     request.put("bodyShape", in.hasRequestBody
-        ? Redaction.shapeBody(in.requestBody, FIELDS.look(endpoint + "request"), "", 0) : null);
+        ? Redaction.shapeBody(in.requestBody, FIELDS.look(endpoint + "request"), Set.of()) : null);
 
     Map<String, Object> response = new LinkedHashMap<>();
     response.put("contentType", contentType(resHeaders));
     response.put("headerNames", resNames);
     response.put("headers", Redaction.redactHeaders(resHeaders));
     response.put("bodyShape", in.hasResponseBody
-        ? Redaction.shapeBody(in.responseBody, FIELDS.look(endpoint + side), "", 0) : null);
+        ? Redaction.shapeBody(in.responseBody, FIELDS.look(endpoint + side),
+            in.hasRequestBody ? Redaction.valuesIn(in.requestBody) : Set.of()) : null);
 
     Map<String, Object> sample = new LinkedHashMap<>();
     sample.put("method", method);

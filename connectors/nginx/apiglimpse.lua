@@ -349,11 +349,12 @@ function _M.log_request()
         req_raw = data
       end
     end
-    local req_shape = nil
+    local req_shape, sent = nil, nil
     if req_raw then
       local decoded = try_parse_json_body(req_raw, req_ct, cfg.max_body_bytes)
       if decoded ~= nil then
         req_shape = redaction.shape_body(decoded, redaction.look(endpoint .. " request"))
+        sent = redaction.values_in(decoded)
       end
     end
 
@@ -376,7 +377,7 @@ function _M.log_request()
     if res_raw and not ngx.ctx.apiglimpse_res_skip then
       local decoded = try_parse_json_body(res_raw, res_ct, cfg.max_body_bytes)
       if decoded ~= nil then
-        res_shape = redaction.shape_body(decoded, redaction.look(endpoint .. (status >= 400 and " error" or " response")))
+        res_shape = redaction.shape_body(decoded, redaction.look(endpoint .. (status >= 400 and " error" or " response")), sent)
         response_body_captured = true
       end
     end

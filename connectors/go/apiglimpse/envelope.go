@@ -103,11 +103,15 @@ func CreateSample(in SampleInput) Sample {
 	}
 	var reqShape any
 	if in.HasRequestBody {
-		reqShape = shapeBody(in.RequestBody, fields.look(endpoint+"request"), "", 0)
+		reqShape = shapeBody(in.RequestBody, fields.look(endpoint+"request"), nil)
 	}
 	var resShape any
 	if in.HasResponseBody {
-		resShape = shapeBody(in.ResponseBody, fields.look(endpoint+side), "", 0)
+		var sent map[string]bool
+		if in.HasRequestBody {
+			sent = valuesIn(in.RequestBody, nil, 0)
+		}
+		resShape = shapeBody(in.ResponseBody, fields.look(endpoint+side), sent)
 	}
 
 	return Sample{

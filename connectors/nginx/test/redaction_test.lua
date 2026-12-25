@@ -50,8 +50,19 @@ for value, want in pairs({
   ["078-05-1120"] = "ssn",
   ["4111 1111 1111 1111"] = "card",
   ["+1 (555) 010-4477"] = "phone",
-  ["4111111111111112"] = "none", -- fails the card check digit, too long for a phone
-  ["1735689600123456"] = "none",
+  ["4111111111111112"] = "digits", -- fails the card check digit, too long for a phone
+  ["1735689600123456"] = "digits",
+  ["5555555555554444"] = "card",
+  ["378282246310005"] = "card",
+  ["30569309025904"] = "card",
+  ["5901234123457"] = "none",
+  ["192.168.100.200"] = "none",
+  ["978-0-306-40615-7"] = "none",
+  ["support@example.com"] = "none",
+  ["000-12-3456"] = "none",
+  ["***-**-1234"] = "masked",
+  ["\226\128\162\226\128\162\226\128\162\226\128\162 4242"] = "masked",
+  [""] = "empty",
   ["short"] = "none",
 }) do
   assert_eq(redaction.detect_format(value) or "none", want, "format of " .. value)
@@ -172,6 +183,23 @@ assert_true(same(sent.request, fixture.sentRequestHeaders), "fixture request hea
 assert_true(same(sent.response, fixture.sentResponseHeaders), "fixture response headers")
 assert_true(same(sent.body, fixture.bodyShape), "fixture body shape: " .. cjson.encode(sent.body))
 local text = cjson.encode(sent)
+
+-- What the caller sent and gets back is marked. Deep answers and every row of a list are looked at.
+local given = redaction.values_in({ contact = { email = "Ada@Example.com", phone = "+1 612 555 0142" } })
+local answer = redaction.shape_body({ email = "ada@example.com", phone = "(612) 555-0142", city = "Turin" }, nil, given)
+assert_eq(answer.properties.email.sent, true, "the caller's own email")
+assert_eq(answer.properties.phone.sent, true, "the caller's own phone")
+assert_eq(answer.properties.city.sent, nil, "not sent before")
+local rows, deep = {}, { email = "ada@example.com" }
+for i = 1, 40 do
+  rows[i] = { id = i }
+end
+rows[41] = { id = 41, email = "ada@example.com" }
+assert_eq(#redaction.shape_body(rows).items, 2, "rows that look the same once")
+for _ = 1, 8 do
+  deep = { data = deep }
+end
+assert_true(cjson.encode(redaction.shape_body(deep)):find('"email"', 1, true), "deep fields")
 for _, value in ipairs(fixture.neverSent) do
   assert_eq(text:find(value, 1, true), nil, "value sent: " .. value)
 end
