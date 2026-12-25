@@ -47,3 +47,21 @@ export async function checkSignIn(request, { knowsUser = true } = {}) {
     for (const value of neverSent) assert.ok(!JSON.stringify(sample).includes(value), `${value} was sent`);
   }
 }
+
+const checkPath = async (request, { path, sent }) => {
+  const sample = await sampleOf(() => request({ path }));
+  assert.equal(sample.path, sent, path);
+  for (const value of fixture('paths.json').neverSent) {
+    assert.ok(!JSON.stringify(sample).includes(value), `${value} was sent for ${path}`);
+  }
+};
+
+/** For an app with the fixture's routes. Run it with and without a sign-in check that refuses everything. */
+export async function checkRoutes(request) {
+  for (const c of fixture('paths.json').routed) await checkPath(request, c);
+}
+
+/** For a connector that can't see the app's routes. */
+export async function checkCleanPaths(request) {
+  for (const c of fixture('paths.json').clean) if (c.path) await checkPath(request, c);
+}

@@ -129,18 +129,12 @@ public class ApiGlimpseFilter extends OncePerRequestFilter {
       }
     }
 
-    String path = request.getRequestURI();
-    if (path == null || path.isBlank()) {
-      path = "/";
-    }
-    // Servers may put a session ID in the path: /cart;jsessionid=1A2B
-    path = path.replaceAll(";[^/]*", "");
-
     long latencyMs = (System.nanoTime() - startNs) / 1_000_000L;
 
     Envelope.SampleInput in = new Envelope.SampleInput();
     in.method = request.getMethod();
-    in.path = path;
+    in.path = request.getRequestURI();
+    in.route = Paths.routeOf(request);
     in.statusCode = response.getStatus();
     in.latencyMs = latencyMs;
     in.requestHeaders = reqHeaders;

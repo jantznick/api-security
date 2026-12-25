@@ -2,6 +2,7 @@ package com.apiglimpse;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -152,15 +153,16 @@ public final class Redaction {
 
     if (body instanceof Map<?, ?> map) {
       Map<String, Object> properties = new LinkedHashMap<>();
-      int seen = 0;
+      List<String> keys = map.keySet().stream().limit(MAX_KEYS).map(String::valueOf).toList();
+      Iterator<String> names = FieldNames.toSend(keys).iterator();
       for (Map.Entry<?, ?> entry : map.entrySet()) {
-        if (seen++ == MAX_KEYS) {
+        if (!names.hasNext()) {
           break;
         }
-        // Maps keyed by an email or card number: the key is a value too.
-        String key = String.valueOf(entry.getKey());
-        String format = detectFormat(key);
-        properties.put(format == null ? key : "{" + format + "}", shapeBody(entry.getValue(), depth + 1));
+        // Maps keyed by an email, a card number or a person: the key is a value too.
+        String name = names.next();
+        String format = detectFormat(String.valueOf(entry.getKey()));
+        properties.put(format == null ? name : "{" + format + "}", shapeBody(entry.getValue(), depth + 1));
       }
       Map<String, Object> out = typed("object", null);
       out.put("properties", properties);

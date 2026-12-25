@@ -15,6 +15,7 @@ from ._common import (
 )
 from .envelope import create_sample
 from .flush import SyncSampleFlusher
+from .paths import route_template
 from .sign_in import observe_sign_in
 
 
@@ -149,7 +150,8 @@ class ApiGlimpse:
                 user = getattr(g, "_login_user", None)
                 sample = create_sample(
                     method=request.method or "GET",
-                    path=request.path or "/",
+                    path=request.path,
+                    route=route_template(request.url_rule.rule) if request.url_rule else None,
                     status_code=int(response.status_code or 0),
                     latency_ms=latency_ms,
                     request_headers=req_headers,

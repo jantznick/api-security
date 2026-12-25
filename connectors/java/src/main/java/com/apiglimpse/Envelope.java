@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Sample + envelope builders — mirrors packages/shared/src/envelope.js.
@@ -54,7 +55,7 @@ public final class Envelope {
         : headerNames(resHeaders);
 
     String method = in.method == null || in.method.isBlank() ? "GET" : in.method.toUpperCase(Locale.ROOT);
-    String path = in.path == null || in.path.isBlank() ? "/" : in.path;
+    String path = Paths.toSend(in.route, in.path, in.statusCode);
     String auth = in.authObserved == null || in.authObserved.isBlank() ? "unsure" : in.authObserved;
     String ts = in.timestamp == null || in.timestamp.isBlank() ? isoNow() : in.timestamp;
 
@@ -216,7 +217,10 @@ public final class Envelope {
   /** Mutable builder input for {@link #createSample(SampleInput)}. */
   public static final class SampleInput {
     public String method;
+    /** Never sent: the route is, or a cleaned path. */
     public String path;
+    /** The app's own route; empty if it has none for this path, null if we can't know. */
+    public Optional<String> route;
     public int statusCode;
     public long latencyMs;
     public Map<String, String> requestHeaders;

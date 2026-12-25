@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from typing import Any, Callable
 
@@ -15,6 +16,7 @@ from ._common import (
 )
 from .envelope import create_sample
 from .flush import SyncSampleFlusher
+from .paths import find_route, regex_template, route_template
 from .sign_in import observe_sign_in
 
 
@@ -83,6 +85,21 @@ def _capture_response_body(response: Any) -> tuple[Any, bool]:
         return None, False
 
 
+def _route_of(request: Any) -> str | None:
+    from django.urls import Resolver404, resolve
+
+    # Not set yet when another middleware refused the request.
+    match = getattr(request, "resolver_match", None)
+    if match is None:
+        try:
+            match = resolve(request.path_info, getattr(request, "urlconf", None))
+        except Resolver404:
+            return None
+    # path() and re_path() can be mixed through include(); only the second has these.
+    is_regex = re.search(r"\(\?P<|[\^$\\]", match.route)
+    return (regex_template if is_regex else route_template)(match.route)
+
+
 class ApiGlimpseDjangoMiddleware:
     """
     Django middleware class.
@@ -133,7 +150,6 @@ class ApiGlimpseDjangoMiddleware:
         try:
             response_body, captured = _capture_response_body(response)
             latency_ms = (time.time() - start) * 1000.0
-            path = getattr(request, "path", None) or "/"
             method = getattr(request, "method", "GET") or "GET"
             # Django request.headers is available on Django 2.2+
             try:
@@ -153,7 +169,8 @@ class ApiGlimpseDjangoMiddleware:
             user = getattr(request, "_cached_user", None)
             sample = create_sample(
                 method=method,
-                path=path,
+                path=request.path,
+                route=find_route(lambda: _route_of(request)),
                 status_code=int(getattr(response, "status_code", 0) or 0),
                 latency_ms=latency_ms,
                 request_headers=req_headers,

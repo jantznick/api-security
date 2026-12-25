@@ -42,13 +42,15 @@ env API_SENSOR_MAX_BODY_BYTES;
 
 ## Install (OpenResty)
 
-1. Copy `apiglimpse.lua` and `redaction.lua` onto the server (same directory on `lua_package_path`), **or** install the rockspec later via luarocks.
+1. Copy `apiglimpse.lua`, `redaction.lua` and `redaction_words.lua` onto the server (same directory on `lua_package_path`), **or** install the rockspec later via luarocks.
 2. Ensure `lua-resty-http` is available (bundled with many OpenResty images / `opm get ledgetech/lua-resty-http`).
 3. Wire the phases:
 
 ```nginx
 lua_package_path "/etc/nginx/lua/?.lua;;";
 lua_need_request_body on;
+resolver 1.1.1.1; # your own DNS server: Lua needs one to find the collector
+lua_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt; # to check the collector's certificate
 
 init_worker_by_lua_block {
   require("apiglimpse").init({

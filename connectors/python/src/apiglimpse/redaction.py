@@ -9,6 +9,8 @@ import math
 import re
 from typing import Any
 
+from .field_names import names_to_send
+
 ENVELOPE_VERSION = 1
 
 # Headers that carry credentials (their values never leave the app; names do).
@@ -123,10 +125,10 @@ def shape_body(body: Any, depth: int = 0) -> dict[str, Any]:
 
     if isinstance(body, dict):
         properties: dict[str, Any] = {}
-        for key in list(body)[:_MAX_KEYS]:
-            # Maps keyed by an email or card number: the key is a value too.
-            name = str(key)
-            fmt = detect_format(name)
+        keys = list(body)[:_MAX_KEYS]
+        for key, name in zip(keys, names_to_send([str(key) for key in keys])):
+            # Maps keyed by an email, a card number or a person: the key is a value too.
+            fmt = detect_format(str(key))
             properties[f"{{{fmt}}}" if fmt else name] = shape_body(body[key], depth + 1)
         return {
             "type": "object",

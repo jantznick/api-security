@@ -66,6 +66,40 @@ for i, c in ipairs(cjson.decode(words:read("*a")).cases) do
 end
 words:close()
 
+-- paths and field names: the same rules as every other connector
+local function fixture_of(name)
+  local file = assert(io.open(here .. "../../../packages/shared/fixtures/" .. name, "r"))
+  local fixture = cjson.decode(file:read("*a"))
+  file:close()
+  return fixture
+end
+local function one_line(text)
+  return (text:gsub("%s+", " "):match("^%s*(.-)%s*$"))
+end
+local lists = require "redaction_words"
+local paths, names = fixture_of("paths.json"), fixture_of("field-names.json")
+assert_eq(one_line(lists.path), paths.words, "path words")
+assert_eq(one_line(lists.field), names.words, "field words")
+for _, c in ipairs(paths.clean) do
+  local sent = redaction.clean_path(c.path)
+  assert_eq(sent, c.sent, c.path)
+  for _, value in ipairs(paths.neverSent) do
+    assert_eq(sent:find(value, 1, true), nil, value .. " was sent for " .. c.path)
+  end
+end
+assert_eq(redaction.clean_path("/gizmos/jane", { gizmos = true }), "/gizmos/{value}", "words of a route")
+for _, c in ipairs(names.cases) do
+  local body, want = {}, {}
+  for i, key in ipairs(c.object) do
+    body[key], want[c.sent[i]] = 1, true
+  end
+  for name in pairs(redaction.shape_body(body).properties) do
+    assert_eq(want[name], true, "field name " .. name)
+    want[name] = nil
+  end
+  assert_eq(next(want), nil, "missing field name in " .. table.concat(c.object, ","))
+end
+
 -- caller
 local c1 = redaction.resolve_caller({ ["user-agent"] = "curl/8.0" }, "nginx-gateway")
 assert_eq(c1.key, "svc:nginx-gateway", "caller svc key")

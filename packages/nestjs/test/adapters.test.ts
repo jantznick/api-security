@@ -154,10 +154,10 @@ async function withNestApp(
 describe('@apiglimpse/nestjs Express adapter', () => {
   it('boots and samples GET JSON responses', async () => {
     await withNestApp('express', async ({ request }) => {
-      const { res, sample } = await request('GET', '/api/users/7');
+      const { res, sample } = await request('GET', '/api/users/42');
       assert.equal(res.status, 200);
       assert.equal(sample.method, 'GET');
-      assert.equal(sample.path, '/api/users/7');
+      assert.equal(sample.path, '/api/users/{id}');
       assert.equal(sample.statusCode, 200);
       assert.ok((sample.latencyMs as number) >= 0);
       assert.equal(sample.responseBodyCaptured, true);
@@ -214,7 +214,7 @@ describe('@apiglimpse/nestjs Fastify adapter', () => {
     await withNestApp('fastify', async ({ request }) => {
       const { res, sample } = await request('GET', '/api/users/42');
       assert.equal(res.status, 200);
-      assert.equal(sample.path, '/api/users/42');
+      assert.equal(sample.path, '/api/users/{id}');
       const shape = sample.response as {
         bodyShape?: {
           properties?: Record<
@@ -227,3 +227,16 @@ describe('@apiglimpse/nestjs Fastify adapter', () => {
     });
   });
 });
+
+for (const adapter of ['express', 'fastify'] as const) {
+  it(`${adapter}: sends the route or "unmatched", never the path`, async () => {
+    await withNestApp(adapter, async ({ request }) => {
+      assert.equal((await request('GET', '/api/users/jane')).sample.path, '/api/users/{id}');
+    });
+    await withNestApp(adapter, async ({ request }) => {
+      const { envelope } = await request('GET', '/reset/jane@example.com/tok_abc123');
+      assert.equal(envelope.samples?.[0]?.path, 'unmatched');
+      assert.ok(!/jane|tok_abc123/.test(JSON.stringify(envelope)));
+    });
+  });
+}

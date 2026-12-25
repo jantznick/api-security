@@ -1,6 +1,6 @@
 import { normalizePath, endpointKey } from './normalize.js';
 import { inferSchemaFromShape, mergeSchemas } from './schema.js';
-import { SIGN_IN_WORDS } from '@apiglimpse/shared';
+import { SIGN_IN_WORDS, UNMATCHED } from '@apiglimpse/shared';
 import { detectErrorDetails, detectSensitiveFields } from './heuristics.js';
 
 /** Map keys in a body can be anything; counts per field stay small whatever an app sends. */
@@ -37,6 +37,9 @@ export class InventoryAggregator {
    * @param {object} sample
    */
   ingestSample(sample) {
+    // The app has no route for it: a mistyped address or a bot, not an endpoint.
+    if (sample.path === UNMATCHED) return;
+
     const method = String(sample.method || 'GET').toUpperCase();
     const pathTemplate = normalizePath(sample.path);
     const key = endpointKey(method, pathTemplate);

@@ -334,7 +334,7 @@ function _M.log_request()
     end
 
     local method = ngx.req.get_method()
-    local path = ngx.var.uri or "/"
+    local path = redaction.clean_path(ngx.var.uri)
     local status = tonumber(ngx.status) or 0
     local req_headers = ngx.req.get_headers() or {}
     local auth = redaction.observe_sign_in(req_headers, ngx.var.args)

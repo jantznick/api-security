@@ -23,5 +23,6 @@ build = {
   modules = {
     apiglimpse = "apiglimpse.lua",
     redaction = "redaction.lua",
+    redaction_words = "redaction_words.lua",
   },
 }

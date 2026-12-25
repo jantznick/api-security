@@ -1,4 +1,4 @@
-import { createEnvelope, createSample, observeSignIn, resolveCallerHints, resolveConnection } from '@apiglimpse/shared';
+import { createEnvelope, createSample, observeSignIn, resolveCallerHints, resolveConnection, routeTemplate } from '@apiglimpse/shared';
 
 const DEFAULTS = {
   sampleRate: 1.0,
@@ -206,7 +206,8 @@ export function apiSensor(options = {}) {
 
         const sample = createSample({
           method: request.method,
-          path: (request.url || '/').split('?')[0] || '/',
+          route: request.routeOptions?.url ? routeTemplate(request.routeOptions.url) : null,
+          path: request.url,
           statusCode: reply.statusCode,
           latencyMs: Date.now() - (request[kStart] || Date.now()),
           requestHeaders: request.headers || {},

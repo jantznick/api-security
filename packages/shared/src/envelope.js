@@ -1,3 +1,4 @@
+import { pathToSend } from './paths.js';
 import { ENVELOPE_VERSION, redactHeaders, shapeBody } from './redaction.js';
 
 /**
@@ -5,12 +6,14 @@ import { ENVELOPE_VERSION, redactHeaders, shapeBody } from './redaction.js';
  * Bodies are shape-only; sensitive headers are redacted.
  *
  * @param {object} input
+ * @param {string | null} [input.route] The app's own route, see pathToSend. The path itself is never sent.
  * @param {boolean} [input.responseBodyCaptured] When set, recorded on the sample
  *   so inventory can tell whether a response schema came from a captured body.
  *   Omitted from the payload when not provided (backward-compatible fixtures).
  */
 export function createSample({
   method,
+  route,
   path,
   statusCode,
   latencyMs,
@@ -34,7 +37,7 @@ export function createSample({
 
   const sample = {
     method: String(method || 'GET').toUpperCase(),
-    path: String(path || '/'),
+    path: pathToSend({ route, path, statusCode }),
     statusCode: Number(statusCode) || 0,
     latencyMs: Number(latencyMs) || 0,
     authObserved,

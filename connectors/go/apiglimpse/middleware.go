@@ -127,6 +127,7 @@ func Middleware(cfg Config) func(http.Handler) http.Handler {
 			}
 
 			start := time.Now()
+			path := r.URL.Path // as it came in: a router may change it
 			var reqBody []byte
 			func() {
 				defer func() { _ = recover() }()
@@ -138,7 +139,7 @@ func Middleware(cfg Config) func(http.Handler) http.Handler {
 
 			func() {
 				defer func() { _ = recover() }()
-				s.enqueue(r, rw, reqBody, start)
+				s.enqueue(next, r, path, rw, reqBody, start)
 			}()
 		})
 	}
@@ -204,7 +205,7 @@ func (s *sensor) shouldSample() bool {
 	return rand.Float64() < s.rate
 }
 
-func (s *sensor) enqueue(r *http.Request, rw *captureWriter, reqBody []byte, start time.Time) {
+func (s *sensor) enqueue(next http.Handler, r *http.Request, path string, rw *captureWriter, reqBody []byte, start time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if len(s.buffer) >= s.cfg.MaxBufferSize {
@@ -237,14 +238,13 @@ func (s *sensor) enqueue(r *http.Request, rw *captureWriter, reqBody []byte, sta
 			}
 		}
 	}
-	path := r.URL.Path
-	if path == "" {
-		path = "/"
-	}
+	route, known := routeOf(next, r, path)
 	captured := hasRes
 	sample := CreateSample(SampleInput{
 		Method:               r.Method,
 		Path:                 path,
+		Route:                route,
+		RouteKnown:           known,
 		StatusCode:           rw.status,
 		LatencyMs:            time.Since(start).Milliseconds(),
 		RequestHeaders:       reqHeaders,

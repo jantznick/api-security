@@ -10,6 +10,7 @@ import httpx
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
+from starlette.routing import Host, Match, Mount
 from starlette.types import ASGIApp
 
 from ._common import (
@@ -21,10 +22,38 @@ from ._common import (
     should_sample,
 )
 from .envelope import create_envelope, create_sample
+from .paths import find_route, route_template
 from .sign_in import observe_sign_in
 
 # Re-export for tests / callers that historically patched middleware.DEFAULTS
 from ._common import DEFAULTS  # noqa: F401
+
+
+def _route_of(scope: dict[str, Any]) -> str | None:
+    """Ask the app's router again, so that a request refused by other middleware lands right too."""
+
+    def find(routes: Any, scope: dict[str, Any]) -> str | None:
+        for route in routes:
+            if hasattr(route, "effective_candidates"):  # include_router in newer FastAPI versions
+                found = find(route.effective_candidates(), scope)
+                if found is not None:
+                    return found
+                continue
+            route = getattr(route, "starlette_route", None) or route
+            match, child = route.matches(scope)
+            if match != Match.FULL:
+                continue
+            if not isinstance(route, (Mount, Host)):
+                return route.path
+            prefix = "" if isinstance(route, Host) else route.path
+            if not route.routes:
+                return f"{prefix}/{{rest}}"  # files, or an app of another kind
+            inner = find(route.routes, {**scope, **child})
+            return None if inner is None else prefix + inner
+        return None
+
+    route = find(scope["app"].routes, scope)
+    return None if route is None else route_template(route)
 
 
 class ApiGlimpseMiddleware(BaseHTTPMiddleware):
@@ -177,6 +206,8 @@ class ApiGlimpseMiddleware(BaseHTTPMiddleware):
         except Exception:
             return await call_next(request)
 
+        # As it came in: routing changes it.
+        scope = dict(request.scope)
         start = time.time()
         request_body: Any = None
         response_body: Any = None
@@ -246,13 +277,13 @@ class ApiGlimpseMiddleware(BaseHTTPMiddleware):
                 response_body = None
 
             latency_ms = (time.time() - start) * 1000.0
-            path = request.url.path or "/"
             req_headers = headers_dict(request.headers)
             # Starlette's own sign-in, when the app uses it.
             user = request.scope.get("user")
             sample = create_sample(
                 method=request.method,
-                path=path,
+                path=scope.get("path"),
+                route=find_route(lambda: _route_of(scope)),
                 status_code=response.status_code,
                 latency_ms=latency_ms,
                 request_headers=req_headers,

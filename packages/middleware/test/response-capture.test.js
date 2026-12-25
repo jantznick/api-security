@@ -112,7 +112,7 @@ describe('Express apiSensor response capture', () => {
     await withApp(
       (app) => {
         app.get('/send-json', (_req, res) => {
-          res.type('json').send(JSON.stringify({ ok: true, n: 2 }));
+          res.type('json').send(JSON.stringify({ ok: true, count: 2 }));
         });
       },
       async ({ request }) => {
@@ -120,7 +120,7 @@ describe('Express apiSensor response capture', () => {
         assert.equal(res.status, 200);
         assert.equal(sample.responseBodyCaptured, true);
         assert.equal(sample.response.bodyShape?.properties?.ok?.type, 'boolean');
-        assert.equal(sample.response.bodyShape?.properties?.n?.type, 'integer');
+        assert.equal(sample.response.bodyShape?.properties?.count?.type, 'integer');
       },
     );
   });
@@ -148,13 +148,13 @@ describe('Express apiSensor response capture', () => {
       (app) => {
         app.get('/end-buf', (_req, res) => {
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
-          res.end(Buffer.from('{"buf":true}', 'utf8'));
+          res.end(Buffer.from('{"value":true}', 'utf8'));
         });
       },
       async ({ request }) => {
         const { sample } = await request('GET', '/end-buf');
         assert.equal(sample.responseBodyCaptured, true);
-        assert.equal(sample.response.bodyShape?.properties?.buf?.type, 'boolean');
+        assert.equal(sample.response.bodyShape?.properties?.value?.type, 'boolean');
       },
     );
   });

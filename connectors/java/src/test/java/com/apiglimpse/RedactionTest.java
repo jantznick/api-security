@@ -93,16 +93,16 @@ class RedactionTest {
 
   @Test
   void shapeBodyCaps() {
-    Map<String, Object> deep = Map.of("a", Map.of("b", Map.of("c", Map.of("d", Map.of("e", "too deep")))));
+    Map<String, Object> deep = Map.of("x", Map.of("y", Map.of("z", Map.of("id", Map.of("name", "too deep")))));
     Map<String, Object> shaped = Redaction.shapeBody(deep);
     @SuppressWarnings("unchecked")
-    Map<String, Object> a = (Map<String, Object>) ((Map<?, ?>) shaped.get("properties")).get("a");
+    Map<String, Object> a = (Map<String, Object>) ((Map<?, ?>) shaped.get("properties")).get("x");
     @SuppressWarnings("unchecked")
-    Map<String, Object> b = (Map<String, Object>) ((Map<?, ?>) a.get("properties")).get("b");
+    Map<String, Object> b = (Map<String, Object>) ((Map<?, ?>) a.get("properties")).get("y");
     @SuppressWarnings("unchecked")
-    Map<String, Object> c = (Map<String, Object>) ((Map<?, ?>) b.get("properties")).get("c");
+    Map<String, Object> c = (Map<String, Object>) ((Map<?, ?>) b.get("properties")).get("z");
     @SuppressWarnings("unchecked")
-    Map<String, Object> d = (Map<String, Object>) ((Map<?, ?>) c.get("properties")).get("d");
+    Map<String, Object> d = (Map<String, Object>) ((Map<?, ?>) c.get("properties")).get("id");
     assertEquals("truncated", d.get("type"));
 
     List<Integer> many = new ArrayList<>();
@@ -115,7 +115,7 @@ class RedactionTest {
 
     Map<String, Object> keys = new LinkedHashMap<>();
     for (int i = 0; i < 50; i++) {
-      keys.put("k" + i, i);
+      keys.put("value" + i, i);
     }
     Map<String, Object> obj = Redaction.shapeBody(keys);
     assertEquals(40, ((Map<?, ?>) obj.get("properties")).size());

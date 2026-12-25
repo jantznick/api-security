@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
+from .paths import UNKNOWN, path_to_send
 from .redaction import ENVELOPE_VERSION, redact_headers, shape_body
 
 
@@ -29,6 +30,7 @@ def create_sample(
     *,
     method: str = "GET",
     path: str = "/",
+    route: str | None = UNKNOWN,
     status_code: int = 0,
     latency_ms: float = 0,
     request_headers: dict[str, Any] | None = None,
@@ -42,6 +44,9 @@ def create_sample(
 ) -> dict[str, Any]:
     """Build one traffic sample for the agent (bodies are shape-only).
 
+    ``route`` is the app's own route like ``/users/{id}``, None if it has none for this path.
+    The path itself is never sent, see ``paths.py``.
+
     ``response_body_captured`` is optional wire metadata (omitted when None)
     so inventory can tell whether a response schema came from a captured body.
     """
@@ -50,7 +55,7 @@ def create_sample(
 
     sample = {
         "method": str(method or "GET").upper(),
-        "path": str(path or "/"),
+        "path": path_to_send(route, path, status_code),
         "statusCode": int(status_code) if status_code else 0,
         "latencyMs": float(latency_ms) if latency_ms else 0,
         "authObserved": auth_observed,

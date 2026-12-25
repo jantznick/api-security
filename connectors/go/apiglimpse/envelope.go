@@ -38,7 +38,11 @@ type Envelope struct {
 // SampleInput is the capture-time input for CreateSample.
 type SampleInput struct {
 	Method          string
+	// Path is never sent: Route is, or a cleaned path. RouteKnown with an empty Route means that the
+	// app has no route for this path.
 	Path            string
+	Route           string
+	RouteKnown      bool
 	StatusCode      int
 	LatencyMs       int64
 	RequestHeaders  map[string]string
@@ -70,10 +74,7 @@ func CreateSample(in SampleInput) Sample {
 	if method == "" {
 		method = "GET"
 	}
-	path := in.Path
-	if path == "" {
-		path = "/"
-	}
+	path := pathToSend(in.Route, in.RouteKnown, in.Path, in.StatusCode)
 
 	reqHeaders := in.RequestHeaders
 	if reqHeaders == nil {

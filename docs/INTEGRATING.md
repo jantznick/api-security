@@ -357,7 +357,7 @@ API_SENSOR_SERVICE_NAME=nginx-gateway
 API_SENSOR_SAMPLE_RATE=1
 ```
 
-Copy `connectors/nginx/apiglimpse.lua` + `redaction.lua`, wire `init_worker_by_lua` + `log_by_lua` (see connector README). Protect mode is not enforced at the gateway.
+Copy `connectors/nginx/apiglimpse.lua` + `redaction.lua` + `redaction_words.lua`, wire `init_worker_by_lua` + `log_by_lua` (see connector README). Protect mode is not enforced at the gateway.
 
 ---
 

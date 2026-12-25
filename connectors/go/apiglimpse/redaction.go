@@ -163,9 +163,11 @@ func ShapeBody(body any, depth int) map[string]any {
 		}
 		sort.Strings(keys) // so the same body always gives the same 40 keys
 		properties := map[string]any{}
-		for _, key := range keys[:min(len(keys), maxKeys)] {
-			// Maps keyed by an email or card number: the key is a value too.
-			name := key
+		keys = keys[:min(len(keys), maxKeys)]
+		names := namesToSend(keys)
+		for i, key := range keys {
+			// Maps keyed by an email, a card number or a person: the key is a value too.
+			name := names[i]
 			if f := DetectFormat(key); f != "" {
 				name = "{" + f + "}"
 			}

@@ -5,6 +5,9 @@
 
 local _M = {}
 
+-- redaction_words.lua is next to this file: "redaction_words" for Nginx, "kong.plugins..." for Kong.
+local words = require((((...) or "redaction"):gsub("redaction$", "redaction_words")))
+
 local MAX_HEADER_VAL = 128
 local MAX_DEPTH = 4
 local MAX_KEYS = 40
@@ -89,6 +92,117 @@ function _M.detect_format(v)
   return nil
 end
 
+local function set_of(text)
+  local set = {}
+  for word in text:gmatch("%S+") do
+    set[word] = true
+  end
+  return set
+end
+
+--- "city-store" into { "city", "store" }; separators is a character class.
+local function split(text, separators)
+  local parts = {}
+  for part in (text .. "-"):gmatch("(.-)" .. separators) do
+    parts[#parts + 1] = part
+  end
+  return parts
+end
+
+local function hump(text)
+  return (text:gsub("(%l)(%u)", "%1_%2"):lower())
+end
+
+-- What leaves the gateway for a path, never the path itself. Mirrors packages/shared/src/paths.js;
+-- both are tested against fixtures/paths.json.
+local PATH_WORDS = set_of(words.path)
+
+local function clean_segment(raw, previous)
+  local segment = raw:gsub(";.*$", ""):gsub("%%(%x%x)", function(hex)
+    return string.char(tonumber(hex, 16))
+  end)
+  if segment == "" then
+    return nil
+  end
+  if segment:match("^%d+$") then
+    return "{id}"
+  end
+  if #segment == 36 and segment:gsub("%x", "0") == "00000000-0000-0000-0000-000000000000" then
+    return "{uuid}"
+  end
+  if segment:find("@", 1, true) then
+    return "{email}"
+  end
+  local parts = split(hump(segment), "[-_.]")
+  for _, part in ipairs(parts) do
+    if part ~= "" and not PATH_WORDS[part] and not part:match("^v%d%d?%d?$") then
+      return "{value}"
+    end
+  end
+  -- After a collection comes one of its items: in /shops/city-store the second part is a name.
+  if not segment:match("%a") or (#parts > 1 and previous:lower():match("s$")) then
+    return "{value}"
+  end
+  return segment
+end
+
+--- Only ordinary words stay: /reset/jane@example.com/tok_1 becomes /reset/{email}/{value}.
+--- known: optional set of parts that come from the gateway's own setup.
+function _M.clean_path(path, known)
+  local out = {}
+  for segment in tostring(path or ""):gsub("[?#].*$", ""):gmatch("[^/]+") do
+    out[#out + 1] = known and known[segment] and segment or clean_segment(segment, out[#out] or "")
+  end
+  return "/" .. table.concat(out, "/")
+end
+
+-- Data used as a field name must not leave the gateway. Mirrors packages/shared/src/fieldNames.js,
+-- where the rule is explained; both are tested against fixtures/field-names.json.
+local FIELD_WORDS = set_of(words.path .. words.field)
+local ENDINGS = set_of("id ids at by on code count type date time url uri key ref number no name amount total status flag enabled index size")
+local BEGINNINGS = set_of("is has can num min max total")
+
+local function kind_of(key)
+  local parts = split(hump((key:gsub("^[$@_]+", ""))), "[-_.:/ ]")
+  if #key > 40 then
+    return "data"
+  end
+  local known = true
+  for _, part in ipairs(parts) do
+    known = known and (FIELD_WORDS[part] or FIELD_WORDS[(part:gsub("%d%d?$", ""))])
+  end
+  if known then
+    return "ordinary"
+  end
+  if not key:match("^[$@_]*%a[%w_]*$") then
+    return "data"
+  end
+  local rest = key:lower():gsub("sha%d%d%d%d?", ""):gsub("iso%d%d%d%d?", ""):gsub("[reh]s%d%d%d%d?", "")
+  local groups, digits = 0, 0
+  for group in rest:gmatch("%d+") do
+    groups, digits = groups + 1, digits + #group
+  end
+  if groups > 1 or digits > 2 then
+    return "data"
+  end
+  return #parts > 1 and (ENDINGS[parts[#parts]] or BEGINNINGS[parts[1]]) and "ordinary" or "new"
+end
+
+--- {"jane": 1, "bob": 2} is data used as names: both become {key}.
+local function names_to_send(keys)
+  local kinds, count = {}, { ordinary = 0, new = 0, data = 0 }
+  for i, key in ipairs(keys) do
+    kinds[i] = kind_of(key)
+    count[kinds[i]] = count[kinds[i]] + 1
+  end
+  local is_map = count.data > 0 or count.new >= count.ordinary
+  local out = {}
+  for i, key in ipairs(keys) do
+    out[i] = (kinds[i] == "data" or (kinds[i] == "new" and is_map)) and "{key}" or key
+  end
+  return out
+end
+
 local function is_integer(n)
   return n == math.floor(n) and n > -math.huge and n < math.huge
 end
@@ -156,12 +270,14 @@ function _M.shape_body(body, depth)
     table.sort(keys)
     local truncated = #keys > MAX_KEYS
     local properties = {}
-    local limit = math.min(#keys, MAX_KEYS)
-    for i = 1, limit do
-      local key = keys[i]
-      -- Maps keyed by an email or card number: the key is a value too.
+    for i = MAX_KEYS + 1, #keys do
+      keys[i] = nil
+    end
+    local names = names_to_send(keys)
+    for i, key in ipairs(keys) do
+      -- Maps keyed by an email, a card number or a person: the key is a value too.
       local format = _M.detect_format(key)
-      properties[format and "{" .. format .. "}" or key] = _M.shape_body(body[key], depth + 1)
+      properties[format and "{" .. format .. "}" or names[i]] = _M.shape_body(body[key], depth + 1)
     end
     return {
       type = "object",
