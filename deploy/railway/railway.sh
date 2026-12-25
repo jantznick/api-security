@@ -3,6 +3,8 @@
 #
 #   railway.sh TARGET setup      create what is missing, set the config and variables (repeatable)
 #   railway.sh TARGET backup     pg_dump to $BACKUPS, over Railway's own SSH (no public database port)
+#   railway.sh TARGET restore FILE.dump.enc   load a backup into a new database next to the live one
+#   railway.sh TARGET use-database NAME       make the app use that database, or go back to an older one
 #   railway.sh TARGET deploy     checks, backup, build, migrate, health check, smoke test
 #   railway.sh TARGET smoke      ask the running copy for every host, before or after DNS
 #   railway.sh TARGET rollback   go back to the previous deployment's image
@@ -15,7 +17,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
-target=${1:?demo or production}; cmd=${2:?command}
+target=${1:?demo or production}; cmd=${2:?command}; arg=${3:-}
 SECRETS=${AG_PROD_ENV:-$HOME/.config/apiglimpse-prod.env}
 BACKUPS=${AG_BACKUPS:-/mnt/media/b/glimpse/data/backups}
 APP=app
@@ -81,6 +83,8 @@ new_database() {
   railway api 'mutation($id: String!, $n: String!) { serviceUpdate(id: $id, input: {name: $n}) { name } }' --raw-var "id=$id" --raw-var "n=$DB" >/dev/null
 }
 
+database_url() { echo "postgresql://\${{$DB.PGUSER}}:\${{$DB.PGPASSWORD}}@\${{$DB.RAILWAY_PRIVATE_DOMAIN}}:5432/$1"; }
+
 setup() {
   [ "$(stat -c %a "$SECRETS")" = 600 ] || { echo "$SECRETS must be mode 600"; exit 1; }
   has_service "$DB" || new_database
@@ -101,10 +105,11 @@ setup() {
   put FRONTEND_URLS "https://app.$SITE_DOMAIN,https://$MARKETING_HOST"
   put COOKIE_DOMAIN ".$SITE_DOMAIN"
   put CLIENT_IP_HEADER x-real-ip
-  # Its own database on the server; whatever else is there is left alone.
-  put DATABASE_URL "postgresql://\${{$DB.PGUSER}}:\${{$DB.PGPASSWORD}}@\${{$DB.RAILWAY_PRIVATE_DOMAIN}}:5432/apiglimpse"
+  # Its own database on the server; whatever else is there is left alone. Kept if it is there, because
+  # after a restore the name is another one.
+  have_var DATABASE_URL || put DATABASE_URL "$(database_url apiglimpse)"
   for v in RESEND_API_KEY RESEND_FROM_EMAIL ADMIN_EMAIL COMPANY_API_TOKEN \
-           STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_PRICE_PRO LEADS_NOTIFY_EMAIL LEGAL_REVIEWED; do
+           STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_PRICE_PRO LEADS_NOTIFY_EMAIL LEGAL_REVIEWED FUNNEL_TRACKING; do
     [ -z "$(secret $v)" ] || put $v "$(secret $v)"
   done
   # Made once and kept, so people stay signed in across releases.
@@ -119,6 +124,13 @@ setup() {
 # One command on the database's machine. BACKUP_SSH_KEY: a key file without a passphrase.
 on_db() { railway ssh "${on[@]}" --service "$DB" ${BACKUP_SSH_KEY:+-i "$BACKUP_SSH_KEY"} -- "$@"; }
 
+KEY=$HOME/.config/apiglimpse-backup.env
+passphrase() {
+  [ -f "$KEY" ] || { echo "no $KEY"; return 1; }
+  set -a; . "$KEY"; set +a
+  [ -n "${BACKUP_PASSPHRASE:-}" ] || { echo "no BACKUP_PASSPHRASE in $KEY"; return 1; }
+}
+
 # pg_restore reads the whole dump, so a cut-off one fails too (-l would only read its contents list).
 readable() {
   openssl enc -d -aes-256-cbc -pbkdf2 -pass env:BACKUP_PASSPHRASE -in "$1" \
@@ -127,10 +139,9 @@ readable() {
 
 # Dumps hold customer accounts, so they are encrypted on disk. Restore: README.
 backup() {
-  local key=$HOME/.config/apiglimpse-backup.env db out list
-  [ -f "$key" ] || ( umask 077; echo "BACKUP_PASSPHRASE=$(openssl rand -hex 32)" >"$key" )
-  set -a; . "$key"; set +a
-  [ -n "${BACKUP_PASSPHRASE:-}" ] || { echo "no BACKUP_PASSPHRASE in $key"; return 1; }
+  local db out list
+  [ -f "$KEY" ] || ( umask 077; echo "BACKUP_PASSPHRASE=$(openssl rand -hex 32)" >"$KEY" )
+  passphrase
   mkdir -p "$BACKUPS"
   if ! list=$(on_db psql -U postgres -Atc "select datname from pg_database where not datistemplate" | tr -d '\r') || [ -z "$list" ]; then
     echo "no backup: can't list the databases on $DB over SSH: $list"
@@ -154,6 +165,39 @@ backup() {
     find "$BACKUPS" -maxdepth 1 -type f -mtime +30 \
       -name "$target-$db-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9].dump.enc" -print -delete
   done
+}
+
+# The live database is not touched. The dump travels over SSH and is never written unencrypted.
+restore() {
+  local name; name=apiglimpse_$(date +%Y%m%d_%H%M%S)
+  [ -f "$arg" ] || { echo "which backup? $0 $target restore $BACKUPS/$target-apiglimpse-DATE.dump.enc"; return 2; }
+  passphrase
+  readable "$arg" || { echo "$arg can't be read"; return 1; }
+  on_db createdb -U postgres "$name"
+  if ! openssl enc -d -aes-256-cbc -pbkdf2 -pass env:BACKUP_PASSPHRASE -in "$arg" | base64 \
+      | on_db bash -c "set -o pipefail; base64 -d | pg_restore --no-owner --exit-on-error --single-transaction -U postgres -d $name"; then
+    echo "the restore failed; the live database is untouched, $name is empty"; return 1
+  fi
+  echo "restored into $name on $DB:"
+  on_db psql -U postgres -d "$name" -Atc 'select (select count(*) from "User") || '"' accounts, '"' || (select count(*) from "Service") || '"' services, '"' || (select count(*) from "Endpoint") || '"' endpoints, newest change '"' || coalesce((select max("updatedAt") from "Endpoint")::text, '"'none'"')'
+  echo "The app still uses $(database_in_use). To switch: $0 $target use-database $name"
+}
+
+database_in_use() { railway variable list "${on[@]}" --service "$APP" --json | jq -r .DATABASE_URL | sed 's|.*/||; s|?.*||'; }
+
+# The app starts again with it, and runs newer migrations on it first. If that fails, the old one stays.
+use-database() {
+  local before; before=$(database_in_use)
+  [[ $arg =~ ^apiglimpse(_[0-9_]+)?$ ]] || { echo "the name of a database that restore made, or apiglimpse"; return 2; }
+  [ "$(on_db psql -U postgres -Atc "select 1 from pg_database where datname = '$arg'" | tr -d '\r')" = 1 ] || { echo "$DB has no database $arg"; return 1; }
+  put DATABASE_URL "$(database_url "$arg")"
+  railway redeploy "${on[@]}" --service "$APP" --yes >/dev/null
+  sleep 5
+  if ! { wait_for "$APP" "$(latest "$APP" | cut -d' ' -f1)" && smoke; }; then
+    put DATABASE_URL "$(database_url "$before")"
+    echo "not switched: the running copy still uses $before"; return 1
+  fi
+  echo "the app uses $arg. To go back: $0 $target use-database $before"
 }
 
 url() { railway domain list "${on[@]}" --service "$APP" --json | grep -oE '[a-z0-9-]+\.up\.railway\.app' | head -1; }
@@ -204,6 +248,6 @@ status() {
 stop() { for s in "$APP" "$DB"; do railway down "${on[@]}" --service "$s" --yes || true; done; }
 
 case $cmd in
-  setup | backup | deploy | smoke | rollback | status | stop) $cmd ;;
-  *) sed -n 2,20p "$0"; exit 2 ;;
+  setup | backup | restore | use-database | deploy | smoke | rollback | status | stop) $cmd ;;
+  *) sed -n 2,22p "$0"; exit 2 ;;
 esac
