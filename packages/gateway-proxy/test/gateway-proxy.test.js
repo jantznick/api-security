@@ -167,7 +167,7 @@ describe('createGatewayProxy integration', () => {
       assert.ok(samplesReceived.length >= 1, 'collector should receive samples');
       const sample = samplesReceived[0];
       assert.equal(sample.method, 'POST');
-      assert.equal(sample.path, '/api/echo');
+      assert.equal(sample.path, '/api/{value}'); // a proxy can't know the app's route
       assert.equal(sample.statusCode, 200);
       assert.equal(sample.authObserved, 'bearer');
       assert.equal(sample.request.headers.authorization, '[REDACTED]');

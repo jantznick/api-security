@@ -119,9 +119,9 @@ def test_shape_body_primitives():
 
 def test_shape_body_caps():
     # depth truncate
-    deep = {"a": {"b": {"c": {"d": {"e": "too deep"}}}}}
+    deep = {"x": {"y": {"z": {"id": {"name": "too deep"}}}}}
     shaped = shape_body(deep)
-    leaf = shaped["properties"]["a"]["properties"]["b"]["properties"]["c"]["properties"]["d"]
+    leaf = shaped["properties"]["x"]["properties"]["y"]["properties"]["z"]["properties"]["id"]
     assert leaf == {"type": "truncated"}
 
     # array item cap
@@ -130,7 +130,7 @@ def test_shape_body_caps():
     assert len(arr["items"]) == 5
 
     # key cap
-    many = {f"k{i}": i for i in range(50)}
+    many = {f"value{i}": i for i in range(50)}
     obj = shape_body(many)
     assert len(obj["properties"]) == 40
     assert obj["truncatedKeys"] is True

@@ -112,6 +112,20 @@ local function try_parse_json_body(raw, content_type, max_bytes)
   return cjson.decode(raw)
 end
 
+--- The words of the paths this Kong route was set up with: not data, so they can be sent.
+local function route_words()
+  local words = {}
+  local route = kong.router and kong.router.get_route and kong.router.get_route()
+  for _, path in ipairs(route and type(route.paths) == "table" and route.paths or {}) do
+    if path:sub(1, 1) == "/" then -- "~" starts a regular expression
+      for word in path:gmatch("[^/]+") do
+        words[word] = true
+      end
+    end
+  end
+  return words
+end
+
 local function flush(premature)
   if premature then
     return
@@ -233,7 +247,7 @@ function ApiglimpseHandler:log(conf)
     end
 
     local method = kong.request.get_method()
-    local path = kong.request.get_path()
+    local path = redaction.clean_path(kong.request.get_path(), route_words())
     local status = kong.response.get_status()
     local req_headers = kong.request.get_headers() or {}
     local res_headers = kong.response.get_headers() or {}
@@ -243,10 +257,9 @@ function ApiglimpseHandler:log(conf)
     local res_ct = res_headers["content-type"] or res_headers["Content-Type"]
 
     local req_shape = nil
-    -- Best-effort: Kong may expose get_raw_body in access; in log phase body
-    -- is often unavailable. Metadata always ships.
-    local req_raw = kong.request.get_raw_body and kong.request.get_raw_body() or nil
-    if req_raw then
+    -- Kong refuses to give bodies in the log phase, with an error. Everything else always ships.
+    local has_req, req_raw = pcall(kong.request.get_raw_body)
+    if has_req and req_raw then
       local decoded = try_parse_json_body(req_raw, req_ct, max_body)
       if decoded ~= nil then
         req_shape = redaction.shape_body(decoded, 0)
@@ -255,8 +268,8 @@ function ApiglimpseHandler:log(conf)
 
     local res_shape = nil
     local response_body_captured = false
-    local res_raw = kong.response.get_raw_body and kong.response.get_raw_body() or nil
-    if res_raw then
+    local has_res, res_raw = pcall(kong.response.get_raw_body)
+    if has_res and res_raw then
       local decoded = try_parse_json_body(res_raw, res_ct, max_body)
       if decoded ~= nil then
         res_shape = redaction.shape_body(decoded, 0)
@@ -279,7 +292,7 @@ function ApiglimpseHandler:log(conf)
 
     local sample = {
       method = string.upper(tostring(method or "GET")),
-      path = path or "/",
+      path = path,
       statusCode = tonumber(status) or 0,
       latencyMs = latency_ms,
       authObserved = redaction.observe_sign_in(req_headers, query, signed_in),

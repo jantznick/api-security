@@ -1,4 +1,5 @@
 import { createEnvelope, createSample, observeSignIn, resolveCallerHints, resolveConnection } from '@apiglimpse/shared';
+import { routeOf } from './route.js';
 
 const DEFAULTS = {
   sampleRate: 1.0,
@@ -324,7 +325,8 @@ export function apiSensor(options = {}) {
           });
           const sample = createSample({
             method: req.method,
-            path: req.originalUrl?.split('?')[0] || req.path || '/',
+            route: routeOf(req),
+            path: req.originalUrl || req.url,
             statusCode: res.statusCode,
             latencyMs: Date.now() - start,
             requestHeaders: req.headers || {},

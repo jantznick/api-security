@@ -43,7 +43,8 @@
     "express": ">=4"
   },
   "devDependencies": {
-    "express": "^4.22.2"
+    "express": "^4.22.2",
+    "express5": "npm:express@^5.3.0"
   },
   "overrides": {
     "qs": "^6.17.2"

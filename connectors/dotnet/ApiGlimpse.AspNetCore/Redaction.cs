@@ -167,11 +167,12 @@ public static class Redaction
     private static Dictionary<string, object?> ShapeObject(IDictionary<string, object?> body, int depth)
     {
         var properties = new Dictionary<string, object?>(StringComparer.Ordinal);
-        foreach (var (key, value) in body.Take(MaxKeys))
+        var fields = body.Take(MaxKeys).ToList();
+        foreach (var ((key, value), name) in fields.Zip(FieldNames.ToSend(fields.ConvertAll(f => f.Key))))
         {
-            // Maps keyed by an email or card number: the key is a value too.
+            // Maps keyed by an email, a card number or a person: the key is a value too.
             var format = DetectFormat(key);
-            properties[format is null ? key : $"{{{format}}}"] = ShapeBody(value, depth + 1);
+            properties[format is null ? name : $"{{{format}}}"] = ShapeBody(value, depth + 1);
         }
         return new Dictionary<string, object?>
         {

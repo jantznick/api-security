@@ -1,4 +1,4 @@
-import { createEnvelope, createSample, observeSignIn, resolveCallerHints, resolveConnection } from '@apiglimpse/shared';
+import { cleanPath, createEnvelope, createSample, observeSignIn, resolveCallerHints, resolveConnection } from '@apiglimpse/shared';
 
 const DEFAULTS = {
   sampleRate: 1.0,
@@ -99,17 +99,49 @@ function contentLengthBytes(headers) {
   }
 }
 
-function requestPath(request) {
+/**
+ * For when routeOfCaller finds nothing (Next.js 16 with Turbopack): a cleaned path, with the names of
+ * the variable parts, which Next.js does give us. { shop: 'janes-bakery' } makes that part {shop}.
+ */
+async function cleanedPath(request, context) {
+  const raw = String(request?.url || '/').replace(/^[a-z][a-z\d+.-]*:\/\/[^/?#]*/i, '');
   try {
-    const url = new URL(request.url);
-    return url.pathname || '/';
+    const params = Object.entries((await context?.params) || {});
+    const names = new Set();
+    const segments = raw.split(/[?#]/)[0].split('/').map((segment) => {
+      const text = decodeURIComponent(segment);
+      const found = params.find(([, value]) => [value].flat().some((part) => part && decodeURIComponent(part) === text));
+      if (!found) return segment;
+      const name = Array.isArray(found[1]) ? '{rest}' : `{${found[0]}}`;
+      names.add(name);
+      return name;
+    });
+    const once = segments.filter((segment, n) => segment !== '{rest}' || segments[n - 1] !== '{rest}');
+    return cleanPath(once.join('/'), [...names]);
   } catch {
-    try {
-      const raw = String(request.url || '/');
-      return raw.split('?')[0] || '/';
-    } catch {
-      return '/';
-    }
+    return cleanPath(raw);
+  }
+}
+
+/**
+ * The route of the Route Handler that is being set up. Next.js has no way to ask for it, but it loads
+ * every one from its own file, like .next/server/app/api/users/[id]/route.js.
+ */
+function routeOfCaller() {
+  const limit = Error.stackTraceLimit;
+  try {
+    Error.stackTraceLimit = 100;
+    const folder = /.*[\\/]server[\\/]app([\\/].*?)?[\\/]route\.[jt]s/.exec(new Error().stack)?.[1];
+    if (folder === undefined) return undefined;
+    const segments = folder
+      .split(/[\\/]/)
+      .filter((part) => part && !/^\(.*\)$/.test(part)) // (group) is not part of the address
+      .map((part) => part.replace(/^\[\[?\.\.\..*$/, '{rest}').replace(/^\[(.+)\]$/, '{$1}'));
+    return `/${segments.join('/')}`;
+  } catch {
+    return undefined;
+  } finally {
+    Error.stackTraceLimit = limit;
   }
 }
 
@@ -271,6 +303,8 @@ export function createApiSensor(options = {}) {
    * @param {unknown} [meta.requestBody]
    * @param {unknown} [meta.responseBody]
    * @param {boolean} [meta.responseBodyCaptured]
+   * @param {string} [meta.route] The route, like /api/users/{id}. Without one a cleaned path is sent
+   * @param {object} [meta.context] What Next.js gives a Route Handler as its second argument
    */
   async function record(request, response, meta = {}) {
     try {
@@ -313,7 +347,7 @@ export function createApiSensor(options = {}) {
 
       const sample = createSample({
         method: request?.method || 'GET',
-        path: requestPath(request),
+        route: meta.route || (await cleanedPath(request, meta.context)),
         statusCode: response?.status ?? 0,
         latencyMs: Date.now() - startMs,
         requestHeaders: reqHeaders,
@@ -347,6 +381,7 @@ export function createApiSensor(options = {}) {
     }
     if (!cfg.enabled) return handler;
 
+    const route = routeOfCaller();
     const wrapped = async function apiglimpseWrappedHandler(request, context) {
       const startMs = Date.now();
 
@@ -373,10 +408,13 @@ export function createApiSensor(options = {}) {
           const synthetic = new Response(null, { status: 500 });
           record(request, synthetic, {
             startMs,
+            route,
+            context,
             requestBody,
             responseBodyCaptured: false,
-          }).catch(() => {});
-          flush().catch(() => {});
+          })
+            .then(() => flush())
+            .catch(() => {});
         } catch {
           /* ignore */
         }
@@ -407,6 +445,8 @@ export function createApiSensor(options = {}) {
         .then(() =>
           record(request, out, {
             startMs,
+            route,
+            context,
             requestBody,
             responseBody,
             responseBodyCaptured,

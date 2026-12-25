@@ -1,7 +1,7 @@
 import { it } from 'node:test';
 import Fastify from 'fastify';
 import { apiSensor } from '../src/index.js';
-import { SENSOR, checkSignIn, send } from '../../shared/test/helpers/wire.js';
+import { SENSOR, checkRoutes, checkSignIn, send } from '../../shared/test/helpers/wire.js';
 
 async function withApp(setUp, run) {
   const app = Fastify();
@@ -32,3 +32,19 @@ it('sends the kind of sign-in, never the sign-in', async () => {
       }),
   );
 });
+
+for (const refuse of [false, true]) {
+  it(`sends the route, never the path${refuse ? ', also when refused before it' : ''}`, async () => {
+    await withApp(
+      (app) => {
+        if (refuse) app.addHook('onRequest', (_request, reply) => reply.code(401).send({ error: 'sign in' }));
+        const ok = async () => ({ ok: true });
+        app.get('/users/:id', ok);
+        app.get('/reset/:email/:code', ok);
+        app.get('/health', ok);
+        app.register(async (shop) => shop.get('/orders/:order(^\\d+$)', ok), { prefix: '/shops/:shop' });
+      },
+      (port) => checkRoutes((request) => send(port, request)),
+    );
+  });
+}

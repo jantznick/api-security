@@ -18,5 +18,6 @@ build = {
     ["kong.plugins.apiglimpse.handler"] = "kong/plugins/apiglimpse/handler.lua",
     ["kong.plugins.apiglimpse.schema"] = "kong/plugins/apiglimpse/schema.lua",
     ["kong.plugins.apiglimpse.redaction"] = "kong/plugins/apiglimpse/redaction.lua",
+    ["kong.plugins.apiglimpse.redaction_words"] = "kong/plugins/apiglimpse/redaction_words.lua",
   },
 }

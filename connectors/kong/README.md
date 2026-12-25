@@ -15,6 +15,7 @@ connectors/kong/
     handler.lua      # log-phase sampler + async flush
     schema.lua       # plugin config
     redaction.lua    # envelope v1 redaction (shared with Nginx)
+    redaction_words.lua
   README.md
 ```
 

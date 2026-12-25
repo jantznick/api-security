@@ -125,3 +125,9 @@ test('ten digits are a phone, but not in a bank account number', () => {
   assert.deepEqual(categories('bankAccountNumber', 'string', 'phone'), []);
   assert.deepEqual(categories('orderId', 'string', 'phone'), []);
 });
+
+test('a request the app has no route for is not an endpoint', () => {
+  const agg = new InventoryAggregator();
+  agg.ingestSample({ method: 'GET', path: 'unmatched', statusCode: 404, caller: { serviceName: 'web' } });
+  assert.deepEqual(agg.drain(), { endpoints: [], edges: [] });
+});

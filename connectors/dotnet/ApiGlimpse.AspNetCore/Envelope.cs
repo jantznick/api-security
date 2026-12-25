@@ -74,7 +74,13 @@ public sealed class Envelope
 public sealed class SampleInput
 {
     public string Method { get; set; } = "GET";
+
+    /// <summary>Never sent: the route is, or a cleaned path.</summary>
     public string Path { get; set; } = "/";
+
+    /// <summary>The app's own route, such as /users/{id}. Null with RouteKnown: the app has none for this path.</summary>
+    public string? Route { get; set; }
+    public bool RouteKnown { get; set; }
     public int StatusCode { get; set; }
     public long LatencyMs { get; set; }
     public IDictionary<string, string>? RequestHeaders { get; set; }
@@ -101,7 +107,7 @@ public static class EnvelopeFactory
             : input.Timestamp!;
         var auth = string.IsNullOrEmpty(input.AuthObserved) ? "unsure" : input.AuthObserved!;
         var method = string.IsNullOrEmpty(input.Method) ? "GET" : input.Method.ToUpperInvariant();
-        var path = string.IsNullOrEmpty(input.Path) ? "/" : input.Path;
+        var path = Paths.ToSend(input.Route, input.RouteKnown, input.Path, input.StatusCode);
 
         var reqHeaders = input.RequestHeaders ?? new Dictionary<string, string>();
         var resHeaders = input.ResponseHeaders ?? new Dictionary<string, string>();

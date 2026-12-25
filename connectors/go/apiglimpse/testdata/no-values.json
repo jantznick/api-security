@@ -33,9 +33,9 @@
     "createdSec": 1735689600,
     "orderNo": "4111111111111112000",
     "nested": {
-      "deep": {
-        "er": {
-          "cut": {
+      "detail": {
+        "item": {
+          "value": {
             "x": "toodeep"
           }
         }
@@ -134,13 +134,13 @@
       "nested": {
         "type": "object",
         "properties": {
-          "deep": {
+          "detail": {
             "type": "object",
             "properties": {
-              "er": {
+              "item": {
                 "type": "object",
                 "properties": {
-                  "cut": {
+                  "value": {
                     "type": "truncated"
                   }
                 },

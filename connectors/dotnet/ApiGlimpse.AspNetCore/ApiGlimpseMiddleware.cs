@@ -40,6 +40,7 @@ public sealed class ApiGlimpseMiddleware
         }
 
         var sw = Stopwatch.StartNew();
+        var path = context.Request.Path.Value ?? "/"; // as it came in: other middleware may change it
         byte[]? reqBody = null;
         try
         {
@@ -67,7 +68,7 @@ public sealed class ApiGlimpseMiddleware
                 context.Response.Body = originalBody;
 
                 sw.Stop();
-                EnqueueSafe(context, reqBody, capture.ToArray(), sw.ElapsedMilliseconds);
+                EnqueueSafe(context, path, reqBody, capture.ToArray(), sw.ElapsedMilliseconds);
             }
             catch (Exception ex)
             {
@@ -77,7 +78,7 @@ public sealed class ApiGlimpseMiddleware
         }
     }
 
-    private void EnqueueSafe(HttpContext context, byte[]? reqBody, byte[] resBody, long latencyMs)
+    private void EnqueueSafe(HttpContext context, string path, byte[]? reqBody, byte[] resBody, long latencyMs)
     {
         try
         {
@@ -122,13 +123,14 @@ public sealed class ApiGlimpseMiddleware
                 }
             }
 
-            var path = context.Request.Path.HasValue ? context.Request.Path.Value! : "/";
-            if (string.IsNullOrEmpty(path)) path = "/";
+            var (route, routeKnown) = Paths.RouteOf(context, path);
 
             var sample = EnvelopeFactory.CreateSample(new SampleInput
             {
                 Method = context.Request.Method,
                 Path = path,
+                Route = route,
+                RouteKnown = routeKnown,
                 StatusCode = context.Response.StatusCode,
                 LatencyMs = latencyMs,
                 RequestHeaders = reqHeaders,

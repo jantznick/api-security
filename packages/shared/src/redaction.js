@@ -1,3 +1,5 @@
+import { namesToSend } from './fieldNames.js';
+
 /** Shared sample envelope version — bump when wire format changes. */
 export const ENVELOPE_VERSION = 1;
 
@@ -112,11 +114,12 @@ export function shapeBody(body, depth = 0) {
   if (t === 'object') {
     const keys = Object.keys(body).slice(0, MAX_KEYS);
     const properties = {};
-    for (const key of keys) {
-      // Maps keyed by an email or card number: the key is a value too.
+    const names = namesToSend(keys);
+    keys.forEach((key, i) => {
+      // Maps keyed by an email, a card number or a person: the key is a value too.
       const format = detectFormat(key);
-      properties[format ? `{${format}}` : key] = shapeBody(body[key], depth + 1);
-    }
+      properties[format ? `{${format}}` : names[i]] = shapeBody(body[key], depth + 1);
+    });
     return {
       type: 'object',
       properties,

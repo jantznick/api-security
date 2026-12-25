@@ -102,14 +102,14 @@ describe('Fastify apiSensor onSend response capture', () => {
       (app) => {
         app.get('/raw-json', async (_req, reply) => {
           reply.type('application/json');
-          return JSON.stringify({ ok: true, n: 3 });
+          return JSON.stringify({ ok: true, count: 3 });
         });
       },
       async ({ request }) => {
         const { sample } = await request('GET', '/raw-json');
         assert.equal(sample.responseBodyCaptured, true);
         assert.equal(sample.response.bodyShape?.properties?.ok?.type, 'boolean');
-        assert.equal(sample.response.bodyShape?.properties?.n?.type, 'integer');
+        assert.equal(sample.response.bodyShape?.properties?.count?.type, 'integer');
       },
     );
   });
