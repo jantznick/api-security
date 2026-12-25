@@ -3,7 +3,7 @@ import prisma from '../lib/prisma.js';
 import { requireAuth } from '../middleware/auth.js';
 import { buildEvidencePack } from '../lib/evidence.js';
 import { buildOpenApiDocument } from '../lib/openapi.js';
-import { accessibleService } from '../lib/orgs.js';
+import { serviceFor } from '../lib/access.js';
 import { scoreServicePosture } from '../lib/risk.js';
 import { buildPolicySuggestions } from '../lib/policySuggestions.js';
 
@@ -23,8 +23,9 @@ function safeFilenameBase(name) {
 /** SF1 — light posture (kept; deeper UX deferred per Nick). */
 router.get('/:serviceId/posture', async (req, res) => {
   try {
-    const service = await accessibleService(req.params.serviceId, req.session.userId);
-    if (!service) return res.status(404).json({ error: 'Service not found' });
+    const found = await serviceFor(req, res, 'inventory.read');
+    if (!found) return;
+    const { service } = found;
 
     const endpoints = await prisma.endpoint.findMany({
       where: { serviceId: service.id },
@@ -46,8 +47,9 @@ router.get('/:serviceId/posture', async (req, res) => {
 /** SF7 — detect-only policy suggestions */
 router.get('/:serviceId/policy-suggestions', async (req, res) => {
   try {
-    const service = await accessibleService(req.params.serviceId, req.session.userId);
-    if (!service) return res.status(404).json({ error: 'Service not found' });
+    const found = await serviceFor(req, res, 'inventory.read');
+    if (!found) return;
+    const { service } = found;
 
     const endpoints = await prisma.endpoint.findMany({
       where: { serviceId: service.id },
@@ -65,8 +67,9 @@ router.get('/:serviceId/policy-suggestions', async (req, res) => {
 /** SF2 — drift events */
 router.get('/:serviceId/events', async (req, res) => {
   try {
-    const service = await accessibleService(req.params.serviceId, req.session.userId);
-    if (!service) return res.status(404).json({ error: 'Service not found' });
+    const found = await serviceFor(req, res, 'inventory.read');
+    if (!found) return;
+    const { service } = found;
 
     const limit = Math.min(Number(req.query.limit) || 50, 200);
     const unreadOnly = String(req.query.unread || '') === '1';
@@ -91,8 +94,9 @@ router.get('/:serviceId/events', async (req, res) => {
 
 router.post('/:serviceId/events/read', async (req, res) => {
   try {
-    const service = await accessibleService(req.params.serviceId, req.session.userId);
-    if (!service) return res.status(404).json({ error: 'Service not found' });
+    const found = await serviceFor(req, res, 'inventory.read');
+    if (!found) return;
+    const { service } = found;
 
     const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [];
     const now = new Date();
@@ -117,8 +121,9 @@ router.post('/:serviceId/events/read', async (req, res) => {
 /** SF3 — caller topology (explicit service names only) */
 router.get('/:serviceId/topology', async (req, res) => {
   try {
-    const service = await accessibleService(req.params.serviceId, req.session.userId);
-    if (!service) return res.status(404).json({ error: 'Service not found' });
+    const found = await serviceFor(req, res, 'inventory.read');
+    if (!found) return;
+    const { service } = found;
 
     const edges = await prisma.trafficEdge.findMany({
       where: { serviceId: service.id },
@@ -157,8 +162,9 @@ router.get('/:serviceId/topology', async (req, res) => {
 
 router.get('/:serviceId/openapi', async (req, res) => {
   try {
-    const service = await accessibleService(req.params.serviceId, req.session.userId);
-    if (!service) return res.status(404).json({ error: 'Service not found' });
+    const found = await serviceFor(req, res, 'inventory.export');
+    if (!found) return;
+    const { service } = found;
 
     const endpoints = await prisma.endpoint.findMany({
       where: { serviceId: service.id },
@@ -186,8 +192,9 @@ router.get('/:serviceId/openapi', async (req, res) => {
 
 router.get('/:serviceId/evidence', async (req, res) => {
   try {
-    const service = await accessibleService(req.params.serviceId, req.session.userId);
-    if (!service) return res.status(404).json({ error: 'Service not found' });
+    const found = await serviceFor(req, res, 'inventory.export');
+    if (!found) return;
+    const { service } = found;
 
     const endpoints = await prisma.endpoint.findMany({
       where: { serviceId: service.id },
@@ -215,8 +222,9 @@ router.get('/:serviceId/evidence', async (req, res) => {
 
 router.get('/:serviceId/endpoints', async (req, res) => {
   try {
-    const service = await accessibleService(req.params.serviceId, req.session.userId);
-    if (!service) return res.status(404).json({ error: 'Service not found' });
+    const found = await serviceFor(req, res, 'inventory.read');
+    if (!found) return;
+    const { service } = found;
 
     const endpoints = await prisma.endpoint.findMany({
       where: { serviceId: service.id },
@@ -235,8 +243,9 @@ router.get('/:serviceId/endpoints', async (req, res) => {
 
 router.get('/:serviceId/endpoints/:endpointId', async (req, res) => {
   try {
-    const service = await accessibleService(req.params.serviceId, req.session.userId);
-    if (!service) return res.status(404).json({ error: 'Service not found' });
+    const found = await serviceFor(req, res, 'inventory.read');
+    if (!found) return;
+    const { service } = found;
 
     const endpoint = await prisma.endpoint.findFirst({
       where: { id: req.params.endpointId, serviceId: service.id },

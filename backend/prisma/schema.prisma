@@ -40,6 +40,7 @@ model User {
   updatedAt            DateTime     @updatedAt
   memberships          Membership[]
   orgInvitesSent       OrgInvite[]  @relation("OrgInviteInviter")
+  apiKeysMade          ApiKey[]
 
   @@index([planSlug])
 }
@@ -293,8 +294,12 @@ model ApiKey {
   lastUsedAt DateTime?
   /// Soft revoke — key hash retained; ingest rejects when set
   revokedAt  DateTime?
+  /// Who made it. null: made before this was recorded, or the account was deleted.
+  createdById String?
+  createdBy   User?   @relation(fields: [createdById], references: [id], onDelete: SetNull)
 
   @@index([serviceId])
+  @@index([createdById])
 }
 
 model Endpoint {

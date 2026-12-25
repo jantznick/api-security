@@ -85,7 +85,7 @@ export async function findOrCreateUser(email) {
   return user;
 }
 
-/** The user proved they own the email (code, link or emailed invite). */
+/** The user proved they own the email (emailed code or link; an invite link is no proof). */
 export async function markEmailVerified(userId) {
   const current = await prisma.user.findUnique({
     where: { id: userId },
@@ -94,12 +94,10 @@ export async function markEmailVerified(userId) {
   if (!current) return null;
   const { password, ...rest } = current;
   if (current.emailVerifiedAt) return rest;
-  // First proof of ownership. A password set before that may belong to someone who signed
-  // up with this address without owning it: drop it and end that account's other sessions.
-  // The owner can set a new password later.
-  if (password) {
-    await prisma.$executeRaw`DELETE FROM "session" WHERE (sess::jsonb ->> 'userId') = ${userId}`;
-  }
+  // First proof of ownership. Whoever used this account before may not own the address (a
+  // sign-up with someone else's email, a forwarded invite link): end every session and drop
+  // the password. The owner can set a new one later.
+  await prisma.$executeRaw`DELETE FROM "session" WHERE (sess::jsonb ->> 'userId') = ${userId}`;
   return prisma.user.update({
     where: { id: userId },
     data: { emailVerifiedAt: new Date(), ...(password ? { password: null } : {}) },
