@@ -1,0 +1,13 @@
+[Unit]
+Description=API Glimpse production database backup, encrypted (Vikunja 531)
+
+[Service]
+Type=oneshot
+Nice=10
+IOSchedulingClass=idle
+Environment=PATH=%h/.railway/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+# Three tries of at most 15 minutes, 10 minutes apart.
+TimeoutStartSec=80min
+TimeoutStopSec=5min
+ExecStart=/bin/bash %h/.local/share/apiglimpse-backup/backup.sh run
+ExecStopPost=/bin/bash %h/.local/share/apiglimpse-backup/backup.sh check

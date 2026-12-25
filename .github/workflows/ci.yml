@@ -90,6 +90,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash deploy/railway/test.sh
+      - run: bash deploy/company/test.sh
       - name: No image runs as root
         run: '! git ls-files "*Dockerfile" | xargs grep -L "^USER " | grep .'
 

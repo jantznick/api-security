@@ -127,13 +127,6 @@ readable() {
 
 # Dumps hold customer accounts, so they are encrypted on disk. Restore: README.
 backup() {
-  if ! railway ssh keys list 2>/dev/null | grep -qi sha256; then
-    # Hobby has no volume snapshots, so without SSH there is no backup at all.
-    if railway domain list "${on[@]}" --service "$APP" --json | grep -q "$SITE_DOMAIN"; then
-      echo "this copy is public and can't be backed up: add an SSH key to the Railway account (README, Backups)"; return 1
-    fi
-    echo "no backup: no SSH key on the Railway account, and this copy isn't public yet"; return 0
-  fi
   local key=$HOME/.config/apiglimpse-backup.env db out list
   [ -f "$key" ] || ( umask 077; echo "BACKUP_PASSPHRASE=$(openssl rand -hex 32)" >"$key" )
   set -a; . "$key"; set +a
@@ -143,6 +136,7 @@ backup() {
     echo "no backup: can't list the databases on $DB over SSH: $list"
     echo "The key must be on the Railway account and work without a passphrase (README, Backups)."; return 1
   fi
+  grep -qx apiglimpse <<<"$list" || { echo "no backup: $DB has no apiglimpse database: $list"; return 1; }
   for db in $list; do
     [[ $db =~ ^[A-Za-z0-9_-]+$ ]] || { echo "no backup: unexpected answer from $DB: $list"; return 1; }
   done
@@ -155,9 +149,11 @@ backup() {
       rm -f "$out.part"; echo "$db: the dump failed or is not readable"; return 1
     fi
     echo "backup $out ($(stat -c %s "$out") bytes)"
+    # The privacy page promises old copies go after about 30 days. Only this database's own dumps,
+    # and only now that a newer good one exists: while backups fail, nothing is removed.
+    find "$BACKUPS" -maxdepth 1 -type f -mtime +30 \
+      -name "$target-$db-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9].dump.enc" -print -delete
   done
-  # The privacy page promises old copies go: keep 30 days of this target's dumps.
-  find "$BACKUPS" -maxdepth 1 -name "$target-*.dump.enc" -mtime +30 -delete
 }
 
 url() { railway domain list "${on[@]}" --service "$APP" --json | grep -oE '[a-z0-9-]+\.up\.railway\.app' | head -1; }
