@@ -1,6 +1,7 @@
 /**
  * Following up on people who wrote to us: the Leads tab of /admin. One person per email address.
- * Only the contact form makes a person; signing up doesn't (the Privacy page promises that).
+ * Only the contact form makes a person; signing up doesn't. Nothing here looks at accounts: the Privacy
+ * page says account details are used to run the account and nothing else.
  */
 import prisma from './prisma.js';
 import { appBaseUrl } from './appUrl.js';
@@ -126,7 +127,6 @@ export async function getPerson(id) {
     include: { messages: { orderBy: { createdAt: 'desc' } }, notes: { orderBy: { createdAt: 'desc' } } },
   });
   if (!p) throw problem('Not found', 404);
-  const account = await prisma.user.findUnique({ where: { email: p.email }, select: { id: true, createdAt: true } });
   return {
     ...personOut(p),
     messages: p.messages.map((m) => ({
@@ -137,11 +137,8 @@ export async function getPerson(id) {
       planSlug: m.planSlug,
       source: m.source,
       createdAt: m.createdAt,
-      /** Sent from the account with this address. Otherwise nobody checked that it is theirs. */
-      signedIn: Boolean(account && m.userId === account.id),
     })),
     notes: p.notes.map(({ personId, ...note }) => note),
-    account: account && { since: account.createdAt },
   };
 }
 

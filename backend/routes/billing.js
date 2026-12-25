@@ -205,7 +205,7 @@ const limitContact = rateLimit({ name: 'contact', windowMs: 60 * 60_000, max: 5,
 
 /**
  * POST /api/billing/contact-sales — public contact form (Enterprise and general questions).
- * Optional session: attaches userId when logged in. Saves a lead; see lib/leads.js for the
+ * Saves a lead, without saying whether the sender was signed in; see lib/leads.js for the
  * checks and for who gets told.
  * Body: { name, email, company?, message?, planSlug?, source?, website?, elapsedMs? }
  */
@@ -222,7 +222,7 @@ router.post('/contact-sales', limitContact, async (req, res) => {
       res.status(201).json({ ok: true });
       return;
     }
-    const lead = await saveLead({ ...parsed.lead, userId: req.session?.userId || null });
+    const lead = await saveLead(parsed.lead);
     res.status(201).json({ ok: true, id: lead.id, createdAt: lead.createdAt });
   } catch (error) {
     console.error('Contact sales submit error:', error);

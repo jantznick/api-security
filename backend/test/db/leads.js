@@ -150,17 +150,18 @@ describe('a message', () => {
     const { body } = await call('boss', 'GET', '/admin/leads');
     assert.ok(!body.people.some((p) => p.email.startsWith('user-')));
   });
-  it('says whether they have an account, and whether it came from that account', async () => {
-    await write({ email: `user-${run}@example.com`, name: 'Us Er', message: 'not signed in' });
+  it('says nothing about an account, not even when the message came from one', async () => {
     await write({ email: `user-${run}@example.com`, name: 'Us Er', message: 'signed in' }, 'user');
-    await write({ email: `ann-${run}@shop.example`, message: 'under another address' }, 'user');
     const { id } = await person({ email: `user-${run}@example.com` });
-    const { body } = await call('boss', 'GET', `/admin/leads/${id}`);
-    assert.ok(body.person.account.since);
-    assert.deepEqual(body.person.messages.map((m) => m.signedIn), [true, false]);
-    const ann = await call('boss', 'GET', `/admin/leads/${(await person()).id}`);
-    assert.equal(ann.body.person.account, null);
-    assert.ok(ann.body.person.messages.every((m) => !m.signedIn));
+    for (const res of [
+      await call('boss', 'GET', `/admin/leads/${id}`),
+      await call(null, 'GET', `/company/people/${id}`, undefined, { authorization: `Bearer ${AGENT}` }),
+    ]) {
+      assert.equal(res.status, 200);
+      assert.equal(res.body.person.messages.length, 1);
+      assert.doesNotMatch(JSON.stringify(res.body), /account|signedIn|userId/i);
+    }
+    assert.equal(await prisma.contactLead.count({ where: { userId: { not: null } } }), 0);
   });
 });
 

@@ -105,7 +105,7 @@ export default function LeadDetail() {
       title: 'Delete everything about this person?',
       message:
         `${person.email}: messages, notes and next step are gone at once and can’t be brought back. Backups lose them within about 30 days.\n\n` +
-        `Not deleted: the emails in your mailbox, the line in the company chat${person.account ? ', and their API Glimpse account' : ''}.`,
+        `Not deleted: the emails in your mailbox, the line in the company chat, and an API Glimpse account if they have one.`,
       confirmLabel: 'Delete',
     });
     if (!ok) return;
@@ -166,7 +166,6 @@ export default function LeadDetail() {
                     {dayTimeWords(m.createdAt)}, from the {SOURCES[m.source] || 'website'}
                     {m.planSlug ? <>, about <bdi>{m.planSlug}</bdi></> : null}
                     {m.name !== person.name ? <>, signed <bdi>{m.name}</bdi></> : null}
-                    {m.signedIn ? ', sent from their account' : ''}
                   </p>
                   <p className="mt-1.5 whitespace-pre-wrap break-words text-ink-900" dir="auto">
                     {m.message || 'No message, only name and address.'}
@@ -270,12 +269,6 @@ export default function LeadDetail() {
               <div>
                 <dt className="text-ink-500">Email</dt>
                 <dd className="break-all text-ink-900"><bdi>{person.email}</bdi></dd>
-              </div>
-              <div>
-                <dt className="text-ink-500">Account</dt>
-                <dd className="text-ink-900">
-                  {person.account ? `There is one with this address, since ${dateWords(person.account.since)}` : 'None with this address'}
-                </dd>
               </div>
               <div>
                 <dt className="text-ink-500">First wrote</dt>
