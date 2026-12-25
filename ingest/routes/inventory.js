@@ -223,6 +223,8 @@ router.post('/upsert', async (req, res) => {
       } else if (
         existing.hitCount > 0 &&
         hadStrongAuth(prevAuth) &&
+        // Empty: only calls that were refused, so nothing got in without a sign-in.
+        deltaAuth.length > 0 &&
         onlyNoneAuth(deltaAuth) &&
         !onlyNoneAuth(prevAuth) &&
         !(await regressionReportedToday(endpoint.id))

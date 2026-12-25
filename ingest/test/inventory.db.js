@@ -41,13 +41,14 @@ async function upsert(body) {
 }
 
 const batch = (authMode) =>
-  upsert({ endpoints: [{ method: 'GET', pathTemplate: '/api/users/{id}', hitCount: 1, authModes: [authMode] }] });
+  upsert({ endpoints: [{ method: 'GET', pathTemplate: '/api/users/{id}', hitCount: 1, authModes: authMode ? [authMode] : [] }] });
 
 const regressions = () =>
   prisma.inventoryEvent.count({ where: { serviceId: service.id, type: 'auth.regressed' } });
 
 it('reports a lost sign-in once a day, not once per batch', async () => {
   await batch('bearer');
+  await batch(null); // only refused calls
   assert.equal(await regressions(), 0);
   await batch('none');
   await batch('none');
