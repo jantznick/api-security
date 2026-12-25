@@ -18,7 +18,7 @@ Helpers: `backend/lib/plans.js` (`applyPlanToUser`, `applyPlanToOrganization`, o
 
 This is **not** optional if you want the Admin link. It must match the email you use to sign in to API Glimpse **exactly** (case-insensitive).
 
-**Set it to:** `thenickjantz@gmail.com` (your account).
+**Set it to:** the email you sign in with, for example `admin@example.com`.
 
 **Exact steps:**
 
@@ -27,7 +27,7 @@ This is **not** optional if you want the Admin link. It must match the email you
 3. Tab **Variables**
 4. **Add variable**
    - Name: `ADMIN_EMAIL`
-   - Value: `thenickjantz@gmail.com`
+   - Value: `admin@example.com`
 5. Save (Railway usually redeploys core automatically; if not, **Redeploy**)
 6. Sign out/in at `https://app.apiglimpse.com` (or hard refresh)
 7. You should see **Admin** in the nav → `https://app.apiglimpse.com/admin`
@@ -42,7 +42,7 @@ In Railway → **api-glimpse** → **core** → **Variables**:
 
 | Variable | Required | Example / notes |
 | --- | --- | --- |
-| `ADMIN_EMAIL` | For admin UI | `thenickjantz@gmail.com` |
+| `ADMIN_EMAIL` | For admin UI | `admin@example.com` |
 | `STRIPE_SECRET_KEY` | For Checkout/Portal/webhooks | `sk_test_…` (test) or `sk_live_…` |
 | `STRIPE_WEBHOOK_SECRET` | For webhooks | `whsec_…` from Stripe webhook endpoint |
 | `STRIPE_PRICE_PRO` | Optional shortcut | Fallback if Pro `Plan.stripePriceId` is empty; can also paste Price IDs into Admin → Plans |
