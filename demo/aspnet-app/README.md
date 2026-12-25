@@ -20,7 +20,7 @@ Listens on `PORT` (default `4000`).
 | GET | `/health` | Liveness |
 | GET | `/api/users` | List users |
 | GET | `/api/users/{id}` | Get user |
-| POST | `/api/users` | Create (password/ssn redacted in samples) |
+| POST | `/api/users` | Create (samples carry field types only) |
 | POST | `/api/auth/login` | Returns a demo JWT-shaped token |
 | GET | `/api/orders/{orderId}/items/{itemId}` | Nested route |
 

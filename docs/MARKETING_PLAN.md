@@ -34,7 +34,7 @@ Soft-launch infra is live (`apiglimpse.com` / `app` / `docs` / `api` / `collect`
 | --- | --- |
 | Brand | **API Glimpse** locked; forest-teal site; Syne + Figtree + IBM Plex Mono |
 | Positioning line | “See what your API actually serves” / endpoints, schemas, field types from real traffic |
-| Connectors (docs / code) | **Available in-repo:** Express, Fastify, NestJS, Next.js, FastAPI, Django, Flask, Go (chi), Spring Boot, ASP.NET Core, Nginx/OpenResty, Kong, Node gateway sidecar. **Coming soon:** Hono, Envoy. Truth: [INTEGRATING.md](./INTEGRATING.md) |
+| Connectors (docs / code) | **Offer today:** Express, Fastify, NestJS, Next.js. **Say "coming soon"** (code in the repo, not published): FastAPI, Django, Flask, Go (chi), Spring Boot, ASP.NET Core, Nginx/OpenResty, Kong, Node gateway sidecar. **Also coming:** Hono, Envoy. Truth: [INTEGRATING.md](./INTEGRATING.md) |
 | Marketing site | Landing, how-it-works, get-started, pricing, privacy, terms |
 | Pricing page | Live catalog via `GET /api/billing/plans` when API wired; no invented $ |
 | Docs | VitePress at `docs.apiglimpse.com` |
@@ -472,7 +472,7 @@ Approve first-wave ad copy and LP screenshots; set search/LinkedIn daily caps.
 - Invented customer logos or ROI %
 - Invented prices not returned by billing API
 - “Stores full request bodies for analysis”
-- Invented “Available” connectors that are not in [INTEGRATING.md](./INTEGRATING.md) (today Hono / Envoy are coming soon — do not advertise as GA)
+- Invented “Available” connectors that are not in [INTEGRATING.md](./INTEGRATING.md) (only rows marked Available; everything else is coming soon)
 
 **Out of scope:** Implementing LPs or ads UI.
 
@@ -508,7 +508,7 @@ Approve first-wave ad copy and LP screenshots; set search/LinkedIn daily caps.
 
 **Tasks:**
 
-1. Keep Home / How it works / Get started connector lists matched to [INTEGRATING.md](./INTEGRATING.md) (full Available set + Hono/Envoy soon).  
+1. Keep Home / How it works / Get started connector lists matched to [INTEGRATING.md](./INTEGRATING.md) (its Available rows; the rest soon).  
 2. Refresh any “billing later / Express-only” stale copy.  
 3. Add OG title/description/image; Twitter card tags.  
 4. Add `sitemap.xml` + `robots.txt`.  

@@ -38,7 +38,7 @@ Expect **202** `{ "accepted": <n> }` on success.
 | Field | Notes |
 | --- | --- |
 | `method`, `path`, `statusCode`, `latencyMs`, `authObserved`, `timestamp` | Path as seen by the app (agent templates it) |
-| `request` / `response` | `contentType`, `headerNames`, `headers` (redacted), `bodyShape` |
+| `request` / `response` | `contentType`, `headerNames`, `headers` (see 3 below), `bodyShape` |
 | `responseBodyCaptured` | Optional boolean — whether a JSON response body was shaped (streaming/binary/oversized → false/omitted) |
 
 See `packages/shared/fixtures/sample-shaped.json` for a full shaped example and `envelope-v1-minimal.json` for the empty-batch envelope.
@@ -47,7 +47,7 @@ See `packages/shared/fixtures/sample-shaped.json` for a full shaped example and 
 
 1. **Fail-open** — never block or fail the customer request because of API Glimpse.
 2. **Async flush** — buffer + periodic / max-batch POST; circuit breaker on collector failures.
-3. **No values leave the app** — `bodyShape` nodes carry `type` and, when the value looks sensitive, `format` (`email`, `phone`, `ssn`, `jwt`, `card`), decided locally. Never a value. Header values: `content-type` only; credential headers as `[REDACTED]`; the rest as names. Mirror `shapeBody` and `redactHeaders` in `@apiglimpse/shared`. The Python, Go, Java, .NET, Nginx and Kong connectors still send a short `sample` instead of `format` and must be changed before they are published.
+3. **No values leave the app** — `bodyShape` nodes carry `type` and, when the value looks sensitive, `format` (`email`, `phone`, `ssn`, `jwt`, `card`), decided locally. Never a value. Header values: `content-type` only; credential headers as `[REDACTED]`; the rest as names. Mirror `shapeBody` and `redactHeaders` in `@apiglimpse/shared`. Every connector is tested against `packages/shared/fixtures/no-values.json`; copy it into a new one.
 4. **Auth** — send `X-API-Key` (and envelope `apiKey`). The agent validates via ingest introspect **before** 202.
 5. **Env** — `API_SENSOR_AGENT_URL`, `API_SENSOR_KEY`, optional `API_SENSOR_SAMPLE_RATE`.
 

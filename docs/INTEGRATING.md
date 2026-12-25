@@ -19,18 +19,18 @@ All connectors speak the same [wire protocol](./WIRE_PROTOCOL.md). There is one 
 | [Fastify](#fastify) | Available | `npm install @apiglimpse/fastify` |
 | [NestJS](#nestjs) | Available | `npm install @apiglimpse/nestjs` |
 | [Next.js](#nextjs) | Available | `npm install @apiglimpse/next` |
-| [FastAPI](#fastapi) | Available | `pip install apiglimpse` |
-| [Django](#django) | Available | `pip install "apiglimpse[django]"` |
-| [Flask](#flask) | Available | `pip install "apiglimpse[flask]"` |
-| [Go (chi)](#go-chi) | Available | `go get github.com/jantznick/api-security/connectors/go/apiglimpse` |
-| [Spring Boot](#spring-boot) | Available | Maven `com.apiglimpse:apiglimpse-spring-boot-starter` |
-| [ASP.NET Core](#aspnet-core) | Available | `dotnet add package ApiGlimpse.AspNetCore` |
-| [Gateway (Nginx / OpenResty)](./GATEWAY_NGINX.md) | Available | See [GATEWAY_NGINX.md](./GATEWAY_NGINX.md) |
-| [Gateway (Kong)](./GATEWAY_KONG.md) | Available | See [GATEWAY_KONG.md](./GATEWAY_KONG.md) |
-| Node gateway sidecar | Available | `@apiglimpse/gateway-proxy` |
+| [FastAPI](#fastapi) | Works from this repo, not published | `pip install apiglimpse` |
+| [Django](#django) | Works from this repo, not published | `pip install "apiglimpse[django]"` |
+| [Flask](#flask) | Works from this repo, not published | `pip install "apiglimpse[flask]"` |
+| [Go (chi)](#go-chi) | Works from this repo, not published | `go get github.com/jantznick/api-security/connectors/go/apiglimpse` |
+| [Spring Boot](#spring-boot) | Works from this repo, not published | Maven `com.apiglimpse:apiglimpse-spring-boot-starter` |
+| [ASP.NET Core](#aspnet-core) | Works from this repo, not published | `dotnet add package ApiGlimpse.AspNetCore` |
+| [Gateway (Nginx / OpenResty)](./GATEWAY_NGINX.md) | Works from this repo, not published | See [GATEWAY_NGINX.md](./GATEWAY_NGINX.md) |
+| [Gateway (Kong)](./GATEWAY_KONG.md) | Works from this repo, not published | See [GATEWAY_KONG.md](./GATEWAY_KONG.md) |
+| Node gateway sidecar | Works from this repo, not published | `@apiglimpse/gateway-proxy` |
 | Hono | Coming soon | — |
 
-> **Note:** npm / PyPI / Go / Maven / NuGet versions must be [published by maintainers](./CONNECTOR_PUBLISH.md) before customers can install from public registries. Until then, use the demos under `demo/` with local `file:` / editable / `replace` / project-reference paths.
+> **Note:** npm / PyPI / Go / Maven / NuGet versions must be [published by maintainers](./CONNECTOR_PUBLISH.md) before customers can install from public registries. Until then nobody should be told to install them (an unpublished name can be taken by someone else); the public docs show them as "Coming soon". Use the demos under `demo/` with local `file:` / editable / `replace` / project-reference paths.
 
 ## Shared prerequisites
 

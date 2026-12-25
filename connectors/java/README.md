@@ -1,6 +1,6 @@
 # API Glimpse — Spring Boot starter (`apiglimpse-spring-boot-starter`)
 
-Java Spring Boot 3.x Servlet filter that samples API traffic, redacts secrets client-side, and asynchronously POSTs **envelope version 1** to the hosted API Glimpse agent.
+Java Spring Boot 3.x Servlet filter that samples API traffic, turns bodies into field names and types inside your app, and asynchronously POSTs **envelope version 1** to the hosted API Glimpse agent.
 
 Fail-open: sampling never blocks or fails your handlers. If the collector is down, samples are dropped and your API keeps serving traffic.
 
@@ -61,7 +61,7 @@ Disable with `apiglimpse.enabled=false`.
 - **Fail-open** — sampling never blocks or fails the customer request
 - **Async flush** — buffer + periodic / max-batch POST
 - **Circuit breaker** — backs off after consecutive collector failures
-- **Redaction** — mirrors `@apiglimpse/shared` (`SENSITIVE_HEADER_NAMES`, `shapeBody` caps 64/4/40/5, secret field names)
+- **Types only** — No values leave the app: bodies become field names, types and, for sensitive-looking values, a format such as `email`; of the headers only `content-type` keeps its value. Tested against the shared fixture `no-values.json`.
 
 Servlet MVP only (WebFlux is a follow-up).
 

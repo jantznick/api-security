@@ -90,7 +90,7 @@ Local demo: [demo/nginx-openresty](../../demo/nginx-openresty).
 - **Fail-open** — collector errors never fail the client request.
 - **Batching** — buffer up to `max_batch` (default 50); flush on timer or full batch.
 - **Circuit breaker** — after consecutive 5xx / network failures, pause flushes for `circuit_open_ms` (default 15s). 401 drops the batch without opening the circuit forever.
-- **Redaction** — same sensitive headers / `shapeBody` caps as `@apiglimpse/shared` (`redaction.lua`).
+- **Types only** — No values leave the app: bodies become field names, types and, for sensitive-looking values, a format such as `email`; of the headers only `content-type` keeps its value. Tested against the shared fixture `no-values.json`.
 - **Bodies** — JSON only, capped; streaming / binary / oversized → metadata-only (`responseBodyCaptured = false`).
 - **Caller** — `API_SENSOR_SERVICE_NAME` or `X-Service-Name` / `X-Client-Name` (see [DECISIONS.md](../../docs/DECISIONS.md) SF5).
 
