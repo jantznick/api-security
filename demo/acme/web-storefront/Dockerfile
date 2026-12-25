@@ -13,6 +13,7 @@ RUN npm install --omit=dev
 COPY demo/acme/web-storefront/server.js ./
 
 ENV PORT=4010
+USER node
 EXPOSE 4010
 
 CMD ["node", "server.js"]

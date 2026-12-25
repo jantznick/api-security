@@ -1,6 +1,6 @@
 # API Glimpse — Spring Boot starter (`apiglimpse-spring-boot-starter`)
 
-Java Spring Boot 3.x Servlet filter that samples API traffic, turns bodies into field names and types inside your app, and asynchronously POSTs **envelope version 1** to the hosted API Glimpse agent.
+Spring Boot Servlet filter (Spring Boot 3.5 and 4.x) that samples API traffic, turns bodies into field names and types inside your app, and asynchronously POSTs **envelope version 1** to the hosted API Glimpse agent.
 
 Fail-open: sampling never blocks or fails your handlers. If the collector is down, samples are dropped and your API keeps serving traffic.
 
@@ -13,7 +13,7 @@ cd connectors/java
 ./mvnw install -DskipTests   # or: mvn install
 ```
 
-Then add to your app `pom.xml`:
+It uses the Spring Boot your app already has and never brings its own version. Then add to your app `pom.xml`:
 
 ```xml
 <dependency>
@@ -70,6 +70,12 @@ Servlet MVP only (WebFlux is a follow-up).
 ```bash
 cd connectors/java
 ./mvnw test   # or: mvn test
+```
+
+The build uses Spring Boot 4; CI also runs the finished classes on 3.5:
+
+```bash
+mvn test-compile && mvn surefire:test -Dspring-boot.version=3.5.16
 ```
 
 Golden fixtures under `src/test/resources/fixtures/` mirror `packages/shared/fixtures/`.

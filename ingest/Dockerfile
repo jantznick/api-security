@@ -19,6 +19,7 @@ COPY ingest/ /app/ingest/
 ENV NODE_ENV=production
 ENV PORT=3002
 ENV PRISMA_SCHEMA=/app/backend/prisma/schema.prisma
+USER node
 EXPOSE 3002
 
 # Migrate then serve — Railway auto-deploys on merge to main; no manual migrate.

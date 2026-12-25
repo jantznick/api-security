@@ -13,6 +13,7 @@ RUN npm install --omit=dev
 COPY demo/acme/ledger-api/server.js ./
 
 ENV PORT=4014
+USER node
 EXPOSE 4014
 
 CMD ["node", "server.js"]

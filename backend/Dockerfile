@@ -16,6 +16,7 @@ RUN npx prisma generate
 
 ENV NODE_ENV=production
 ENV PORT=3001
+USER node
 EXPOSE 3001
 
 CMD ["npm", "start"]
