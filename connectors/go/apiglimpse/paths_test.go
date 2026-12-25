@@ -215,10 +215,10 @@ func TestOfWhatACallerCanWriteOnlyLabelsOnAListAreSent(t *testing.T) {
 	check("methodCases", func(value string) any { return CreateSample(SampleInput{Method: value}).Method })
 	check("serviceNames", func(value string) any {
 		headers := map[string]string{"X-Service-Name": value, "X-Client-Name": "checkout"}
-		if got := ResolveCaller(headers, "", "")["serviceName"]; got != nil {
+		if got := ResolveCaller(headers, "")["serviceName"]; got != nil {
 			t.Errorf("nothing listed: %v", got)
 		}
-		return ResolveCaller(headers, "", f["callers"].(string))["serviceName"]
+		return ResolveCaller(headers, f["callers"].(string))["serviceName"]
 	})
 	check("contentTypes", func(value string) any {
 		side := request("Content-Type", value)

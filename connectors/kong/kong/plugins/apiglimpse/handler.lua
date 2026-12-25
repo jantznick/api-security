@@ -286,7 +286,7 @@ function ApiglimpseHandler:log(conf)
       latency_ms = (tonumber(ngx.var.request_time) or 0) * 1000
     end
 
-    local caller = redaction.resolve_caller(req_headers, conf.service_name or "kong-gateway", conf.callers)
+    local caller = redaction.resolve_caller(req_headers, conf.callers)
 
     -- Kong's own auth plugins may remove the header after checking it.
     local signed_in = kong.client and kong.client.get_credential and kong.client.get_credential()

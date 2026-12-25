@@ -35,7 +35,6 @@ curl -sf -X POST "$ADMIN/plugins" \
   --data "name=apiglimpse" \
   --data "config.agent_url=http://mock-collector:8080" \
   --data "config.api_key=ask_demo_kong" \
-  --data "config.service_name=kong-demo" \
   --data "config.sample_rate=1" >/dev/null
 
 echo "Proxy GET /"

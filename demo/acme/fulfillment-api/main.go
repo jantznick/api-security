@@ -23,13 +23,12 @@ type checkoutBody struct {
 func main() {
 	port := envOr("PORT", "4013")
 	ledgerURL := envOr("LEDGER_URL", "http://ledger-api:4014")
-	serviceName := envOr("API_SENSOR_SERVICE_NAME", "fulfillment-api")
+	serviceName := envOr("SERVICE_NAME", "fulfillment-api")
 
 	r := chi.NewRouter()
 	r.Use(apiglimpse.Middleware(apiglimpse.Config{
 		AgentURL:    envOr("API_SENSOR_AGENT_URL", "http://localhost:8080"),
 		APIKey:      os.Getenv("API_SENSOR_KEY"),
-		ServiceName: serviceName,
 	}))
 
 	r.Get("/health", func(w http.ResponseWriter, _ *http.Request) {

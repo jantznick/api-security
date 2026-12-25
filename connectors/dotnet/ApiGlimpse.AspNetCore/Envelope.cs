@@ -173,7 +173,7 @@ public static class EnvelopeFactory
     }
 
     /// <summary>Build SF3 caller hints. The name in X-Service-Name counts when it is one of callers.</summary>
-    public static Dictionary<string, object?> ResolveCaller(IDictionary<string, string>? headers, string? serviceName, string? callers = null)
+    public static Dictionary<string, object?> ResolveCaller(IDictionary<string, string>? headers, string? callers = null)
     {
         var lower = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (headers is not null)
@@ -182,8 +182,7 @@ public static class EnvelopeFactory
         }
 
         lower.TryGetValue("x-service-name", out var xSvc);
-        var explicitName = FirstNonEmpty(Labels.CallerName(xSvc, callers), serviceName);
-        if (explicitName?.Length > 64) explicitName = explicitName[..64];
+        var explicitName = Labels.CallerName(xSvc, callers);
         lower.TryGetValue("user-agent", out var uaRaw);
         var ua = (uaRaw ?? string.Empty).ToLowerInvariant();
 
@@ -230,15 +229,6 @@ public static class EnvelopeFactory
         foreach (var (k, v) in headers)
         {
             if (k.Equals("content-type", StringComparison.OrdinalIgnoreCase)) return Labels.ContentType(v);
-        }
-        return null;
-    }
-
-    private static string? FirstNonEmpty(params string?[] vals)
-    {
-        foreach (var v in vals)
-        {
-            if (!string.IsNullOrWhiteSpace(v)) return v.Trim();
         }
         return null;
     }

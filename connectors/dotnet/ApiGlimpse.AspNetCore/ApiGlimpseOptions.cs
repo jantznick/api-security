@@ -16,9 +16,6 @@ public sealed class ApiGlimpseOptions
     /// <summary>Service API key (ask_…). Without one nothing is captured or sent.</summary>
     public string ApiKey { get; set; } = string.Empty;
 
-    /// <summary>Optional topology caller label (API_SENSOR_SERVICE_NAME).</summary>
-    public string? ServiceName { get; set; }
-
     /// <summary>Names your other services send in X-Service-Name, "web,billing-api" (API_SENSOR_CALLERS). Others are not sent.</summary>
     public string? Callers { get; set; }
 
@@ -45,9 +42,6 @@ public sealed class ApiGlimpseOptions
         var key = Environment.GetEnvironmentVariable("API_SENSOR_KEY");
         if (!string.IsNullOrWhiteSpace(key)) cfg.ApiKey = key;
 
-        var svc = Environment.GetEnvironmentVariable("API_SENSOR_SERVICE_NAME");
-        if (!string.IsNullOrWhiteSpace(svc)) cfg.ServiceName = svc;
-
         var callers = Environment.GetEnvironmentVariable("API_SENSOR_CALLERS");
         if (!string.IsNullOrWhiteSpace(callers)) cfg.Callers = callers;
 
@@ -67,8 +61,6 @@ public sealed class ApiGlimpseOptions
             AgentUrl = env.AgentUrl;
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("API_SENSOR_KEY")))
             ApiKey = env.ApiKey;
-        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("API_SENSOR_SERVICE_NAME")))
-            ServiceName = env.ServiceName;
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("API_SENSOR_CALLERS")))
             Callers = env.Callers;
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("API_SENSOR_SAMPLE_RATE")))

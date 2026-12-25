@@ -29,8 +29,6 @@ type Config struct {
 	AgentURL string
 	// APIKey is the service key. Without one nothing is sent.
 	APIKey string
-	// ServiceName labels this app as a topology caller (API_SENSOR_SERVICE_NAME).
-	ServiceName string
 	// Callers are the names your other services send in X-Service-Name, "web,billing-api"
 	// (API_SENSOR_CALLERS). Other names are not sent.
 	Callers string
@@ -54,9 +52,6 @@ func ConfigFromEnv() Config {
 	}
 	if v := strings.TrimSpace(os.Getenv("API_SENSOR_KEY")); v != "" {
 		cfg.APIKey = v
-	}
-	if v := os.Getenv("API_SENSOR_SERVICE_NAME"); v != "" {
-		cfg.ServiceName = v
 	}
 	if v := os.Getenv("API_SENSOR_CALLERS"); v != "" {
 		cfg.Callers = v
@@ -157,9 +152,6 @@ func mergeConfig(base, over Config) Config {
 	}
 	if v := strings.TrimSpace(over.APIKey); v != "" {
 		base.APIKey = v
-	}
-	if over.ServiceName != "" {
-		base.ServiceName = over.ServiceName
 	}
 	if over.SampleRate != nil {
 		base.SampleRate = over.SampleRate
@@ -262,7 +254,7 @@ func (s *sensor) enqueue(next http.Handler, r *http.Request, path string, rw *ca
 		HasRequestBody:       hasReq,
 		HasResponseBody:      hasRes,
 		ResponseBodyCaptured: &captured,
-		Caller:               ResolveCaller(reqHeaders, s.cfg.ServiceName, s.cfg.Callers),
+		Caller:               ResolveCaller(reqHeaders, s.cfg.Callers),
 		AuthObserved:         ObserveSignIn(reqHeaders, r.URL.RawQuery),
 	})
 	s.buffer = append(s.buffer, sample)

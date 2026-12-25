@@ -8,7 +8,6 @@ export const sensor = createApiSensor({
   agentUrl: process.env.API_SENSOR_AGENT_URL || 'http://localhost:8080',
   apiKey: process.env.API_SENSOR_KEY || '',
   sampleRate: Number(process.env.API_SENSOR_SAMPLE_RATE || 1),
-  serviceName: 'demo-next-app',
 });
 
 export const users = [

@@ -9,8 +9,6 @@ export interface ApiGlimpseOptions {
   apiKey?: string;
   /** 0–1 sample rate (default: API_SENSOR_SAMPLE_RATE or 1). */
   sampleRate?: number;
-  /** Explicit caller / service name for topology (SF3). */
-  serviceName?: string;
   /** Names your other services send in X-Service-Name. Others are not sent. Default: API_SENSOR_CALLERS, "web,billing-api". */
   callers?: string | string[];
   flushIntervalMs?: number;

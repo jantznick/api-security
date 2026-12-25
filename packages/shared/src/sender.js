@@ -3,7 +3,6 @@ import { createEnvelope } from './envelope.js';
 
 const DEFAULTS = {
   sampleRate: 1,
-  serviceName: '',
   flushIntervalMs: 1000,
   maxBatchSize: 50,
   maxBufferSize: 500,
@@ -24,7 +23,7 @@ const REFUSED_PAUSE_MS = 5 * 60_000;
 /**
  * What every Node connector can be told: options first, then the environment, then the default.
  * @param {object} options
- * @param {{ agentUrl?: string, apiKey?: string, sampleRate?: string, serviceName?: string, callers?: string }} env read by
+ * @param {{ agentUrl?: string, apiKey?: string, sampleRate?: string, callers?: string }} env read by
  *   the caller, so bundlers can see the names
  */
 export function resolveSettings(options = {}, env = {}) {
@@ -32,7 +31,6 @@ export function resolveSettings(options = {}, env = {}) {
   const cfg = {
     ...DEFAULTS,
     ...(env.sampleRate ? { sampleRate: env.sampleRate } : {}),
-    ...(env.serviceName ? { serviceName: env.serviceName } : {}),
     ...(env.callers ? { callers: env.callers } : {}),
     ...given,
     ...resolveConnection(options, env),

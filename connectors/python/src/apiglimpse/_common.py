@@ -62,14 +62,10 @@ def parse_json_bytes(raw: bytes | None) -> Any:
         return None
 
 
-def resolve_caller(headers: dict[str, str], service_name: str | None, callers: Any = None) -> dict[str, Any]:
+def resolve_caller(headers: dict[str, str], callers: Any = None) -> dict[str, Any]:
     """Mirror packages/shared resolveCallerHints (a name from X-Service-Name that the customer listed preferred)."""
     lower = {str(k).lower(): v for k, v in (headers or {}).items()}
-    explicit = (
-        caller_name_to_send(lower.get("x-service-name"), callers)
-        or str(service_name or "").strip()[:64]
-        or None
-    )
+    explicit = caller_name_to_send(lower.get("x-service-name"), callers) or None
     ua = str(lower.get("user-agent") or "").lower()
     if "curl/" in ua or ua == "curl":
         family = "curl"
@@ -110,7 +106,6 @@ def resolve_sensor_config(
     agent_url: str | None = None,
     api_key: str | None = None,
     sample_rate: float | None = None,
-    service_name: str | None = None,
     callers: str | list[str] | None = None,
     flush_interval_ms: int | None = None,
     max_batch_size: int | None = None,
@@ -133,13 +128,11 @@ def resolve_sensor_config(
             _said_no_key = True
             _log.warning(NO_KEY_MESSAGE)
     env_rate = env_float("API_SENSOR_SAMPLE_RATE", DEFAULTS["sample_rate"])
-    env_svc = os.environ.get("API_SENSOR_SERVICE_NAME") or ""
 
     return {
         "agent_url": url.rstrip("/"),
         "api_key": key,
         "sample_rate": sample_rate if sample_rate is not None else env_rate,
-        "service_name": service_name if service_name is not None else env_svc,
         "callers": callers if callers is not None else os.environ.get("API_SENSOR_CALLERS") or "",
         "flush_interval_ms": (
             flush_interval_ms if flush_interval_ms is not None else DEFAULTS["flush_interval_ms"]

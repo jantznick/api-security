@@ -142,7 +142,7 @@ for _, c in ipairs(labels.methodCases) do
 end
 for _, c in ipairs(labels.serviceNames) do
   local sent = { ["x-service-name"] = c.value, ["x-client-name"] = "checkout" }
-  assert_eq(or_null(redaction.resolve_caller(sent, nil, labels.callers).serviceName), c.sent, "service " .. c.value)
+  assert_eq(or_null(redaction.resolve_caller(sent, labels.callers).serviceName), c.sent, "service " .. c.value)
   assert_eq(redaction.resolve_caller(sent).serviceName, nil, "nothing listed")
 end
 for _, c in ipairs(labels.contentTypes) do
@@ -154,10 +154,10 @@ for _, c in ipairs(labels.headerNames) do
 end
 
 -- caller
-local c1 = redaction.resolve_caller({ ["user-agent"] = "curl/8.0" }, "nginx-gateway")
-assert_eq(c1.key, "svc:nginx-gateway", "caller svc key")
+local c1 = redaction.resolve_caller({ ["user-agent"] = "curl/8.0" }, "web")
+assert_eq(c1.key, "ua:curl", "nobody said who they are")
 assert_eq(c1.userAgentFamily, "curl", "caller ua curl")
-local c2 = redaction.resolve_caller({ ["user-agent"] = "curl/8.0", ["x-service-name"] = "payments" }, nil, "web,payments")
+local c2 = redaction.resolve_caller({ ["user-agent"] = "curl/8.0", ["x-service-name"] = "payments" }, "web,payments")
 assert_eq(c2.key, "svc:payments", "caller x-service-name")
 
 -- The same fixture every connector must pass: no value from headers or body is sent.

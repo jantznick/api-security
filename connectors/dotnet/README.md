@@ -43,7 +43,6 @@ app.Run();
 {
   "ApiGlimpse": {
     "ApiKey": "ask_…",
-    "ServiceName": "orders-api",
     "SampleRate": 1.0
   }
 }
@@ -62,7 +61,6 @@ builder.Services.AddApiGlimpse(ApiGlimpseOptions.FromEnvironment());
 | `API_SENSOR_AGENT_URL` | Only for testing: another collector. Default `https://collect.apiglimpse.com` |
 | `API_SENSOR_KEY` | Service API key (`ask_…`) |
 | `API_SENSOR_SAMPLE_RATE` | Optional `0`–`1` (default `1`) |
-| `API_SENSOR_SERVICE_NAME` | Optional topology caller label |
 | `API_SENSOR_CALLERS` | Names your other services send in `X-Service-Name`, such as `web,billing-api`. A name that isn't listed is not sent |
 
 Auth: `X-API-Key` header and envelope `apiKey`. Target: `{agentUrl}/v1/samples` (expect `202`).

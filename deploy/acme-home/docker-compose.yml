@@ -30,7 +30,7 @@ services:
     environment:
       <<: *sensor
       API_SENSOR_KEY: ${ACME_KEY_WEB_STOREFRONT:?run setup.mjs first}
-      API_SENSOR_SERVICE_NAME: web-storefront
+      SERVICE_NAME: web-storefront
       STOREFRONT_API_URL: http://storefront-api:4011
     command: ["node", "--max-old-space-size=48", "server.js"]
 
@@ -41,7 +41,7 @@ services:
     environment:
       <<: *sensor
       API_SENSOR_KEY: ${ACME_KEY_STOREFRONT_API:?run setup.mjs first}
-      API_SENSOR_SERVICE_NAME: storefront-api
+      SERVICE_NAME: storefront-api
       COMMERCE_URL: http://commerce-api:4012
     command: ["node", "--max-old-space-size=48", "server.js"]
 
@@ -52,7 +52,7 @@ services:
     environment:
       <<: *sensor
       API_SENSOR_KEY: ${ACME_KEY_COMMERCE_API:?run setup.mjs first}
-      API_SENSOR_SERVICE_NAME: commerce-api
+      SERVICE_NAME: commerce-api
       FULFILLMENT_URL: http://fulfillment-api:4013
       PYTHONDONTWRITEBYTECODE: "1"
 
@@ -64,7 +64,7 @@ services:
     environment:
       <<: *sensor
       API_SENSOR_KEY: ${ACME_KEY_FULFILLMENT_API:?run setup.mjs first}
-      API_SENSOR_SERVICE_NAME: fulfillment-api
+      SERVICE_NAME: fulfillment-api
       LEDGER_URL: http://ledger-api:4014
 
   ledger-api:
@@ -74,7 +74,7 @@ services:
     environment:
       <<: *sensor
       API_SENSOR_KEY: ${ACME_KEY_LEDGER_API:?run setup.mjs first}
-      API_SENSOR_SERVICE_NAME: ledger-api
+      SERVICE_NAME: ledger-api
     command: ["node", "--max-old-space-size=48", "server.js"]
 
   traffic:

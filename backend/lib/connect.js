@@ -30,7 +30,7 @@ export async function whereToStart(user, preferredOrgId) {
     const services = await tx.service.findMany({
       where: { project: mine },
       orderBy: { createdAt: 'desc' },
-      select: { id: true, projectId: true, firstRequestAt: true, project: { select: { organizationId: true } } },
+      select: { id: true, projectId: true, helloAt: true, firstRequestAt: true, project: { select: { organizationId: true } } },
     });
 
     if (!services.length) {
@@ -48,9 +48,15 @@ export async function whereToStart(user, preferredOrgId) {
       return { organizationId: organization.id, projectId: project.id, serviceId: service.id, apiKey: key.raw, connected: false };
     }
 
-    // Not an empty workspace when the team has services.
+    // The organization you looked at last, if there is something in it. Not your own workspace with only
+    // the service we made for you, which never said anything, when a team's services are running.
     const orgOf = (service) => service.project.organizationId;
-    const organizationId = services.some((s) => orgOf(s) === preferredOrgId) ? preferredOrgId : orgOf(services[0]);
+    const running = services.find((s) => s.firstRequestAt && orgOf(s) !== organization.id);
+    const last = services.filter((s) => orgOf(s) === preferredOrgId);
+    const untouched = preferredOrgId === organization.id && !last.some((s) => s.helloAt || s.firstRequestAt);
+    const organizationId = last.length && !(untouched && running)
+      ? preferredOrgId
+      : orgOf(running ?? services.find((s) => s.firstRequestAt) ?? services[0]);
     const here = services.filter((s) => orgOf(s) === organizationId);
     const connected = here.some((s) => s.firstRequestAt);
     if (connected && here.length > 1) return { organizationId, several: true };

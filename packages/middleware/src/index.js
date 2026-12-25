@@ -50,7 +50,6 @@ function tryParseJsonChunk(chunk) {
  * @param {string} [options.apiKey] Default: API_SENSOR_KEY
  * @param {string} [options.agentUrl] A collector in your own network. Default: API_SENSOR_AGENT_URL, then ours
  * @param {number} [options.sampleRate] 0–1. Default: API_SENSOR_SAMPLE_RATE, then 1
- * @param {string} [options.serviceName] Set API_SENSOR_SERVICE_NAME for topology
  * @param {string | string[]} [options.callers] Names other services send in X-Service-Name. Default: API_SENSOR_CALLERS
  */
 export function apiSensor(options = {}) {
@@ -58,7 +57,6 @@ export function apiSensor(options = {}) {
     agentUrl: process.env.API_SENSOR_AGENT_URL,
     apiKey: process.env.API_SENSOR_KEY,
     sampleRate: process.env.API_SENSOR_SAMPLE_RATE,
-    serviceName: process.env.API_SENSOR_SERVICE_NAME,
     callers: process.env.API_SENSOR_CALLERS,
   });
   if (!cfg.enabled) return (_req, _res, next) => next();
@@ -126,7 +124,6 @@ export function apiSensor(options = {}) {
           const responseBodyCaptured = responseBody !== undefined;
           const caller = resolveCallerHints({
             headers: req.headers || {},
-            serviceName: cfg.serviceName || null,
             callers: cfg.callers,
           });
           const sample = createSample({

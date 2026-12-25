@@ -732,13 +732,9 @@ end
 
 --- Resolve caller identity (mirrors @apiglimpse/shared resolveCallerHints).
 --- callers: names the customer listed, "web,billing-api".
-function _M.resolve_caller(headers, own_name, callers)
+function _M.resolve_caller(headers, callers)
   local h = headers or {}
   local explicit = caller_name(h["x-service-name"] or h["X-Service-Name"], callers)
-    or tostring(own_name or ""):match("^%s*(.-)%s*$"):sub(1, 64)
-  if explicit == "" then
-    explicit = nil
-  end
   local ua = h["user-agent"] or h["User-Agent"] or ""
   local ua_family = _M.classify_user_agent(ua)
   if explicit then

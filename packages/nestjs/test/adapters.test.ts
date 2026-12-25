@@ -90,7 +90,6 @@ async function withNestApp(
         flushIntervalMs: 40,
         maxBatchSize: 1,
         requestTimeoutMs: 1000,
-        serviceName: 'nestjs-test',
       }),
     ],
     controllers: [TestController],

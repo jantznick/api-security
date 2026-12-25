@@ -57,6 +57,11 @@ export async function loadAccount(userId, session) {
     orderBy: { createdAt: 'asc' },
   });
 
+  const inUse = await prisma.project.findMany({
+    where: { organizationId: { in: memberships.map((m) => m.organizationId) }, services: { some: {} } },
+    distinct: ['organizationId'],
+    select: { organizationId: true },
+  });
   const orgs = await Promise.all(
     memberships.map(async (m) => {
       const planSlug = m.organization.planSlug || 'free';
@@ -66,6 +71,7 @@ export async function loadAccount(userId, session) {
         name: m.organization.name,
         slug: m.organization.slug,
         isPersonal: m.organization.isPersonal,
+        hasServices: inUse.some((p) => p.organizationId === m.organizationId),
         planSlug,
         endpointLimit: m.organization.endpointLimit ?? null,
         seatLimit,

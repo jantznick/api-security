@@ -244,7 +244,6 @@ async function peekJsonBody(source, { contentType, maxBytes = MAX_BODY_CAPTURE_B
  * @param {number} [options.sampleRate] 0–1
  * @param {boolean} [options.captureRequestBody]
  * @param {boolean} [options.captureResponseBody]
- * @param {string} [options.serviceName]
  */
 export function createApiSensor(options = {}) {
   // While the site is being built nobody is calling it.
@@ -257,7 +256,6 @@ export function createApiSensor(options = {}) {
           agentUrl: process.env.API_SENSOR_AGENT_URL,
           apiKey: process.env.API_SENSOR_KEY,
           sampleRate: process.env.API_SENSOR_SAMPLE_RATE,
-          serviceName: process.env.API_SENSOR_SERVICE_NAME,
           callers: process.env.API_SENSOR_CALLERS,
         }),
       };
@@ -340,7 +338,6 @@ export function createApiSensor(options = {}) {
         responseBodyCaptured: Boolean(responseBodyCaptured),
         caller: resolveCallerHints({
           headers: reqHeaders,
-          serviceName: cfg.serviceName || null,
           callers: cfg.callers,
         }),
         authObserved: observeSignIn({ headers: reqHeaders, url: request?.url }),

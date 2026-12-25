@@ -24,7 +24,6 @@ ApiGlimpse(
     agent_url=os.environ.get("API_SENSOR_AGENT_URL", "http://localhost:8080"),
     api_key=os.environ.get("API_SENSOR_KEY", ""),
     sample_rate=float(os.environ.get("API_SENSOR_SAMPLE_RATE", "1")),
-    service_name=os.environ.get("API_SENSOR_SERVICE_NAME", "demo-flask-app"),
 )
 
 _users: list[dict[str, Any]] = [

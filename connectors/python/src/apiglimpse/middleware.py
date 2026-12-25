@@ -73,7 +73,6 @@ class ApiGlimpseMiddleware(BaseHTTPMiddleware):
         agent_url: str | None = None,
         api_key: str | None = None,
         sample_rate: float | None = None,
-        service_name: str | None = None,
         callers: str | list[str] | None = None,
         flush_interval_ms: int | None = None,
         max_batch_size: int | None = None,
@@ -88,7 +87,6 @@ class ApiGlimpseMiddleware(BaseHTTPMiddleware):
             agent_url=agent_url,
             api_key=api_key,
             sample_rate=sample_rate,
-            service_name=service_name,
             callers=callers,
             flush_interval_ms=flush_interval_ms,
             max_batch_size=max_batch_size,
@@ -100,7 +98,6 @@ class ApiGlimpseMiddleware(BaseHTTPMiddleware):
         self.agent_url = cfg["agent_url"]
         self.api_key = cfg["api_key"]
         self.sample_rate = cfg["sample_rate"]
-        self.service_name = cfg["service_name"]
         self.callers = cfg["callers"]
         self.flush_interval_ms = cfg["flush_interval_ms"]
         self.max_batch_size = cfg["max_batch_size"]
@@ -296,7 +293,7 @@ class ApiGlimpseMiddleware(BaseHTTPMiddleware):
                 request_body=request_body if request_body is not None else ...,
                 response_body=response_body if response_body_captured else ...,
                 response_body_captured=response_body_captured,
-                caller=resolve_caller(req_headers, self.service_name or None, self.callers),
+                caller=resolve_caller(req_headers, self.callers),
                 auth_observed=observe_sign_in(req_headers, request.url.query, user),
             )
             self._enqueue(sample)

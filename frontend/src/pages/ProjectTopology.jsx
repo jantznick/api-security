@@ -512,8 +512,8 @@ export default function ProjectTopology() {
                 {baseline ? 'Replace the documented architecture' : 'Upload your documented architecture'}
               </summary>
               <p className="mt-1 text-xs text-ink-500">
-                Paste <code className="font-mono">topology-baseline.v1.json</code>. Node ids must match{' '}
-                <code className="font-mono">API_SENSOR_SERVICE_NAME</code> on instrumented services.
+                Paste <code className="font-mono">topology-baseline.v1.json</code>. Node ids must be the
+                names your services have here.
               </p>
               <FormField id="baseline-json" label="Baseline JSON" className="mt-4">
                 <textarea
