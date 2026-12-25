@@ -1,45 +1,62 @@
 package apiglimpse
 
-import (
-	"regexp"
-	"strings"
-)
+import "strings"
 
-// Labels a caller can fill in freely, only sent in a safe format; mirrors packages/shared/src/labels.js.
+// Labels a caller can fill in freely, only sent when they are on a list; mirrors packages/shared/src/labels.js.
 var (
-	serviceNameRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._/-]{0,63}$`)
-	contentTypeRe = regexp.MustCompile(`^(application|audio|font|image|message|model|multipart|text|video)/[a-z][a-z0-9.+_-]{0,79}$`)
-	headerNameRe  = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
+	methodSet      = setOf(methodList)
+	contentTypeSet = setOf(contentTypeList)
+	headerWordSet  = setOf(pathWords + fieldWords + headerWords)
 )
 
 const maxHeaderNames = 60
 
-// More than four digits is an ID, a phone number or a code, not a version.
-func fits(re *regexp.Regexp, text string) bool {
-	return re.MatchString(text) && len(notDigit.ReplaceAllString(text, "")) <= 4
-}
-
-func serviceNameToSend(value string) string {
-	if name := strings.TrimSpace(value); fits(serviceNameRe, name) {
-		return name
+func methodToSend(value string) string {
+	method := strings.ToUpper(value)
+	switch {
+	case method == "":
+		return "GET"
+	case methodSet[method]:
+		return method
 	}
-	return ""
+	return "OTHER"
 }
 
+// contentTypeToSend gives "" for none and "other" for one we don't know.
 func contentTypeToSend(value string) string {
 	kind := strings.ToLower(strings.TrimSpace(strings.Split(value, ";")[0]))
-	if fits(contentTypeRe, kind) {
+	if kind == "" || contentTypeSet[kind] {
 		return kind
 	}
-	return ""
+	return "other"
 }
 
 func headerNamesToSend(names []string) []string {
 	out := []string{}
 	for _, name := range names {
-		if name = strings.ToLower(name); len(out) < maxHeaderNames && fits(headerNameRe, name) {
+		if name = strings.ToLower(name); len(out) < maxHeaderNames && isHeaderName(name) {
 			out = append(out, name)
 		}
 	}
 	return out
+}
+
+func isHeaderName(name string) bool {
+	for _, word := range strings.Split(strings.ReplaceAll(name, "_", "-"), "-") {
+		if !headerWordSet[word] {
+			return false
+		}
+	}
+	return true
+}
+
+// callerNameToSend gives the name as the customer wrote it in API_SENSOR_CALLERS, "" when it isn't there.
+func callerNameToSend(value, callers string) string {
+	name := strings.TrimSpace(value)
+	for _, one := range strings.Split(callers, ",") {
+		if one = strings.TrimSpace(one); name != "" && strings.EqualFold(one, name) {
+			return one
+		}
+	}
+	return ""
 }

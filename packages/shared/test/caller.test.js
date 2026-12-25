@@ -7,12 +7,13 @@ import {
 } from '../src/caller.js';
 
 describe('caller hints (SF3)', () => {
-  it('prefers x-service-name over user-agent', () => {
+  it('prefers a listed x-service-name over user-agent', () => {
     const caller = resolveCallerHints({
       headers: {
         'x-service-name': 'orders-svc',
         'user-agent': 'curl/8.0',
       },
+      callers: ['web', 'orders-svc'],
     });
     assert.equal(caller.serviceName, 'orders-svc');
     assert.equal(caller.key, 'svc:orders-svc');

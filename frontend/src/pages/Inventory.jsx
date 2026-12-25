@@ -397,8 +397,8 @@ export default function Inventory() {
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold text-ink-900">Callers (topology)</h2>
           <p className="mt-1 text-xs text-ink-500">
-            Edges from callers that set <code className="font-mono">API_SENSOR_SERVICE_NAME</code> or{' '}
-            <code className="font-mono">X-Service-Name</code>.
+            Callers that send their name in <code className="font-mono">X-Service-Name</code>, when you listed it in{' '}
+            <code className="font-mono">API_SENSOR_CALLERS</code>.
           </p>
           <ul className="mt-3 space-y-2 text-sm">
             {topology.callers.slice(0, 8).map((c) => (

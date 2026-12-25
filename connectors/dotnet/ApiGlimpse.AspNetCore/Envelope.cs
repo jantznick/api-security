@@ -109,7 +109,7 @@ public static class EnvelopeFactory
             ? DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'")
             : input.Timestamp!;
         var auth = string.IsNullOrEmpty(input.AuthObserved) ? "unsure" : input.AuthObserved!;
-        var method = string.IsNullOrEmpty(input.Method) ? "GET" : input.Method.ToUpperInvariant();
+        var method = Labels.Method(input.Method);
         var path = Paths.ToSend(input.Route, input.RouteKnown, input.Path, input.StatusCode);
 
         var reqHeaders = input.RequestHeaders ?? new Dictionary<string, string>();
@@ -172,8 +172,8 @@ public static class EnvelopeFactory
         return (true, null);
     }
 
-    /// <summary>Build SF3 caller hints. A service name in a safe format is preferred.</summary>
-    public static Dictionary<string, object?> ResolveCaller(IDictionary<string, string>? headers, string? serviceName)
+    /// <summary>Build SF3 caller hints. The name in X-Service-Name counts when it is one of callers.</summary>
+    public static Dictionary<string, object?> ResolveCaller(IDictionary<string, string>? headers, string? serviceName, string? callers = null)
     {
         var lower = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (headers is not null)
@@ -182,8 +182,7 @@ public static class EnvelopeFactory
         }
 
         lower.TryGetValue("x-service-name", out var xSvc);
-        lower.TryGetValue("x-client-name", out var xClient);
-        var explicitName = FirstNonEmpty(Labels.ServiceName(xSvc), Labels.ServiceName(xClient), serviceName);
+        var explicitName = FirstNonEmpty(Labels.CallerName(xSvc, callers), serviceName);
         if (explicitName?.Length > 64) explicitName = explicitName[..64];
         lower.TryGetValue("user-agent", out var uaRaw);
         var ua = (uaRaw ?? string.Empty).ToLowerInvariant();

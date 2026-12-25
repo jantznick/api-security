@@ -258,6 +258,7 @@ export function createApiSensor(options = {}) {
           apiKey: process.env.API_SENSOR_KEY,
           sampleRate: process.env.API_SENSOR_SAMPLE_RATE,
           serviceName: process.env.API_SENSOR_SERVICE_NAME,
+          callers: process.env.API_SENSOR_CALLERS,
         }),
       };
   const { buffer, wants, add, flush, start } = createSender(cfg);
@@ -340,6 +341,7 @@ export function createApiSensor(options = {}) {
         caller: resolveCallerHints({
           headers: reqHeaders,
           serviceName: cfg.serviceName || null,
+          callers: cfg.callers,
         }),
         authObserved: observeSignIn({ headers: reqHeaders, url: request?.url }),
       });

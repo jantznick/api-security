@@ -1,5 +1,5 @@
 import { FieldMemory } from './fieldNames.js';
-import { contentTypeToSend, headerNamesToSend } from './labels.js';
+import { contentTypeToSend, headerNamesToSend, methodToSend } from './labels.js';
 import { pathToSend } from './paths.js';
 import { ENVELOPE_VERSION, redactHeaders, shapeBody, valuesIn } from './redaction.js';
 
@@ -33,7 +33,7 @@ export function createSample({
   authObserved = 'unsure',
   timestamp = new Date().toISOString(),
 }) {
-  const verb = String(method || 'GET').toUpperCase();
+  const verb = methodToSend(method);
   const sentPath = pathToSend({ route, path, statusCode });
   // Errors look different from good answers, so they are learned apart.
   const shape = (side, body, sent) => (body === undefined ? null : shapeBody(body, fields.look(`${verb} ${sentPath} ${side}`), sent));

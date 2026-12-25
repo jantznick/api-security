@@ -26,6 +26,7 @@ connectors/kong/
 | `agent_url` | `API_SENSOR_AGENT_URL` | Only for testing: another collector. Default `https://collect.apiglimpse.com` |
 | `api_key` | `API_SENSOR_KEY` | Service API key (`ask_…`) |
 | `service_name` | `API_SENSOR_SERVICE_NAME` | Caller / topology label |
+| `callers` | `API_SENSOR_CALLERS` | Names other services send in `X-Service-Name`, such as `web,billing-api`. A name that isn't listed is not sent |
 | `sample_rate` | `API_SENSOR_SAMPLE_RATE` | 0–1 |
 | `max_body_bytes` | `API_SENSOR_MAX_BODY_BYTES` | JSON shape cap (default 64 KiB) |
 

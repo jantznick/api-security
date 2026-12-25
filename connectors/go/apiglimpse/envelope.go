@@ -73,10 +73,7 @@ func CreateSample(in SampleInput) Sample {
 	if auth == "" {
 		auth = "unsure"
 	}
-	method := strings.ToUpper(in.Method)
-	if method == "" {
-		method = "GET"
-	}
+	method := methodToSend(in.Method)
 	path := pathToSend(in.Route, in.RouteKnown, in.Path, in.StatusCode)
 
 	reqHeaders := in.RequestHeaders
@@ -182,13 +179,13 @@ func headerNames(headers map[string]string) []string {
 	return names
 }
 
-// ResolveCaller builds SF3 caller hints. A service name in a safe format is preferred.
-func ResolveCaller(headers map[string]string, serviceName string) map[string]any {
+// ResolveCaller builds SF3 caller hints. The name in X-Service-Name counts when it is one of callers ("web,billing-api").
+func ResolveCaller(headers map[string]string, serviceName, callers string) map[string]any {
 	lower := map[string]string{}
 	for k, v := range headers {
 		lower[strings.ToLower(k)] = v
 	}
-	explicit := firstNonEmpty(serviceNameToSend(lower["x-service-name"]), serviceNameToSend(lower["x-client-name"]), serviceName)
+	explicit := firstNonEmpty(callerNameToSend(lower["x-service-name"], callers), serviceName)
 	if len(explicit) > 64 {
 		explicit = strings.ToValidUTF8(explicit[:64], "")
 	}

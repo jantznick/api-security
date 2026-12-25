@@ -194,7 +194,7 @@ func TestANameWeDoNotKnowIsSentOnceItKeepsComingBack(t *testing.T) {
 	}
 }
 
-func TestOnlyLabelsInASafeFormatAreSent(t *testing.T) {
+func TestOfWhatACallerCanWriteOnlyLabelsOnAListAreSent(t *testing.T) {
 	f := loadJSON(t, "labels.json")
 	check := func(list string, sent func(value string) any) {
 		for _, item := range f[list].([]any) {
@@ -207,8 +207,18 @@ func TestOnlyLabelsInASafeFormatAreSent(t *testing.T) {
 	request := func(name, value string) IOSide {
 		return CreateSample(SampleInput{RequestHeaders: map[string]string{name: value}}).Request
 	}
+	for list, ours := range map[string]string{"methods": methodList, "contentTypeList": contentTypeList, "headerWords": headerWords} {
+		if strings.Join(strings.Fields(ours), " ") != f[list] {
+			t.Errorf("%s differs from the shared list", list)
+		}
+	}
+	check("methodCases", func(value string) any { return CreateSample(SampleInput{Method: value}).Method })
 	check("serviceNames", func(value string) any {
-		return ResolveCaller(map[string]string{"X-Service-Name": value}, "")["serviceName"]
+		headers := map[string]string{"X-Service-Name": value, "X-Client-Name": "checkout"}
+		if got := ResolveCaller(headers, "", "")["serviceName"]; got != nil {
+			t.Errorf("nothing listed: %v", got)
+		}
+		return ResolveCaller(headers, "", f["callers"].(string))["serviceName"]
 	})
 	check("contentTypes", func(value string) any {
 		side := request("Content-Type", value)

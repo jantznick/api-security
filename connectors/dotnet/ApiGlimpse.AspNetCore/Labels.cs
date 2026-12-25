@@ -1,31 +1,39 @@
-using System.Text.RegularExpressions;
-
 namespace ApiGlimpse.AspNetCore;
 
-/// <summary>Labels a caller can fill in freely, only sent in a safe format; mirrors packages/shared/src/labels.js.</summary>
+/// <summary>Labels a caller can fill in freely, only sent when they are on a list; mirrors packages/shared/src/labels.js.</summary>
 internal static class Labels
 {
-    private static readonly Regex ServiceNameShape = new(@"^[A-Za-z][A-Za-z0-9._/-]{0,63}\z", RegexOptions.Compiled);
-    private static readonly Regex ContentTypeShape =
-        new(@"^(application|audio|font|image|message|model|multipart|text|video)/[a-z][a-z0-9.+_-]{0,79}\z", RegexOptions.Compiled);
-    private static readonly Regex HeaderNameShape = new(@"^[a-z][a-z0-9_-]{0,63}\z", RegexOptions.Compiled);
+    private static HashSet<string> SetOf(string words) => new(words.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    private static readonly HashSet<string> Methods = SetOf(Words.Methods);
+    private static readonly HashSet<string> ContentTypes = SetOf(Words.ContentTypes);
+    private static readonly HashSet<string> HeaderWords = SetOf(Words.Path + Words.Field + Words.Header);
     private const int MaxHeaderNames = 60;
 
-    // More than four digits is an ID, a phone number or a code, not a version.
-    private static bool Fits(Regex shape, string text) => shape.IsMatch(text) && text.Count(char.IsAsciiDigit) <= 4;
-
-    internal static string? ServiceName(string? value)
+    internal static string Method(string? value)
     {
-        var name = (value ?? string.Empty).Trim();
-        return Fits(ServiceNameShape, name) ? name : null;
+        var method = string.IsNullOrEmpty(value) ? "GET" : value.ToUpperInvariant();
+        return Methods.Contains(method) ? method : "OTHER";
     }
 
+    /// <summary>Null for none, "other" for one we don't know.</summary>
     internal static string? ContentType(string? value)
     {
         var type = (value ?? string.Empty).Split(';')[0].Trim().ToLowerInvariant();
-        return Fits(ContentTypeShape, type) ? type : null;
+        if (type.Length == 0) return null;
+        return ContentTypes.Contains(type) ? type : "other";
     }
 
+    /// <summary>Those made of words we know.</summary>
     internal static List<string> HeaderNames(IEnumerable<string> names) =>
-        names.Select(name => name.ToLowerInvariant()).Where(name => Fits(HeaderNameShape, name)).Take(MaxHeaderNames).ToList();
+        names.Select(name => name.ToLowerInvariant()).Where(name => name.Split('-', '_').All(HeaderWords.Contains)).Take(MaxHeaderNames).ToList();
+
+    /// <summary>The name as the customer wrote it in API_SENSOR_CALLERS, null when it isn't there.</summary>
+    internal static string? CallerName(string? value, string? callers)
+    {
+        var name = (value ?? string.Empty).Trim();
+        return name.Length == 0
+            ? null
+            : (callers ?? string.Empty).Split(',', StringSplitOptions.TrimEntries).FirstOrDefault(one => one.Equals(name, StringComparison.OrdinalIgnoreCase));
+    }
 }

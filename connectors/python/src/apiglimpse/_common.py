@@ -8,7 +8,7 @@ import os
 import random
 from typing import Any
 
-from .labels import service_name_to_send
+from .labels import caller_name_to_send
 
 DEFAULTS = {
     "agent_url": "https://collect.apiglimpse.com",
@@ -62,12 +62,11 @@ def parse_json_bytes(raw: bytes | None) -> Any:
         return None
 
 
-def resolve_caller(headers: dict[str, str], service_name: str | None) -> dict[str, Any]:
-    """Mirror packages/shared resolveCallerHints (a service name in a safe format preferred)."""
+def resolve_caller(headers: dict[str, str], service_name: str | None, callers: Any = None) -> dict[str, Any]:
+    """Mirror packages/shared resolveCallerHints (a name from X-Service-Name that the customer listed preferred)."""
     lower = {str(k).lower(): v for k, v in (headers or {}).items()}
     explicit = (
-        service_name_to_send(lower.get("x-service-name"))
-        or service_name_to_send(lower.get("x-client-name"))
+        caller_name_to_send(lower.get("x-service-name"), callers)
         or str(service_name or "").strip()[:64]
         or None
     )
@@ -112,6 +111,7 @@ def resolve_sensor_config(
     api_key: str | None = None,
     sample_rate: float | None = None,
     service_name: str | None = None,
+    callers: str | list[str] | None = None,
     flush_interval_ms: int | None = None,
     max_batch_size: int | None = None,
     max_buffer_size: int | None = None,
@@ -140,6 +140,7 @@ def resolve_sensor_config(
         "api_key": key,
         "sample_rate": sample_rate if sample_rate is not None else env_rate,
         "service_name": service_name if service_name is not None else env_svc,
+        "callers": callers if callers is not None else os.environ.get("API_SENSOR_CALLERS") or "",
         "flush_interval_ms": (
             flush_interval_ms if flush_interval_ms is not None else DEFAULTS["flush_interval_ms"]
         ),

@@ -4,7 +4,7 @@
   "cases": [
     { "object": ["id", "firstName", "last_name", "createdAt", "address1", "_id", "$ref", "@type", "content-type"], "sent": ["id", "firstName", "last_name", "createdAt", "address1", "_id", "$ref", "@type", "content-type"] },
     { "object": ["id", "status", "total", "torque"], "sent": ["id", "status", "total", "{key}"] },
-    { "object": ["gizmoId", "gizmo_count", "isGizmo", "gizmo"], "sent": ["gizmoId", "gizmo_count", "isGizmo", "{key}"] },
+    { "object": ["gizmoId", "gizmo_count", "isGizmo", "gizmo"], "sent": ["{key}", "{key}", "{key}", "{key}"] },
     { "object": ["password", "apiKey", "access_token", "ssn", "iban", "cvv", "passport_number", "taxId", "date_of_birth"], "sent": ["password", "apiKey", "access_token", "ssn", "iban", "cvv", "passport_number", "taxId", "date_of_birth"] },
     { "object": ["sha256", "iso8601", "ipv4", "md5"], "sent": ["sha256", "iso8601", "ipv4", "md5"] },
     { "object": ["jane-smith"], "sent": ["{key}"] },
@@ -30,6 +30,8 @@
     { "why": "every endpoint learns for itself", "endpoint": "/tools/{id}", "body": { "id": 1, "total": 2, "status": 3, "torque": 4 }, "times": 1, "sent": ["id", "total", "status", "{key}"] },
     { "why": "another field takes over", "endpoint": "/parts/{id}", "body": { "id": 1, "total": 2, "status": 3, "camber": 4 }, "times": 8, "sent": ["id", "total", "status", "camber"] },
     { "why": "and the first one has become rare: 6 of 14", "endpoint": "/parts/{id}", "body": { "id": 1, "total": 2, "status": 3, "torque": 4 }, "times": 1, "sent": ["id", "total", "status", "{key}"] },
+    { "why": "a name that ends like a field waits too: it could be a person", "endpoint": "/cars", "body": { "gizmoId": 1, "ann_id": 2, "isGizmo": 3, "gizmo": 4 }, "times": 4, "sent": ["{key}"] },
+    { "why": "and counts as a field for its neighbours", "endpoint": "/cars", "body": { "gizmoId": 1, "ann_id": 2, "isGizmo": 3, "gizmo": 4 }, "times": 1, "sent": ["gizmoId", "ann_id", "isGizmo", "gizmo"] },
     { "why": "people come and go", "endpoint": "/scores", "body": { "id": 1, "total": 2, "status": 3, "jane": 4 }, "times": 4, "sent": ["id", "total", "status", "{key}"] },
     { "why": "people come and go", "endpoint": "/scores", "body": { "id": 1, "total": 2, "status": 3, "bob": 4 }, "times": 4, "sent": ["id", "total", "status", "{key}"] },
     { "why": "people come and go", "endpoint": "/scores", "body": { "id": 1, "total": 2, "status": 3, "ann": 4 }, "times": 4, "sent": ["id", "total", "status", "{key}"] },

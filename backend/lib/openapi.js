@@ -50,6 +50,8 @@ function asObject(value, fallback = {}) {
   return fallback;
 }
 
+const OPENAPI_METHODS = new Set(['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace']);
+
 function asStringArray(value) {
   if (!Array.isArray(value)) return [];
   return value.filter((v) => typeof v === 'string' && v.length > 0);
@@ -224,6 +226,8 @@ export function buildOpenApiDocument({ project, service, endpoints }) {
   for (const endpoint of list) {
     if (!endpoint?.pathTemplate || !endpoint?.method) continue;
     const { openApiPath, method, operation } = buildOperation(endpoint, schemes);
+    // OpenAPI knows no others, such as PROPFIND.
+    if (!OPENAPI_METHODS.has(method)) continue;
     if (!paths[openApiPath]) paths[openApiPath] = {};
     // Last write wins if duplicate method+path (should be unique in DB)
     paths[openApiPath][method] = operation;

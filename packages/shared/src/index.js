@@ -17,7 +17,7 @@ export { DEFAULT_AGENT_URL, NO_KEY_MESSAGE, PRIVATE_KEY_MESSAGE, resolveConnecti
 
 export { createSender, resolveSettings } from './sender.js';
 
-export { contentTypeToSend, headerNamesToSend, serviceNameToSend } from './labels.js';
+export { callerNameToSend, contentTypeToSend, headerNamesToSend, methodToSend } from './labels.js';
 
 export { UNMATCHED, cleanPath, routeTemplate, pathToSend } from './paths.js';
 

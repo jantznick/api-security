@@ -167,7 +167,7 @@ router.get('/:serviceId/topology', async (req, res) => {
     res.json({
       edges,
       callers: [...callers.values()],
-      hint: 'Set API_SENSOR_SERVICE_NAME or X-Service-Name on callers for topology edges.',
+      hint: 'Callers send X-Service-Name; list their names in API_SENSOR_CALLERS of the service they call.',
     });
   } catch (error) {
     console.error('Topology error:', error);

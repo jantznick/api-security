@@ -27,29 +27,46 @@ function _M.is_sensitive_header(name)
   return SENSITIVE_HEADERS[string.lower(tostring(name or ""))] == true
 end
 
--- Labels a caller can fill in freely, only sent in a safe format. Mirrors packages/shared/src/labels.js;
--- both are tested against fixtures/labels.json.
-local CONTENT_TYPES = {
-  application = true, audio = true, font = true, image = true, message = true, model = true,
-  multipart = true, text = true, video = true,
-}
-
--- More than four digits is an ID, a phone number or a code, not a version.
-local function has_few_digits(text)
-  local _, digits = text:gsub("%d", "")
-  return digits <= 4
+local function set_of(text)
+  local set = {}
+  for word in text:gmatch("%S+") do
+    set[word] = true
+  end
+  return set
 end
 
---- "application/json; charset=utf-8" into "application/json"; nil when it isn't a content type.
+-- Labels a caller can fill in freely, only sent when they are on a list. Mirrors
+-- packages/shared/src/labels.js; both are tested against fixtures/labels.json.
+local METHODS = set_of(words.methods)
+local CONTENT_TYPES = set_of(words.content_types)
+local HEADER_WORDS = set_of(words.path .. words.field .. words.header)
+
+local function trimmed(value)
+  return (tostring(type(value) == "table" and value[1] or value or ""):match("^%s*(.-)%s*$"))
+end
+
+function _M.method(value)
+  local method = tostring(value or "GET"):upper()
+  return METHODS[method] and method or "OTHER"
+end
+
+--- "application/json; charset=utf-8" into "application/json"; nil for none, "other" for one we don't know.
 function _M.content_type_base(value)
-  local text = tostring(value or ""):gsub(";.*$", ""):match("^%s*(.-)%s*$"):lower()
-  local kind, rest = text:match("^(%l+)/(%l[%l%d.+_-]*)$")
-  return kind and CONTENT_TYPES[kind] and #rest <= 80 and has_few_digits(text) and text or nil
+  local text = trimmed(tostring(value or ""):gsub(";.*$", "")):lower()
+  if text == "" then
+    return nil
+  end
+  return CONTENT_TYPES[text] and text or "other"
 end
 
-local function service_name(value)
-  local name = tostring(type(value) == "table" and value[1] or value or ""):match("^%s*(.-)%s*$")
-  return #name <= 64 and name:match("^%a[%w._/-]*$") and has_few_digits(name) and name or nil
+--- The name as the customer wrote it in API_SENSOR_CALLERS, nil when it isn't there.
+local function caller_name(value, callers)
+  local name = trimmed(value):lower()
+  for one in tostring(callers or ""):gmatch("[^,]+") do
+    if name ~= "" and trimmed(one):lower() == name then
+      return trimmed(one)
+    end
+  end
 end
 
 --- Header values for the sample: the content type, credentials as "[REDACTED]" so it is clear they
@@ -68,14 +85,6 @@ function _M.redact_headers(headers)
     end
   end
   return out
-end
-
-local function set_of(text)
-  local set = {}
-  for word in text:gmatch("%S+") do
-    set[word] = true
-  end
-  return set
 end
 
 -- How card numbers start and how long they are then. Without it 1 in 10 long numbers looks like a card.
@@ -263,6 +272,7 @@ end
 -- Data used as a field name must not leave the gateway. Mirrors packages/shared/src/fieldNames.js,
 -- where the rule is explained; both are tested against fixtures/field-names.json.
 local FIELD_WORDS = set_of(words.path .. words.field)
+-- gizmoId, gizmo_count, isGizmo: likely a field name, whatever a gizmo is. But so is ann_id.
 local ENDINGS = set_of("id ids at by on code count type date time url uri key ref number no name amount total status flag enabled index size")
 local BEGINNINGS = set_of("is has can num min max total")
 
@@ -289,7 +299,7 @@ local function kind_of(key)
   if groups > 1 or digits > 2 then
     return "data"
   end
-  return #parts > 1 and (ENDINGS[parts[#parts]] or BEGINNINGS[parts[1]]) and "ordinary" or "new"
+  return #parts > 1 and (ENDINGS[parts[#parts]] or BEGINNINGS[parts[1]]) and "likely" or "new"
 end
 
 -- Which unknown names keep coming back in the same place of the same endpoint: a field does, a
@@ -352,17 +362,17 @@ local function no_memory()
 end
 
 --- {"jane": 1, "bob": 2} is data used as names: both become {key}. A name we don't know is only sent
---- when most of its neighbours are ordinary field names, none is data, and it keeps coming back.
+--- when it keeps coming back, none of its neighbours is data, and most are ordinary or likely names.
 local function names_to_send(keys, is_field)
-  local kinds, count = {}, { ordinary = 0, new = 0, data = 0 }
+  local kinds, count = {}, { ordinary = 0, likely = 0, new = 0, data = 0 }
   for i, key in ipairs(keys) do
     kinds[i] = kind_of(key)
     count[kinds[i]] = count[kinds[i]] + 1
   end
-  local is_map = count.data > 0 or count.new >= count.ordinary
+  local is_map = count.data > 0 or count.new >= count.ordinary + count.likely
   local out = {}
   for i, key in ipairs(keys) do
-    local send = kinds[i] == "ordinary" or (kinds[i] == "new" and not is_map and is_field(key))
+    local send = kinds[i] == "ordinary" or (kinds[i] ~= "data" and not is_map and is_field(key))
     out[i] = send and key or "{key}"
   end
   return out
@@ -506,11 +516,20 @@ function _M.shape_body(body, look, sent)
   return (describe(body, "", "", 0))
 end
 
+local function is_header_name(name)
+  for word in (name .. "-"):gmatch("([^-_]*)[-_]") do
+    if not HEADER_WORDS[word] then
+      return false
+    end
+  end
+  return true
+end
+
 function _M.header_names(headers)
   local names = {}
   for raw_key in pairs(type(headers) == "table" and headers or {}) do
     local name = string.lower(tostring(raw_key))
-    if #names < MAX_HEADER_NAMES and #name <= 64 and name:match("^%l[%l%d_-]*$") and has_few_digits(name) then
+    if #names < MAX_HEADER_NAMES and is_header_name(name) then
       names[#names + 1] = name
     end
   end
@@ -712,10 +731,10 @@ function _M.classify_user_agent(ua)
 end
 
 --- Resolve caller identity (mirrors @apiglimpse/shared resolveCallerHints).
-function _M.resolve_caller(headers, own_name)
+--- callers: names the customer listed, "web,billing-api".
+function _M.resolve_caller(headers, own_name, callers)
   local h = headers or {}
-  local explicit = service_name(h["x-service-name"] or h["X-Service-Name"])
-    or service_name(h["x-client-name"] or h["X-Client-Name"])
+  local explicit = caller_name(h["x-service-name"] or h["X-Service-Name"], callers)
     or tostring(own_name or ""):match("^%s*(.-)%s*$"):sub(1, 64)
   if explicit == "" then
     explicit = nil

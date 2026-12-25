@@ -59,6 +59,8 @@ npm install @apiglimpse/middleware
 API_SENSOR_KEY=ask_YOUR_SERVICE_KEY_HERE
 # Optional: the name of this app in the topology view
 API_SENSOR_SERVICE_NAME=my-service
+# Optional: services of yours that call this one and say so in an X-Service-Name header
+API_SENSOR_CALLERS=web,billing-api
 ```
 
 ### Wire the middleware
@@ -132,8 +134,9 @@ Connectors send to `https://collect.apiglimpse.com`, so there is no address to s
 
 ### What gets captured
 
-- Method, path, status, latency, content-types, the kind of sign-in (never the sign-in itself)
-- Body field names and types. An unusual name shows as `{key}` until it was in at least 5 requests to that endpoint, because it could be data, such as a person's name. After a restart that starts again; fields already on your list stay
+- Method, path, status, latency, content type, the kind of sign-in (never the sign-in itself). A method or content type we don't know is sent as `other`
+- Names of headers, when they are made of ordinary words. No header values, except the name of a calling service that you listed in `API_SENSOR_CALLERS`
+- Body field names and types. An unusual name, also one like `gizmoId`, shows as `{key}` until it was in at least 5 requests to that endpoint, because it could be data, such as a person's name. After a restart that starts again; fields already on your list stay
 - A value that looks like an email, phone, card, SSN or JWT is sent as that word, never as the value
 - Sensitive headers (`authorization`, cookies) are removed before data leaves your app
 

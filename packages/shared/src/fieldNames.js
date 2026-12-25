@@ -4,7 +4,7 @@ import { PATH_WORDS } from './pathWords.js';
 const listOf = (text) => text.split(/\s+/).filter(Boolean);
 const WORDS = new Set([...listOf(PATH_WORDS), ...listOf(FIELD_WORDS)]);
 
-/** gizmoId, gizmo_count, isGizmo: a field name, whatever a gizmo is. */
+/** gizmoId, gizmo_count, isGizmo: likely a field name, whatever a gizmo is. But so is ann_id. */
 const ENDINGS = new Set(
   listOf('id ids at by on code count type date time url uri key ref number no name amount total status flag enabled index size'),
 );
@@ -14,8 +14,9 @@ const BEGINNINGS = new Set(listOf('is has can num min max total'));
 const NUMBER_WORDS = /(sha|iso|[reh]s)\d{3,4}/gi;
 
 /**
- * "ordinary" (made of common words), "new" (could be a field name we don't know, or a name such as
- * "jane") or "data" (can't be a field name: codes, dates, slugs, other alphabets).
+ * "ordinary" (made of common words), "likely" (gizmoId, or ann_id), "new" (could be a field name we
+ * don't know, or a name such as "jane") or "data" (can't be a field name: codes, dates, slugs, other
+ * alphabets).
  */
 function kindOf(key) {
   const parts = key
@@ -30,7 +31,7 @@ function kindOf(key) {
   const digits = key.replace(NUMBER_WORDS, '').match(/\d+/g) || [];
   if (digits.length > 1 || digits.join('').length > 2) return 'data';
   const isField = parts.length > 1 && (ENDINGS.has(parts.at(-1)) || BEGINNINGS.has(parts[0]));
-  return isField ? 'ordinary' : 'new';
+  return isField ? 'likely' : 'new';
 }
 
 const kinds = new Map();
@@ -108,9 +109,9 @@ function halve(place) {
 
 /**
  * Which names of one object may leave the app. {"jane": 1, "bob": 2} is data used as names, so both
- * become {key}. We can't know every field name in the world, so a new one is only sent when most of
- * its neighbours are ordinary field names, none of them is data, and isField says it keeps coming
- * back. That hides too much sometimes.
+ * become {key}. We can't know every field name in the world, so one we don't know is only sent when
+ * isField says it keeps coming back, none of its neighbours is data, and most of them are ordinary or
+ * likely field names. That hides too much sometimes.
  *
  * @param {string[]} keys
  * @param {(name: string) => boolean} isField see FieldMemory
@@ -119,9 +120,9 @@ function halve(place) {
 export function namesToSend(keys, isField) {
   const kindsHere = keys.map(cachedKind);
   const count = (kind) => kindsHere.filter((one) => one === kind).length;
-  const isMap = count('data') > 0 || count('new') >= count('ordinary');
+  const isMap = count('data') > 0 || count('new') >= count('ordinary') + count('likely');
   return keys.map((key, i) => {
     if (kindsHere[i] === 'ordinary') return key;
-    return kindsHere[i] === 'new' && !isMap && isField(key) ? key : '{key}';
+    return kindsHere[i] !== 'data' && !isMap && isField(key) ? key : '{key}';
   });
 }

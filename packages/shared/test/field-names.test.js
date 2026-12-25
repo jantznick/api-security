@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createSample, resolveCallerHints, shapeBody } from '../src/index.js';
 import { FieldMemory } from '../src/fieldNames.js';
 import { FIELD_WORDS } from '../src/fieldWords.js';
+import { CONTENT_TYPES, HEADER_WORDS, METHODS } from '../src/labels.js';
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8'));
 const { words, cases, requests } = fixture('field-names.json');
@@ -39,10 +40,16 @@ it('a field added after a lot of traffic is learned too, and the memory stays sm
   assert.equal(ask('GET /parts', 'torque'), false, 'forgotten, so held back again');
 });
 
-it('only labels in a safe format are sent', () => {
-  const { serviceNames, contentTypes, headerNames } = fixture('labels.json');
+it('of what a caller can write in headers, only labels on a list are sent', () => {
+  const { methods, contentTypeList, headerWords, methodCases, callers, serviceNames, contentTypes, headerNames } = fixture('labels.json');
+  for (const [ours, theirs] of [[METHODS, methods], [CONTENT_TYPES, contentTypeList], [HEADER_WORDS, headerWords]]) {
+    assert.equal(ours.trim().split(/\s+/).join(' '), theirs);
+  }
+  for (const { value, sent } of methodCases) assert.equal(createSample({ route: '/x', method: value }).method, sent, value);
   for (const { value, sent } of serviceNames) {
-    assert.equal(resolveCallerHints({ headers: { 'X-Service-Name': value } }).serviceName, sent, value);
+    const headers = { 'X-Service-Name': value, 'X-Client-Name': 'checkout' };
+    assert.equal(resolveCallerHints({ headers, callers }).serviceName, sent, value);
+    assert.equal(resolveCallerHints({ headers }).serviceName, null, 'nothing listed');
   }
   for (const { value, sent } of contentTypes) {
     const { request } = createSample({ route: '/x', requestHeaders: { 'content-type': value } });

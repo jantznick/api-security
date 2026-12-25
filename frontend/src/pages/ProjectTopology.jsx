@@ -387,7 +387,7 @@ export default function ProjectTopology() {
               {!(observed?.edges || []).length && !(observed?.externalCallers || []).length ? (
                 <EmptyState
                   title="No calls between services yet"
-                  description="Services show up here once one calls another with an X-Service-Name header."
+                  description="Services show up here once one calls another with its name in an X-Service-Name header, and that name is listed in API_SENSOR_CALLERS of the service it calls."
                 />
               ) : (
                 <>

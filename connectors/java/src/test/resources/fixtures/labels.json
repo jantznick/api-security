@@ -1,29 +1,41 @@
 {
-  "about": "What a caller can write freely in headers. `value` arrives, `sent` leaves the app; null means it doesn't. serviceNames arrive as X-Service-Name and are sent as caller.serviceName, contentTypes as request.contentType, headerNames in request.headerNames.",
+  "about": "What a caller can write freely in headers. `value` arrives, `sent` leaves the app; null means it doesn't. The first three are the lists every connector has. methodCases are sent as method, contentTypes as request.contentType, headerNames in request.headerNames, serviceNames arrive as X-Service-Name and are sent as caller.serviceName when they are one of `callers`, the customer's own setting.",
+  "methods": "GET HEAD POST PUT PATCH DELETE OPTIONS TRACE CONNECT QUERY SEARCH REPORT PROPFIND PROPPATCH MKCOL COPY MOVE LOCK UNLOCK PURGE",
+  "contentTypeList": "application/json application/problem+json application/vnd.api+json application/hal+json application/ld+json application/geo+json application/graphql application/graphql-response+json application/json-patch+json application/merge-patch+json application/json-seq application/x-ndjson application/jsonl application/xml application/problem+xml application/soap+xml application/atom+xml application/rss+xml application/xhtml+xml application/yaml application/x-www-form-urlencoded application/octet-stream application/pdf application/zip application/gzip application/csv application/javascript application/x-javascript application/wasm application/protobuf application/x-protobuf application/grpc application/grpc-web application/msgpack application/x-msgpack application/cbor application/jwt application/jose application/manifest+json application/vnd.ms-excel application/vnd.openxmlformats-officedocument.spreadsheetml.sheet application/vnd.openxmlformats-officedocument.wordprocessingml.document application/vnd.apple.mpegurl multipart/form-data multipart/mixed multipart/related multipart/byteranges text/plain text/html text/css text/csv text/xml text/javascript text/markdown text/calendar text/event-stream text/x-component text/yaml image/png image/jpeg image/gif image/webp image/avif image/svg+xml image/x-icon image/vnd.microsoft.icon image/bmp image/tiff font/woff font/woff2 font/ttf font/otf audio/mpeg audio/ogg audio/wav audio/webm audio/mp4 audio/aac video/mp4 video/webm video/ogg video/mpeg video/mp2t video/quicktime",
+  "headerWords": "256 accel ajax akamai alive amz amzn anthropic apiglimpse apigw apollo authenticate authorization azure b3 baggage brotli buffering cdn cf ch charset cloudflare cloudfront coep colo connecting contenttype coop corp correlationid cors crawler cross csp csrf csrftoken datadog dest devtools dnt dom ect embedder envoy expect expose fastly fly forwards frontend github goog gpc grpc hashes hmac hops hsts hub hx iap includesubdomains inertia insecure ipcountry keep kong kubernetes loop mcp middleware mitigated modelcontextprotocol ms negotiate nel newrelic nextjs nginx nosniff nosnippet oidc openai opener operationid parentid parentspanid pjax postman powered pragma prefetch preflight preload prerender protection proto protobuf railway ratelimit ray realip referer requestid require robots router rsc rtt samesite sampled savedata sentry serverless shopify sni sourcemap spanid srcdoc srv strapi stripe sunset svc te telegram timer timing traceid traceparent tracestate traefik transform trpc turbo twilio ua unmodified upstream varnish vary vercel viewport warp websocket www xhr xsrf xss",
+  "callers": "checkout, Billing-API.v2,shop two",
+  "methodCases": [
+    { "value": "GET", "sent": "GET" },
+    { "value": "delete", "sent": "DELETE" },
+    { "value": "PROPFIND", "sent": "PROPFIND" },
+    { "value": "JANE", "sent": "OTHER" },
+    { "value": "X5550104477", "sent": "OTHER" }
+  ],
   "serviceNames": [
     { "value": "checkout", "sent": "checkout" },
-    { "value": "Billing-API.v2", "sent": "Billing-API.v2" },
-    { "value": "team/orders_worker", "sent": "team/orders_worker" },
+    { "value": "BILLING-API.v2", "sent": "Billing-API.v2" },
+    { "value": "shop two", "sent": "shop two" },
+    { "value": "orders", "sent": null },
+    { "value": "jane", "sent": null },
     { "value": "jane@example.com", "sent": null },
-    { "value": "Jane Smith", "sent": null },
-    { "value": "+1 555 010 4477", "sent": null },
-    { "value": "customer-104233", "sent": null },
-    { "value": "Jürgen", "sent": null },
-    { "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "sent": null }
+    { "value": "", "sent": null }
   ],
   "contentTypes": [
     { "value": "application/json", "sent": "application/json" },
     { "value": "Application/JSON; charset=utf-8", "sent": "application/json" },
-    { "value": "application/vnd.shop.v2+json", "sent": "application/vnd.shop.v2+json" },
     { "value": "multipart/form-data; boundary=jane", "sent": "multipart/form-data" },
-    { "value": "jane@example.com", "sent": null },
-    { "value": "jane/smith", "sent": null },
-    { "value": "text/jane smith", "sent": null },
-    { "value": "text/tok5550104477", "sent": null }
+    { "value": "application/problem+json", "sent": "application/problem+json" },
+    { "value": "application/vnd.jane+json", "sent": "other" },
+    { "value": "text/jane", "sent": "other" },
+    { "value": "jane@example.com", "sent": "other" },
+    { "value": "", "sent": null }
   ],
   "headerNames": [
     { "value": "X-Request-Id", "sent": "x-request-id" },
     { "value": "x-b3-traceid", "sent": "x-b3-traceid" },
+    { "value": "Sec-CH-UA-Mobile", "sent": "sec-ch-ua-mobile" },
+    { "value": "CF-Connecting-IP", "sent": "cf-connecting-ip" },
+    { "value": "x-jane", "sent": null },
     { "value": "x-user-5550104477", "sent": null },
     { "value": "x.jane", "sent": null }
   ]

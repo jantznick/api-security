@@ -9,6 +9,8 @@ internal static class FieldNames
     {
         /// <summary>Made of common words.</summary>
         Ordinary,
+        /// <summary>gizmoId, or ann_id.</summary>
+        Likely,
         /// <summary>A field name we don't know, or a name such as "jane".</summary>
         New,
         /// <summary>Can't be a field name: codes, dates, slugs, other alphabets.</summary>
@@ -19,7 +21,7 @@ internal static class FieldNames
 
     private static readonly HashSet<string> Known = SetOf(Words.Path + Words.Field);
 
-    // gizmoId, gizmo_count, isGizmo: a field name, whatever a gizmo is.
+    // gizmoId, gizmo_count, isGizmo: likely a field name, whatever a gizmo is. But so is ann_id.
     private static readonly HashSet<string> Endings =
         SetOf("id ids at by on code count type date time url uri key ref number no name amount total status flag enabled index size");
     private static readonly HashSet<string> Beginnings = SetOf("is has can num min max total");
@@ -33,7 +35,7 @@ internal static class FieldNames
         if (!Regex.IsMatch(key, "^[$@_]*[A-Za-z][A-Za-z0-9_]*\\z")) return Kind.Data;
         var digits = Regex.Matches(Regex.Replace(key, "(sha|iso|[reh]s)[0-9]{3,4}", string.Empty, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), "[0-9]+");
         if (digits.Count > 1 || digits.Sum(m => m.Length) > 2) return Kind.Data;
-        return parts.Length > 1 && (Endings.Contains(parts[^1]) || Beginnings.Contains(parts[0])) ? Kind.Ordinary : Kind.New;
+        return parts.Length > 1 && (Endings.Contains(parts[^1]) || Beginnings.Contains(parts[0])) ? Kind.Likely : Kind.New;
     }
 
     /// <summary>For a place in a body: is a name there a field?</summary>
@@ -43,14 +45,14 @@ internal static class FieldNames
 
     /// <summary>
     /// {"jane": 1, "bob": 2} is data used as names: both become {key}. A name we don't know is only sent
-    /// when most of its neighbours are ordinary field names, none of them is data, and it keeps coming back.
+    /// when it keeps coming back, none of its neighbours is data, and most are ordinary or likely names.
     /// </summary>
     internal static List<string> ToSend(IReadOnlyCollection<string> keys, Func<string, bool> isField)
     {
         var kinds = keys.Select(KindOf).ToList();
-        var isMap = kinds.Contains(Kind.Data) || kinds.Count(k => k == Kind.New) >= kinds.Count(k => k == Kind.Ordinary);
+        var isMap = kinds.Contains(Kind.Data) || kinds.Count(k => k == Kind.New) >= kinds.Count(k => k is Kind.Ordinary or Kind.Likely);
         return keys.Zip(kinds, (key, kind) =>
-            kind == Kind.Ordinary || (kind == Kind.New && !isMap && isField(key)) ? key : "{key}").ToList();
+            kind == Kind.Ordinary || (kind != Kind.Data && !isMap && isField(key)) ? key : "{key}").ToList();
     }
 
     /// <summary>
