@@ -39,7 +39,7 @@ jobs:
         working-directory: ${{ matrix.dir }}
         run: npm test
 
-  # The backend again, now through its real HTTP routes on a real database: who may do what.
+  # The backend again, now through its real HTTP routes on a real database: who may do what, and billing.
   access:
     runs-on: ubuntu-latest
     services:
@@ -48,6 +48,10 @@ jobs:
         env: { POSTGRES_USER: ci, POSTGRES_PASSWORD: ci, POSTGRES_DB: ci }
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U ci" --health-interval 2s --health-retries 20
+      # Stripe's own stand-in: checks our calls against its current API. No account, no real keys.
+      stripe:
+        image: stripe/stripe-mock:latest
+        ports: ["12111:12111"]
     env:
       DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
     defaults:
@@ -60,6 +64,7 @@ jobs:
       - run: npm ci
       - run: npx prisma generate && npx prisma migrate deploy
       - run: npm run test:access
+      - run: npm run test:billing
 
   # Connectors in other languages. Each tests against the fixtures in packages/shared.
   connectors:
