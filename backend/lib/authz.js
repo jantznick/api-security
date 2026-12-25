@@ -37,19 +37,6 @@ export function roleAtLeast(role, minRole) {
   return have >= need;
 }
 
-/**
- * Effective rank for peer comparisons. Custom roles sit below admin
- * (cannot manage owners/admins unless they are system owner).
- */
-export function membershipRank(membership) {
-  if (!membership) return 0;
-  if (membership.customRoleId) {
-    // Custom roles never outrank system admin/owner for peer protection.
-    return ORG_ROLE_RANK.member;
-  }
-  return ORG_ROLE_RANK[membership.role] ?? 0;
-}
-
 export function isSystemOwner(membership) {
   return Boolean(membership && !membership.customRoleId && membership.role === 'owner');
 }
@@ -129,6 +116,36 @@ export async function requirePermission(req, res, organizationId, permission) {
   }
 
   return membership;
+}
+
+/**
+ * Nobody hands out more than they have. May the actor turn a set of permissions into another one,
+ * by assigning a role, inviting with one, or editing one? Taking away is fine; every permission
+ * that is added must be the actor's own, and billing only comes from an owner.
+ * @param {string[]} next
+ * @param {string[]} [current] what the member or role has now
+ * @returns {string|null} why not, or null when it is allowed
+ */
+export function grantProblem(actor, next, current = []) {
+  if (isSystemOwner(actor)) return null;
+  const added = next.filter((p) => !current.includes(p));
+  if (added.includes('org.manage_billing')) return 'Only an owner can grant billing permission';
+  if (added.some((p) => !membershipHasPermission(actor, p))) {
+    return 'You can only give permissions you have yourself';
+  }
+  return null;
+}
+
+/**
+ * May the actor change or remove this member? Owners and admins are for an owner to manage, and
+ * so is anyone who runs a part of the organization the actor doesn't.
+ */
+export function canManageMember(actor, target) {
+  if (isSystemOwner(actor)) return true;
+  if (isSystemAdminOrOwner(target)) return false;
+  return permissionsForMembership(target).every(
+    (p) => !p.startsWith('org.') || membershipHasPermission(actor, p),
+  );
 }
 
 /** True if membership can invite / change roles / remove members. */

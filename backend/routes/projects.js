@@ -1,31 +1,30 @@
 import express from 'express';
-import { webhookUrlProblem } from '../lib/outboundUrl.js';
+import {
+  MEMBER,
+  projectFor,
+  serializeProject,
+  serializeService,
+} from '../lib/access.js';
 import prisma from '../lib/prisma.js';
 import { generateApiKey } from '../lib/apiKeys.js';
 import { requireAuth } from '../middleware/auth.js';
-import { membershipHasPermission, requirePermission } from '../lib/authz.js';
+import { membershipHasPermission } from '../lib/authz.js';
 import { resolveOrgEndpointLimit } from '../lib/plans.js';
 import {
   accessibleProject,
   accessibleService,
+  apiKeySelect,
   ensureOrgDefaultProject,
   ensurePersonalOrg,
   getMembership,
-  memberOrgIds,
+  membershipsByOrg,
 } from '../lib/orgs.js';
+import { normalizeWebhookUrl } from '../lib/webhookInput.js';
+import { serviceRoutes } from './services.js';
 
 const router = express.Router();
 
 router.use(requireAuth);
-
-const apiKeySelect = {
-  id: true,
-  name: true,
-  keyPrefix: true,
-  createdAt: true,
-  lastUsedAt: true,
-  revokedAt: true,
-};
 
 const serviceListInclude = {
   apiKeys: {
@@ -34,37 +33,6 @@ const serviceListInclude = {
   },
   _count: { select: { endpoints: true } },
 };
-
-function serializeService(service) {
-  return {
-    id: service.id,
-    name: service.name,
-    projectId: service.projectId,
-    projectName: service.project?.name,
-    organizationId: service.project?.organizationId ?? service.project?.organization?.id,
-    endpointLimit: service.endpointLimit,
-    webhookUrl: service.webhookUrl ?? null,
-    protectEnabled: Boolean(service.protectEnabled),
-    protectMode: service.protectMode || 'observe',
-    protectRule: service.protectRule ?? null,
-    protectVersion: Number(service.protectVersion) || 1,
-    createdAt: service.createdAt,
-    updatedAt: service.updatedAt,
-    apiKeys: service.apiKeys,
-    _count: service._count,
-  };
-}
-
-/** Allow public http(s) URLs only (https in production); empty clears. */
-function normalizeWebhookUrl(raw) {
-  if (raw === undefined) return undefined;
-  if (raw === null) return null;
-  const trimmed = String(raw).trim();
-  if (!trimmed) return null;
-  const problem = webhookUrlProblem(trimmed);
-  if (problem) return { error: problem };
-  return { value: trimmed };
-}
 
 async function loadUserForOrg(userId) {
   return prisma.user.findUnique({
@@ -78,8 +46,9 @@ async function loadUserForOrg(userId) {
   });
 }
 
-async function createServiceUnderProject(project, organization, name) {
-  const key = generateApiKey();
+/** Creates the service and, if the caller may manage keys, its first key. */
+async function createServiceUnderProject(project, organization, name, membership) {
+  const key = membershipHasPermission(membership, 'service.manage_keys') ? generateApiKey() : null;
   const endpointLimit = await resolveOrgEndpointLimit(organization);
 
   const service = await prisma.service.create({
@@ -87,13 +56,18 @@ async function createServiceUnderProject(project, organization, name) {
       name: String(name || '').trim() || 'Default service',
       projectId: project.id,
       endpointLimit,
-      apiKeys: {
-        create: {
-          name: 'default',
-          keyHash: key.hash,
-          keyPrefix: key.prefix,
-        },
-      },
+      ...(key
+        ? {
+            apiKeys: {
+              create: {
+                name: 'default',
+                keyHash: key.hash,
+                keyPrefix: key.prefix,
+                createdById: membership.userId,
+              },
+            },
+          }
+        : {}),
     },
     include: {
       apiKeys: {
@@ -105,7 +79,7 @@ async function createServiceUnderProject(project, organization, name) {
     },
   });
 
-  return { service: serializeService(service), apiKey: key.raw, project };
+  return { service: serializeService(service, membership), apiKey: key?.raw ?? null, project };
 }
 
 /** Resolve target org for create: explicit organizationId, else personal. */
@@ -148,9 +122,9 @@ async function resolveCreateOrganization(userId, organizationId) {
  */
 router.get('/', async (req, res) => {
   try {
-    const orgIds = await memberOrgIds(req.session.userId);
+    const memberships = await membershipsByOrg(req.session.userId);
     const projects = await prisma.project.findMany({
-      where: { organizationId: { in: orgIds } },
+      where: { organizationId: { in: [...memberships.keys()] } },
       orderBy: { createdAt: 'desc' },
       include: {
         organization: { select: { id: true, name: true, slug: true, isPersonal: true } },
@@ -161,7 +135,9 @@ router.get('/', async (req, res) => {
         _count: { select: { services: true } },
       },
     });
-    res.json({ projects });
+    res.json({
+      projects: projects.map((p) => serializeProject(p, memberships.get(p.organizationId))),
+    });
   } catch (error) {
     console.error('List projects error:', error);
     res.status(500).json({ error: 'Failed to list projects' });
@@ -205,10 +181,10 @@ router.post('/', async (req, res) => {
         project = await ensureOrgDefaultProject(organization.id);
       }
 
-      const result = await createServiceUnderProject(project, organization, name);
+      const result = await createServiceUnderProject(project, organization, name, membership);
       return res.status(201).json({
         service: result.service,
-        project: result.project,
+        project: serializeProject(result.project, membership),
         /** Shown once — store in agent / middleware env */
         apiKey: result.apiKey,
         /** @deprecated transitional alias for clients expecting { project, apiKey } */
@@ -231,7 +207,7 @@ router.post('/', async (req, res) => {
         _count: { select: { services: true } },
       },
     });
-    res.status(201).json({ project });
+    res.status(201).json({ project: serializeProject(project, membership) });
   } catch (error) {
     console.error('Create project error:', error);
     res.status(500).json({ error: 'Failed to create project' });
@@ -258,18 +234,17 @@ router.get('/:projectId', async (req, res) => {
           _count: { select: { services: true } },
         },
       });
-      return res.json({ project: full });
+      const membership = await getMembership(project.organizationId, req.session.userId);
+      return res.json({ project: serializeProject(full, membership) });
     }
 
     // Legacy: old Project UUIDs are now Service ids
     const service = await accessibleService(req.params.projectId, req.session.userId);
     if (service) {
-      return res.json({
-        legacy: true,
-        service: serializeService(service),
-        /** @deprecated use service — kept for transitional clients */
-        project: serializeService(service),
-      });
+      const membership = await getMembership(service.project.organizationId, req.session.userId);
+      const legacy = serializeService(service, membership);
+      /** @deprecated project: use service — kept for transitional clients */
+      return res.json({ legacy: true, service: legacy, project: legacy });
     }
 
     return res.status(404).json({ error: 'Project not found' });
@@ -285,13 +260,9 @@ router.get('/:projectId', async (req, res) => {
  */
 router.patch('/:projectId', async (req, res) => {
   try {
-    const project = await accessibleProject(req.params.projectId, req.session.userId);
-    if (!project) {
-      return res.status(404).json({ error: 'Project not found' });
-    }
-
-    const actor = await requirePermission(req, res, project.organizationId, 'project.manage');
-    if (!actor) return;
+    const found = await projectFor(req, res, 'project.manage');
+    if (!found) return;
+    const { project, membership } = found;
 
     const data = {};
     if (Object.prototype.hasOwnProperty.call(req.body || {}, 'name')) {
@@ -326,7 +297,7 @@ router.patch('/:projectId', async (req, res) => {
       },
     });
 
-    res.json({ project: updated });
+    res.json({ project: serializeProject(updated, membership) });
   } catch (error) {
     console.error('Patch project error:', error);
     res.status(500).json({ error: 'Failed to update project' });
@@ -338,15 +309,9 @@ router.patch('/:projectId', async (req, res) => {
  */
 router.delete('/:projectId', async (req, res) => {
   try {
-    const project = await accessibleProject(req.params.projectId, req.session.userId);
-    if (!project) {
-      return res.status(404).json({ error: 'Project not found' });
-    }
-
-    const actor = await requirePermission(req, res, project.organizationId, 'project.manage');
-    if (!actor) return;
-
-    await prisma.project.delete({ where: { id: project.id } });
+    const found = await projectFor(req, res, 'project.manage');
+    if (!found) return;
+    await prisma.project.delete({ where: { id: found.project.id } });
     res.status(204).send();
   } catch (error) {
     console.error('Delete project error:', error);
@@ -359,18 +324,9 @@ router.delete('/:projectId', async (req, res) => {
  */
 router.post('/:projectId/services', async (req, res) => {
   try {
-    const project = await accessibleProject(req.params.projectId, req.session.userId);
-    if (!project) {
-      return res.status(404).json({ error: 'Project not found' });
-    }
-
-    const actor = await requirePermission(
-      req,
-      res,
-      project.organizationId,
-      'service.create',
-    );
-    if (!actor) return;
+    const found = await projectFor(req, res, 'service.create');
+    if (!found) return;
+    const { project, membership } = found;
 
     const name = String(req.body?.name || '').trim() || 'Default service';
 
@@ -383,7 +339,7 @@ router.post('/:projectId/services', async (req, res) => {
         planAssignedAt: true,
       },
     });
-    const result = await createServiceUnderProject(project, org, name);
+    const result = await createServiceUnderProject(project, org, name, membership);
 
     res.status(201).json({
       service: result.service,
@@ -400,10 +356,9 @@ router.post('/:projectId/services', async (req, res) => {
  */
 router.get('/:projectId/services', async (req, res) => {
   try {
-    const project = await accessibleProject(req.params.projectId, req.session.userId);
-    if (!project) {
-      return res.status(404).json({ error: 'Project not found' });
-    }
+    const found = await projectFor(req, res, MEMBER);
+    if (!found) return;
+    const { project, membership } = found;
 
     const services = await prisma.service.findMany({
       where: { projectId: project.id },
@@ -414,197 +369,13 @@ router.get('/:projectId/services', async (req, res) => {
       },
     });
 
-    res.json({ services: services.map(serializeService) });
+    res.json({ services: services.map((s) => serializeService(s, membership)) });
   } catch (error) {
     console.error('List services error:', error);
     res.status(500).json({ error: 'Failed to list services' });
   }
 });
 
-/**
- * GET /api/projects/:projectId/services/:serviceId
- */
-router.get('/:projectId/services/:serviceId', async (req, res) => {
-  try {
-    const service = await accessibleService(req.params.serviceId, req.session.userId);
-    if (!service || service.projectId !== req.params.projectId) {
-      return res.status(404).json({ error: 'Service not found' });
-    }
-    res.json({ service: serializeService(service) });
-  } catch (error) {
-    console.error('Get service error:', error);
-    res.status(500).json({ error: 'Failed to get service' });
-  }
-});
-
-/**
- * PATCH /api/projects/:projectId/services/:serviceId
- * Body: { name?, webhookUrl?, protectEnabled?, protectMode?, protectRule? }
- */
-router.patch('/:projectId/services/:serviceId', async (req, res) => {
-  try {
-    const service = await accessibleService(req.params.serviceId, req.session.userId);
-    if (!service || service.projectId !== req.params.projectId) {
-      return res.status(404).json({ error: 'Service not found' });
-    }
-
-    const orgId = service.project?.organizationId ?? service.project?.organization?.id;
-    const actor = await requirePermission(req, res, orgId, 'service.manage');
-    if (!actor) return;
-
-    const data = {};
-    let bumpProtectVersion = false;
-
-    if (Object.prototype.hasOwnProperty.call(req.body || {}, 'name')) {
-      const name = String(req.body.name || '').trim();
-      if (!name || name.length > 80) {
-        return res.status(400).json({ error: 'Name is required (max 80 characters)' });
-      }
-      data.name = name;
-    }
-    if (Object.prototype.hasOwnProperty.call(req.body || {}, 'webhookUrl')) {
-      const normalized = normalizeWebhookUrl(req.body.webhookUrl);
-      if (normalized?.error) {
-        return res.status(400).json({ error: normalized.error });
-      }
-      data.webhookUrl = normalized === undefined ? undefined : normalized.value ?? null;
-    }
-    if (Object.prototype.hasOwnProperty.call(req.body || {}, 'protectEnabled')) {
-      data.protectEnabled = Boolean(req.body.protectEnabled);
-      bumpProtectVersion = true;
-    }
-    if (Object.prototype.hasOwnProperty.call(req.body || {}, 'protectMode')) {
-      const mode = String(req.body.protectMode || '').toLowerCase();
-      if (mode !== 'observe' && mode !== 'block') {
-        return res.status(400).json({ error: 'protectMode must be observe or block' });
-      }
-      data.protectMode = mode;
-      bumpProtectVersion = true;
-    }
-    if (Object.prototype.hasOwnProperty.call(req.body || {}, 'protectRule')) {
-      const rule = req.body.protectRule;
-      if (rule !== null && rule !== undefined && rule !== '' && rule !== 'deny_unauth_sensitive') {
-        return res.status(400).json({
-          error: 'protectRule must be null or deny_unauth_sensitive',
-        });
-      }
-      data.protectRule = rule ? 'deny_unauth_sensitive' : null;
-      bumpProtectVersion = true;
-    }
-    if (bumpProtectVersion) {
-      data.protectVersion = { increment: 1 };
-    }
-
-    if (Object.keys(data).length === 0) {
-      return res.json({ service: serializeService(service) });
-    }
-
-    const updated = await prisma.service.update({
-      where: { id: service.id },
-      data,
-      include: {
-        apiKeys: {
-          orderBy: { createdAt: 'desc' },
-          select: apiKeySelect,
-        },
-        project: { select: { id: true, name: true, organizationId: true } },
-        _count: { select: { endpoints: true } },
-      },
-    });
-
-    res.json({ service: serializeService(updated) });
-  } catch (error) {
-    console.error('Update service error:', error);
-    res.status(500).json({ error: 'Failed to update service' });
-  }
-});
-
-/**
- * DELETE /api/projects/:projectId/services/:serviceId
- */
-router.delete('/:projectId/services/:serviceId', async (req, res) => {
-  try {
-    const service = await accessibleService(req.params.serviceId, req.session.userId);
-    if (!service || service.projectId !== req.params.projectId) {
-      return res.status(404).json({ error: 'Service not found' });
-    }
-
-    const orgId = service.project?.organizationId ?? service.project?.organization?.id;
-    const actor = await requirePermission(req, res, orgId, 'service.manage');
-    if (!actor) return;
-
-    await prisma.service.delete({ where: { id: service.id } });
-    res.status(204).send();
-  } catch (error) {
-    console.error('Delete service error:', error);
-    res.status(500).json({ error: 'Failed to delete service' });
-  }
-});
-
-router.post('/:projectId/services/:serviceId/api-keys', async (req, res) => {
-  try {
-    const service = await accessibleService(req.params.serviceId, req.session.userId);
-    if (!service || service.projectId !== req.params.projectId) {
-      return res.status(404).json({ error: 'Service not found' });
-    }
-
-    const key = generateApiKey();
-    const name = String(req.body?.name || 'default').trim() || 'default';
-
-    const apiKey = await prisma.apiKey.create({
-      data: {
-        serviceId: service.id,
-        name,
-        keyHash: key.hash,
-        keyPrefix: key.prefix,
-      },
-      select: apiKeySelect,
-    });
-
-    res.status(201).json({ apiKey, rawKey: key.raw });
-  } catch (error) {
-    console.error('Create API key error:', error);
-    res.status(500).json({ error: 'Failed to create API key' });
-  }
-});
-
-router.post('/:projectId/services/:serviceId/api-keys/:keyId/revoke', async (req, res) => {
-  try {
-    const service = await accessibleService(req.params.serviceId, req.session.userId);
-    if (!service || service.projectId !== req.params.projectId) {
-      return res.status(404).json({ error: 'Service not found' });
-    }
-
-    const existing = await prisma.apiKey.findFirst({
-      where: { id: req.params.keyId, serviceId: service.id },
-    });
-    if (!existing) {
-      return res.status(404).json({ error: 'API key not found' });
-    }
-    if (existing.revokedAt) {
-      return res.json({
-        apiKey: {
-          id: existing.id,
-          name: existing.name,
-          keyPrefix: existing.keyPrefix,
-          createdAt: existing.createdAt,
-          lastUsedAt: existing.lastUsedAt,
-          revokedAt: existing.revokedAt,
-        },
-      });
-    }
-
-    const apiKey = await prisma.apiKey.update({
-      where: { id: existing.id },
-      data: { revokedAt: new Date() },
-      select: apiKeySelect,
-    });
-
-    res.json({ apiKey });
-  } catch (error) {
-    console.error('Revoke API key error:', error);
-    res.status(500).json({ error: 'Failed to revoke API key' });
-  }
-});
+router.use('/:projectId/services/:serviceId', serviceRoutes);
 
 export default router;
