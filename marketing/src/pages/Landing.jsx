@@ -98,7 +98,7 @@ export default function Landing() {
             src="/shots/inventory.webp"
             width={1440}
             height={900}
-            alt="The API Glimpse inventory of a demo shop: methods, paths, hit counts and sensitive-field flags"
+            alt="The endpoints of a demo shop in API Glimpse: how often each was called, who got the answers, and two high findings"
           />
         </div>
       </section>
@@ -146,7 +146,7 @@ export default function Landing() {
               src="/shots/endpoint.webp"
               width={1440}
               height={900}
-              alt="One endpoint in API Glimpse: its request and response fields, with sensitive ones marked"
+              alt="One finding in API Glimpse: customer data goes out without sign-in, with the proof and the code that fixes it"
             />
           </div>
         </div>
