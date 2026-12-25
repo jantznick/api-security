@@ -2,7 +2,7 @@ import express from 'express';
 import { validateTopologyBaseline } from '@apiglimpse/shared';
 import prisma from '../lib/prisma.js';
 import { requireAuth } from '../middleware/auth.js';
-import { accessibleProject } from '../lib/orgs.js';
+import { projectFor } from '../lib/access.js';
 import {
   baselineForStorage,
   compareProjectTopology,
@@ -14,12 +14,13 @@ const router = express.Router();
 
 router.use(requireAuth);
 
-async function loadProjectTopology(projectId, userId) {
-  const accessible = await accessibleProject(projectId, userId);
-  if (!accessible) return null;
+/** The project's topology fields, or null after answering 404/403. */
+async function loadProjectTopology(req, res, permission) {
+  const found = await projectFor(req, res, permission);
+  if (!found) return null;
 
   return prisma.project.findUnique({
-    where: { id: accessible.id },
+    where: { id: found.project.id },
     select: {
       id: true,
       webhookUrl: true,
@@ -34,10 +35,8 @@ async function loadProjectTopology(projectId, userId) {
  */
 router.get('/:projectId/topology/baseline', async (req, res) => {
   try {
-    const project = await loadProjectTopology(req.params.projectId, req.session.userId);
-    if (!project) {
-      return res.status(404).json({ error: 'Project not found' });
-    }
+    const project = await loadProjectTopology(req, res, 'inventory.read');
+    if (!project) return;
 
     res.json({
       baseline: project.topologyBaseline ?? null,
@@ -55,10 +54,8 @@ router.get('/:projectId/topology/baseline', async (req, res) => {
  */
 router.put('/:projectId/topology/baseline', async (req, res) => {
   try {
-    const project = await loadProjectTopology(req.params.projectId, req.session.userId);
-    if (!project) {
-      return res.status(404).json({ error: 'Project not found' });
-    }
+    const project = await loadProjectTopology(req, res, 'project.manage');
+    if (!project) return;
 
     const raw = req.body?.baseline;
     const validated = validateTopologyBaseline(raw);
@@ -96,10 +93,8 @@ router.put('/:projectId/topology/baseline', async (req, res) => {
  */
 router.get('/:projectId/topology/observed', async (req, res) => {
   try {
-    const project = await loadProjectTopology(req.params.projectId, req.session.userId);
-    if (!project) {
-      return res.status(404).json({ error: 'Project not found' });
-    }
+    const project = await loadProjectTopology(req, res, 'inventory.read');
+    if (!project) return;
 
     const observed = await loadObservedGraph(prisma, project.id);
     res.json(observed);
@@ -114,10 +109,8 @@ router.get('/:projectId/topology/observed', async (req, res) => {
  */
 router.get('/:projectId/topology/compare', async (req, res) => {
   try {
-    const project = await loadProjectTopology(req.params.projectId, req.session.userId);
-    if (!project) {
-      return res.status(404).json({ error: 'Project not found' });
-    }
+    const project = await loadProjectTopology(req, res, 'inventory.read');
+    if (!project) return;
 
     if (!project.topologyBaseline) {
       return res.status(404).json({ error: 'No topology baseline configured' });
@@ -144,10 +137,8 @@ router.get('/:projectId/topology/compare', async (req, res) => {
  */
 router.get('/:projectId/topology/events', async (req, res) => {
   try {
-    const project = await loadProjectTopology(req.params.projectId, req.session.userId);
-    if (!project) {
-      return res.status(404).json({ error: 'Project not found' });
-    }
+    const project = await loadProjectTopology(req, res, 'inventory.read');
+    if (!project) return;
 
     const limit = Math.min(Number(req.query.limit) || 50, 200);
     const unreadOnly = String(req.query.unread || '') === '1';
@@ -178,10 +169,8 @@ router.get('/:projectId/topology/events', async (req, res) => {
  */
 router.post('/:projectId/topology/events/read', async (req, res) => {
   try {
-    const project = await loadProjectTopology(req.params.projectId, req.session.userId);
-    if (!project) {
-      return res.status(404).json({ error: 'Project not found' });
-    }
+    const project = await loadProjectTopology(req, res, 'inventory.read');
+    if (!project) return;
 
     const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [];
     const now = new Date();

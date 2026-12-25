@@ -307,7 +307,11 @@ export default function Projects() {
       });
       setName('');
       setShowNewService(false);
-      toast.success('Service created — copy the API key now');
+      toast.success(
+        data.apiKey
+          ? 'Service created — copy the API key now'
+          : 'Service created. Ask someone who manages API keys to create one.',
+      );
       await load();
       if (!viewAllServices) {
         selectProject(targetProjectId);

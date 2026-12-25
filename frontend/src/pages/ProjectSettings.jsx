@@ -553,7 +553,18 @@ export default function ProjectSettings() {
             <tbody>
               {activeKeys.map((k) => (
                 <tr key={k.id} className="border-b border-ink-100 last:border-0">
-                  <td className="px-4 py-3 font-medium text-ink-900">{k.name}</td>
+                  <td className="px-4 py-3">
+                    <span className="font-medium text-ink-900">{k.name}</span>
+                    {k.createdBy ? (
+                      <span
+                        className={`block text-xs ${k.createdBy.canManageKeys ? 'text-ink-500' : 'text-warn-700'}`}
+                      >
+                        {k.createdBy.canManageKeys
+                          ? `Made by ${k.createdBy.name}`
+                          : `Made by ${k.createdBy.name}, who no longer manages keys here. Rotate it.`}
+                      </span>
+                    ) : null}
+                  </td>
                   <td className="px-4 py-3 font-mono text-ink-600">{k.keyPrefix}…</td>
                   <td className="px-4 py-3 text-ink-600">
                     {k.createdAt ? new Date(k.createdAt).toLocaleString() : '—'}

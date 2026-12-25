@@ -23,11 +23,13 @@ import prisma from '../lib/prisma.js';
 import { requireAuth } from '../middleware/auth.js';
 import {
   ASSIGNABLE_ORG_ROLES,
+  canManageMember,
   canManageMembers,
+  grantProblem,
   isOrgRole,
   isSystemOwner,
   membershipHasPermission,
-  membershipRank,
+  permissionsForMembership,
   requireOrgMembership,
   requirePermission,
   serializeMembershipRole,
@@ -167,9 +169,11 @@ async function countOwners(organizationId) {
 /**
  * Resolve invite/member role assignment from body.
  * Accepts { role: 'admin'|'member'|'viewer' } or { customRoleId } or { roleRef: 'custom:<id>' }.
+ * The actor must be allowed to give that role; target is the member who gets it (null: an invite).
  * @returns {Promise<{ ok: true, role: string, customRoleId: null|string, customRole?: object } | { ok: false, status: number, error: string }>}
  */
-async function resolveRoleAssignment(orgId, body, { allowOwner = false, actor = null } = {}) {
+async function resolveRoleAssignment(orgId, body, { allowOwner = false, actor, target = null }) {
+  const current = target ? permissionsForMembership(target) : [];
   let customRoleId = body?.customRoleId ? String(body.customRoleId).trim() : null;
   let role = body?.role != null ? String(body.role).trim() : null;
   const roleRef = body?.roleRef != null ? String(body.roleRef).trim() : null;
@@ -195,6 +199,8 @@ async function resolveRoleAssignment(orgId, body, { allowOwner = false, actor = 
     if (!customRole) {
       return { ok: false, status: 400, error: 'Custom role not found in this organization' };
     }
+    const problem = grantProblem(actor, normalizePermissions(customRole.permissions), current);
+    if (problem) return { ok: false, status: 403, error: problem };
     // Store member as enum placeholder; authz uses customRoleId.
     return { ok: true, role: 'member', customRoleId: customRole.id, customRole };
   }
@@ -218,9 +224,11 @@ async function resolveRoleAssignment(orgId, body, { allowOwner = false, actor = 
   }
 
   // Admins (and custom manage_members without being owner) cannot assign system admin.
-  if (role === 'admin' && actor && !isSystemOwner(actor)) {
+  if (role === 'admin' && !isSystemOwner(actor)) {
     return { ok: false, status: 403, error: 'Only an owner can assign the admin role' };
   }
+  const problem = grantProblem(actor, SYSTEM_ROLE_PERMISSIONS[role], current);
+  if (problem) return { ok: false, status: 403, error: problem };
 
   return { ok: true, role, customRoleId: null };
 }
@@ -499,14 +507,6 @@ router.patch('/:orgId/members/:userId', async (req, res) => {
     const actor = await requirePermission(req, res, orgId, 'org.manage_members');
     if (!actor) return;
 
-    const assignment = await resolveRoleAssignment(orgId, req.body, {
-      allowOwner: true,
-      actor,
-    });
-    if (!assignment.ok) {
-      return res.status(assignment.status).json({ error: assignment.error });
-    }
-
     const target = await prisma.membership.findUnique({
       where: { organizationId_userId: { organizationId: orgId, userId } },
       include: {
@@ -517,9 +517,17 @@ router.patch('/:orgId/members/:userId', async (req, res) => {
       return res.status(404).json({ error: 'Member not found' });
     }
 
-    // Cannot change peers at admin+ unless you are system owner.
-    if (!isSystemOwner(actor) && membershipRank(target) >= ORG_ROLE_RANK_ADMIN) {
+    if (!canManageMember(actor, target)) {
       return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+
+    const assignment = await resolveRoleAssignment(orgId, req.body, {
+      allowOwner: true,
+      actor,
+      target,
+    });
+    if (!assignment.ok) {
+      return res.status(assignment.status).json({ error: assignment.error });
     }
 
     if (isSystemOwner(target) && !(assignment.role === 'owner' && !assignment.customRoleId)) {
@@ -550,8 +558,6 @@ router.patch('/:orgId/members/:userId', async (req, res) => {
   }
 });
 
-const ORG_ROLE_RANK_ADMIN = 3;
-
 /**
  * DELETE /api/orgs/:orgId/members/:userId — remove member (manage_members).
  * Members may leave themselves (except last owner).
@@ -572,17 +578,15 @@ router.delete('/:orgId/members/:userId', async (req, res) => {
     const target = await prisma.membership.findUnique({
       where: { organizationId_userId: { organizationId: orgId, userId } },
       include: {
-        customRole: { select: { id: true } },
+        customRole: { select: { id: true, permissions: true } },
       },
     });
     if (!target) {
       return res.status(404).json({ error: 'Member not found' });
     }
 
-    if (!isSelf) {
-      if (!isSystemOwner(actor) && membershipRank(target) >= ORG_ROLE_RANK_ADMIN) {
-        return res.status(403).json({ error: 'Insufficient permissions' });
-      }
+    if (!isSelf && !canManageMember(actor, target)) {
+      return res.status(403).json({ error: 'Insufficient permissions' });
     }
 
     if (isSystemOwner(target)) {
@@ -888,11 +892,8 @@ router.post('/:orgId/roles', async (req, res) => {
       req.body?.description != null ? String(req.body.description).trim().slice(0, 280) : null;
     const permissions = normalizePermissions(req.body?.permissions);
 
-    // Custom roles must not include org.manage_billing unless actor is owner
-    // (billing stays owner-gated until S5).
-    if (permissions.includes('org.manage_billing') && !isSystemOwner(actor)) {
-      return res.status(403).json({ error: 'Only an owner can grant billing permission' });
-    }
+    const problem = grantProblem(actor, permissions);
+    if (problem) return res.status(403).json({ error: problem });
 
     const existing = await prisma.orgRoleDefinition.findFirst({
       where: { organizationId: orgId, key },
@@ -958,9 +959,8 @@ router.patch('/:orgId/roles/:roleId', async (req, res) => {
     }
     if (req.body?.permissions != null) {
       const permissions = normalizePermissions(req.body.permissions);
-      if (permissions.includes('org.manage_billing') && !isSystemOwner(actor)) {
-        return res.status(403).json({ error: 'Only an owner can grant billing permission' });
-      }
+      const problem = grantProblem(actor, permissions, normalizePermissions(existing.permissions));
+      if (problem) return res.status(403).json({ error: problem });
       data.permissions = permissions;
     }
     // key is immutable after create to keep invites/refs stable

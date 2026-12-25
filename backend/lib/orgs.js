@@ -11,6 +11,16 @@ import { normalizeOrgSlugCandidate } from './orgSlug.js';
 
 export { slugifyOrgName } from './orgSlug.js';
 
+/** What the API may say about a key: never its hash. */
+export const apiKeySelect = {
+  id: true,
+  name: true,
+  keyPrefix: true,
+  createdAt: true,
+  lastUsedAt: true,
+  revokedAt: true,
+};
+
 function personalSlug(userId) {
   return `personal-${String(userId).replace(/-/g, '')}`;
 }
@@ -275,27 +285,18 @@ export async function accessibleService(serviceId, userId) {
       },
       apiKeys: {
         orderBy: { createdAt: 'desc' },
-        select: {
-          id: true,
-          name: true,
-          keyPrefix: true,
-          createdAt: true,
-          lastUsedAt: true,
-          revokedAt: true,
-        },
+        select: apiKeySelect,
       },
       _count: { select: { endpoints: true } },
     },
   });
 }
 
-/**
- * Org ids the user belongs to.
- */
-export async function memberOrgIds(userId) {
+/** The user's memberships (with custom role), by organization id. */
+export async function membershipsByOrg(userId) {
   const rows = await prisma.membership.findMany({
     where: { userId },
-    select: { organizationId: true },
+    include: { customRole: { select: { permissions: true } } },
   });
-  return rows.map((r) => r.organizationId);
+  return new Map(rows.map((m) => [m.organizationId, m]));
 }

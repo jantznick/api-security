@@ -39,6 +39,28 @@ jobs:
         working-directory: ${{ matrix.dir }}
         run: npm test
 
+  # The backend again, now through its real HTTP routes on a real database: who may do what.
+  access:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env: { POSTGRES_USER: ci, POSTGRES_PASSWORD: ci, POSTGRES_DB: ci }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U ci" --health-interval 2s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+    defaults:
+      run: { working-directory: backend }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx prisma generate && npx prisma migrate deploy
+      - run: npm run test:access
+
   build:
     runs-on: ubuntu-latest
     strategy:
