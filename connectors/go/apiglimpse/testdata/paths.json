@@ -6,7 +6,7 @@
     { "path": "", "sent": "/" },
     { "path": "/api/v2/orders?email=jane@example.com", "sent": "/api/v2/orders" },
     { "path": "/api//orders/", "sent": "/api/orders" },
-    { "path": "/api/orders/4711", "sent": "/api/orders/{id}" },
+    { "path": "/api/orders/47114711", "sent": "/api/orders/{id}" },
     { "path": "/orders/9b2f6c1e-5d4a-4a7b-9c3d-2e1f0a9b8c7d", "sent": "/orders/{uuid}" },
     { "path": "/reset/jane@example.com/tok_abc123", "sent": "/reset/{email}/{value}" },
     { "path": "/reset/jane%40example.com/tok_abc123", "sent": "/reset/{email}/{value}" },
@@ -33,7 +33,7 @@
     "GET /health"
   ],
   "routed": [
-    { "path": "/users/4711", "sent": "/users/{id}" },
+    { "path": "/users/47114711", "sent": "/users/{id}" },
     { "path": "/users/jane-smith", "sent": "/users/{id}" },
     { "path": "/reset/jane@example.com/tok_abc123", "sent": "/reset/{email}/{code}" },
     { "path": "/shops/janes-bakery/orders/12", "sent": "/shops/{shop}/orders/{order}" },
@@ -46,7 +46,7 @@
     "example.com",
     "tok_abc123",
     "bakery",
-    "4711",
+    "47114711",
     "9b2f6c1e",
     "rgen",
     "AB12",
