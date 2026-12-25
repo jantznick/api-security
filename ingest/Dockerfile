@@ -9,9 +9,10 @@ COPY backend/scripts/safe-migrate.js /app/backend/scripts/safe-migrate.js
 COPY ingest/package.json ingest/package-lock.json* /app/ingest/
 
 WORKDIR /app/ingest
-# prisma is a devDependency; install all deps so generate + migrate work at runtime.
-RUN npm ci \
-  && npx prisma generate --schema=../backend/prisma/schema.prisma
+# All deps: prisma (a devDependency) migrates at start. npm's postinstall generates the client; the
+# link lets it find @prisma/client from the schema's folder instead of downloading a second copy,
+# which failed now and then.
+RUN mkdir node_modules && ln -s ingest/node_modules /app/node_modules && npm ci
 
 COPY ingest/ /app/ingest/
 
