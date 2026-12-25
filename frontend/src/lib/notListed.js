@@ -26,3 +26,14 @@ export function lostText(count) {
     ? 'Last 7 days: 1 request was not looked at, because your app sent more than we can take in.'
     : `Last 7 days: ${number(count)} requests were not looked at, because your app sent more than we can take in. The counts here are too low by that much.`;
 }
+
+/** "Last 7 days: 12 of 340 good answers were …", or null when all were read. */
+export function unreadText(answers) {
+  if (!answers || answers.unread + answers.partly === 0) return null;
+  const number = (n) => n.toLocaleString('en-US');
+  const parts = [
+    answers.unread ? `we couldn’t read ${number(answers.unread)} (a stream, a file such as a CSV, or too big)` : null,
+    answers.partly ? `we read only a part of ${number(answers.partly)} (very big)` : null,
+  ].filter(Boolean);
+  return `Last 7 days: of ${number(answers.all)} good answers ${parts.join(', and ')}.`;
+}

@@ -2,7 +2,7 @@
 
 Five packages, always with the same version: `@apiglimpse/shared`, `middleware` (Express), `fastify`, `nestjs`, `next`. `shared` is only there because the others need it.
 
-One script does the work: [scripts/npm-packages.mjs](../scripts/npm-packages.mjs). In the repo the packages point at each other with `file:../shared`; the script turns that into real versions, so never publish from a package folder. It skips what npm already has, so it can be run again after an error. It stops if there is no `packages/LICENSE`.
+One script does the work: [scripts/npm-packages.mjs](../scripts/npm-packages.mjs). In the repo the packages point at each other with `file:../shared`; the script turns that into real versions, so never publish from a package folder. It skips what npm already has, so it can be run again after an error. `publish --dry-run` does everything except the publishing; any other extra word is refused. It stops if there is no `packages/LICENSE`.
 
 Try it without publishing:
 

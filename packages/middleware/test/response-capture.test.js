@@ -193,20 +193,23 @@ describe('Express apiSensor response capture', () => {
     );
   });
 
-  it('skips oversized JSON via res.end (large body cap)', async () => {
-    const big = `{"x":"${'a'.repeat(70 * 1024)}"}`;
+  it('reads up to 1 MB of JSON, and of more only the beginning', async () => {
+    const rows = (n) => JSON.stringify(Array.from({ length: n }, (_, i) => ({ id: i, email: `ann${i}@example.com` })));
     await withApp(
       (app) => {
-        app.get('/big', (_req, res) => {
+        app.get('/big/:n', (req, res) => {
           res.setHeader('Content-Type', 'application/json');
-          res.end(big);
+          res.end(rows(Number(req.params.n)));
         });
       },
       async ({ request }) => {
-        const { res, sample } = await request('GET', '/big');
-        assert.equal(res.status, 200);
-        assert.equal(sample.responseBodyCaptured, false);
-        assert.equal(sample.response.bodyShape, null);
+        for (const n of [10, 3000, 50_000]) {
+          const { res, sample } = await request('GET', `/big/${n}`);
+          assert.equal(res.status, 200);
+          assert.equal(sample.responseBodyCaptured, true);
+          assert.equal(sample.response.bodyShape.items[0].properties.email.format, 'email');
+          assert.equal(Boolean(sample.response.bodyShape.partly), n > 10);
+        }
       },
     );
   });

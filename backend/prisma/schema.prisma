@@ -417,6 +417,14 @@ model EndpointAnswerDay {
   other         Int       @default(0)
   /// Status 400 or higher, refusals included
   errors        Int       @default(0)
+  /// 2xx answers we could not look into: a stream, a CSV
+  unread        Int       @default(0)
+  /// 2xx answers of which only the beginning was read
+  partly        Int       @default(0)
+  /// How often someone got in right after another was refused (packages/shared/src/turns.js)
+  turns         Int       @default(0)
+  /// The last of these answers was a refusal
+  endsRefused   Boolean   @default(false)
   firstOkAt     DateTime?
   lastOkAt      DateTime?
   lastRefusedAt DateTime?

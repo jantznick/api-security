@@ -22,9 +22,11 @@ test('being refused without a sign-in does not count as open', () => {
   assert.deepEqual(seen(['none', 401]).authModes, []);
 });
 
+const withoutStretch = (answers) => answers.map(({ stretch, ...counts }) => counts);
+
 test('answers are counted per kind of sign-in and result', () => {
   assert.deepEqual(
-    seen(['bearer', 200], ['bearer', 201], ['none', 401], ['none', 403], ['none', 500], ['none', 302], ['api_key', 200], ['smoke-signal', 200], [undefined, 200]).answers,
+    withoutStretch(seen(['bearer', 200], ['bearer', 201], ['none', 401], ['none', 403], ['none', 500], ['none', 302], ['api_key', 200], ['smoke-signal', 200], [undefined, 200]).answers),
     [
       { signIn: 'bearer', ok: 2, errors: 0 },
       { signIn: 'none', refused: 2, other: 2, errors: 3 },
@@ -32,6 +34,41 @@ test('answers are counted per kind of sign-in and result', () => {
       { signIn: 'unsure', ok: 2, errors: 0 },
     ],
   );
+});
+
+test('how often someone got in right after a refusal is counted, also over batches', () => {
+  const turns = (...stretches) => {
+    const agg = new InventoryAggregator();
+    let undelivered = null;
+    for (const statuses of stretches) {
+      for (const status of statuses) agg.ingestSample({ method: 'GET', path: '/x', statusCode: status, authObserved: 'none' });
+      if (undelivered) agg.requeue(undelivered);
+      undelivered = agg.drain();
+    }
+    return undelivered.endpoints[0].answers[0].stretch.turns;
+  };
+  assert.equal(turns([401, 401, 401, 200, 200]), 0, 'first locked, then open');
+  assert.equal(turns([200, 401, 401, 200]), 1, 'fixed and broken again');
+  assert.equal(turns([200, 401, 200, 403, 200, 404, 200]), 2);
+  assert.equal(turns([200, 401], [200, 401], [200]), 2);
+  assert.equal(turns([200], [401], [401, 200]), 1);
+  assert.equal(turns([401], [200]), 0);
+});
+
+test('a good answer that nobody could look into is counted', () => {
+  const read = (contentType, captured, bodyShape = null, statusCode = 200) => {
+    const agg = new InventoryAggregator();
+    agg.ingestSample({ method: 'GET', path: '/x', statusCode, authObserved: 'none', responseBodyCaptured: captured, response: { contentType, bodyShape } });
+    const [{ unread, partly }] = agg.drain().endpoints[0].answers;
+    return unread ? 'unread' : partly ? 'partly' : '';
+  };
+  assert.equal(read('text/csv', false), 'unread');
+  assert.equal(read('application/json', false), 'unread', 'a stream');
+  assert.equal(read('application/json', true, { type: 'array', items: [], partly: true }), 'partly');
+  assert.equal(read('application/json', true, { type: 'array', items: [] }), '');
+  assert.equal(read('text/html', false), '');
+  assert.equal(read(null, false), '', 'nothing in it');
+  assert.equal(read('text/csv', false, null, 404), '');
 });
 
 const text = (format) => ({ type: 'string', ...(format ? { format } : {}) });
@@ -86,7 +123,7 @@ test('a batch that could not be delivered is counted once, together with newer o
   assert.equal(edges.length, 0);
   assert.equal(endpoints.length, 1);
   assert.deepEqual([endpoints[0].hitCount, endpoints[0].statusCodes], [3, { 200: 2, 500: 1 }]);
-  assert.deepEqual(endpoints[0].answers, [{ signIn: 'none', ok: 2, errors: 0 }, { signIn: 'bearer', other: 1, errors: 1 }]);
+  assert.deepEqual(withoutStretch(endpoints[0].answers), [{ signIn: 'none', ok: 2, errors: 0 }, { signIn: 'bearer', other: 1, errors: 1 }]);
   assert.deepEqual(endpoints[0].fields.map((f) => [f.fieldPath, f.notSignedIn ?? 0, f.inErrors ?? 0]), [
     ['response.body.email', 2, 0],
     ['response.body.stack', 0, 1],
@@ -99,11 +136,11 @@ const categories = (name, type = 'string', format) =>
 test('field names: what counts and what only sounds like it', () => {
   for (const [want, ...names] of [
     ['password', 'password', 'userPassword', 'password_hash', 'pwd'],
-    ['secret', 'clientSecret', 'api_key', 'privateKey'],
+    ['secret', 'clientSecret', 'api_key', 'privateKey', 'resetToken', 'cvv', 'otp'],
     ['ssn', 'ssn', 'social_security'],
-    ['card', 'cardNumber', 'cvv', 'cardPan', 'pan'],
+    ['card', 'cardNumber', 'cardPan', 'pan'],
     ['phone', 'phone', 'driverPhone', 'mobile'],
-    ['token', 'token', 'accessToken', 'resetToken'],
+    ['token', 'token', 'accessToken'],
     ['pii', 'dateOfBirth', 'dob', 'street', 'address', 'shipping_address', 'postalCode'],
   ]) {
     for (const name of names) assert.deepEqual(categories(name), [want], name);
@@ -117,6 +154,19 @@ test('field names: what counts and what only sounds like it', () => {
   assert.deepEqual(categories('address', 'null'), []);
   assert.deepEqual(categories('password', 'string', 'masked'), []);
   assert.deepEqual(categories('password', 'string', 'empty'), []);
+});
+
+const found = (shape) => detectSensitiveFields(shape).map((s) => `${s.fieldPath} ${s.category}`);
+
+test('what a field is also depends on what is around it and in it', () => {
+  assert.deepEqual(categories('password', 'string', 'other'), [], 'a label');
+  assert.deepEqual(categories('x', 'string', 'password'), ['password'], 'a hash');
+  assert.deepEqual(categories('x', 'string', 'secret'), ['secret'], 'a well-known kind of key');
+  assert.deepEqual(categories('ssn', 'integer', 'ssn'), ['ssn']);
+  assert.deepEqual(found(object({ errors: object({ password: text(), email: text() }), fieldErrors: object({ password: { type: 'array', items: [text()] } }) })), []);
+  assert.deepEqual(found(object({ '{password}': object({ value: text() }) })), ['body.{password}.value password']);
+  assert.deepEqual(found(object({ backup_codes: { type: 'array', items: [text()] } })), ['body.backup_codes[] secret']);
+  assert.deepEqual(found(object({ to: { type: 'array', items: [text('email')] } })), ['body.to[] email']);
 });
 
 test('ten digits are a phone, but not in a bank account number', () => {
@@ -171,7 +221,7 @@ test('a POST that brings a password is someone signing in, whatever the address 
   assert.equal(word('/api/entry', token, object({ name: text(), password: text() })), 'unsure');
   assert.equal(word('/api/entry', token, object({ variables: object({ passcode: text() }) })), 'unsure');
   assert.equal(word('/api/entry', token, object({ name: text(), hasPassword: { type: 'boolean' } })), 'none');
-  assert.equal(word('/api/customers/42', token, object({ password: text() })), 'none');
+  assert.equal(word('/api/customers/{id}', token, object({ password: text() })), 'none');
   const list = object({ rows: { type: 'array', items: [object({ email: text('email') })] } });
   assert.equal(word('/api/export', list, object({ password: text() })), 'none');
 });

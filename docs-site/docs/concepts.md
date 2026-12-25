@@ -15,9 +15,9 @@ API Glimpse stores **schemas, counters, and tags** — not long-lived raw reques
 
 - Connectors remove secrets (authorization, cookies, and similar) before data leaves your app
 - We sample response *shapes* (field names and types), not full payloads
-- Streaming responses, binary bodies, and oversized JSON are **not** captured
+- We read JSON answers up to 1 MB. Of a bigger one the Node connectors read the beginning; the others skip it. A stream, a CSV or another file is **not** looked at. The findings page says how many answers we couldn't read, or only partly
 - A connector sends up to 50 requests a second per copy of your app. If you have more, the rest is counted and the dashboard says how many weren't looked at
-- In very big answers we look at the first 2,000 things, up to 12 levels deep and 200 fields per object
+- In very big answers we look at 2,000 things, up to 12 levels deep and 200 fields per object. Of a long list the Node connectors take rows from the beginning to the end
 - Samples may include optional `responseBodyCaptured` so you can tell when a response schema came from a real body
 - Samples exist briefly for aggregation, then are discarded
 
@@ -31,13 +31,15 @@ A finding is a problem we saw in a real answer, with how often. It is the first 
 | Sign-in is missing sometimes | An endpoint that used to need sign-in and stopped, or that refuses some callers and lets others in |
 | A password, secret or card number in an answer | One successful answer, whoever got it |
 | Data can be changed without sign-in | Three successful POST, PUT, PATCH or DELETE calls without sign-in |
-| An old version is still in use | `/v1/orders` and `/v2/orders` both answer |
+| An old version is still in use | `/v1/orders` and `/v2/orders` both answer, or only the old one is open |
 | Error messages show your code | One JSON error with a field such as `stack` or `sqlMessage` |
 
 - Only the last 7 days count. A refusal (401 or 403) is good news and never a finding
-- Login, sign-up and password reset are left out of the sign-in checks. So are webhooks, carts and open forms for changes
+- Login, sign-up and password reset are left out of the sign-in checks. So are webhooks, carts for changes. An open form is only a low finding
+- Passwords and keys are found by the words in a field's name (`hashed_password`, `smtpPass`, `stripe_secret_key`), and by how a stored password or a well-known kind of key looks. Labels, form errors and masked values don't count
+- Of the numbers people are identified by, we only know US social security numbers
 - Each finding shows its proof as counts, and code for the fix in Express, Fastify, NestJS and Next.js
-- It closes by itself when real calls prove the fix, for example when a caller without sign-in gets a 401. It opens again when the problem comes back. Without traffic it stays open
+- It closes by itself when real calls prove the fix, for example when a caller without sign-in gets a 401. It opens again when the problem comes back, and closes again after the next fix. Where callers without sign-in are let in and refused in turns, it closes after you press **I fixed this**. Without traffic it stays open
 - Is it meant to be like that, or is it wrong? **Accept** it, with a reason
 
 "No findings" doesn't mean secure. We can't see endpoints that nobody calls, whether one customer can read another's data, or attacks.

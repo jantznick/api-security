@@ -45,18 +45,26 @@ router.get('/:serviceId/status', async (req, res) => {
   }
 });
 
-/** What the lists leave out, and why: pages that don't exist, and endpoints over the plan's limit. */
+/** What the lists leave out, and why: answers we couldn't read, pages that don't exist, and endpoints over the plan's limit. */
 async function notListed(service, used) {
   const lastWeek = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
   const total = (status) =>
     prisma.unmatchedDay.aggregate({ where: { serviceId: service.id, day: { gte: lastWeek }, status }, _sum: { count: true } });
-  const [unmatched, lost, unchecked] = await Promise.all([
+  const [read, unmatched, lost, unchecked] = await Promise.all([
+    prisma.endpointAnswerDay.aggregate({
+      where: { endpoint: { serviceId: service.id }, day: { gte: lastWeek } },
+      _sum: { ok: true, unread: true, partly: true },
+    }),
     total({ not: 'lost' }),
     total('lost'),
     prisma.uncheckedEndpoint.count({ where: { serviceId: service.id, lastSeenAt: { gte: lastWeek } } }),
   ]);
   const limit = service.endpointLimit || null;
-  return { unmatched: unmatched._sum.count ?? 0, lost: lost._sum.count ?? 0, limit, unchecked: limit && used >= limit ? unchecked : 0 };
+  const { ok, unread, partly } = read._sum;
+  return {
+    answers: { all: ok ?? 0, unread: unread ?? 0, partly: partly ?? 0 },
+    unmatched: unmatched._sum.count ?? 0, lost: lost._sum.count ?? 0, limit, unchecked: limit && used >= limit ? unchecked : 0,
+  };
 }
 
 router.get('/:serviceId/findings', async (req, res) => {

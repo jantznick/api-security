@@ -14,6 +14,7 @@ const contentType = (headers) => contentTypeToSend(headers['content-type'] || he
  *
  * @param {object} input
  * @param {string | null} [input.route] The app's own route, see pathToSend. The path itself is never sent.
+ * @param {boolean} [input.responseBodyPartly] Only the beginning of the answer was read, see readJson
  * @param {boolean} [input.responseBodyCaptured] When set, recorded on the sample
  *   so inventory can tell whether a response schema came from a captured body.
  *   Omitted from the payload when not provided (backward-compatible fixtures).
@@ -29,6 +30,7 @@ export function createSample({
   requestBody,
   responseBody,
   responseBodyCaptured,
+  responseBodyPartly = false,
   caller,
   authObserved = 'unsure',
   timestamp = new Date().toISOString(),
@@ -60,6 +62,7 @@ export function createSample({
     },
   };
 
+  if (responseBodyPartly && sample.response.bodyShape) sample.response.bodyShape.partly = true;
   if (typeof responseBodyCaptured === 'boolean') {
     sample.responseBodyCaptured = responseBodyCaptured;
   }

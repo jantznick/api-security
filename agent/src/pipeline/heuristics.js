@@ -2,9 +2,11 @@
  * What the fields in a body are, from their names and the formats the connector recognized.
  */
 
+import { secretKindOf } from '@apiglimpse/shared';
+
 /** Words in a field name: "driverPhone" -> "driver phone", "card_number" -> "card number". */
 const spaced = (name) =>
-  name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[^a-zA-Z0-9]+/g, ' ').trim().toLowerCase();
+  name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z])/g, '$1 $2').replace(/[^a-zA-Z0-9]+/g, ' ').trim().toLowerCase();
 
 /**
  * By name: only for a field that holds text or a number. `not` keeps out names that only sound like it.
@@ -12,10 +14,8 @@ const spaced = (name) =>
  * without that format is empty or something else.
  */
 const NAME_RULES = [
-  { re: /\bpass ?(word|wd)( hash)?$|\bpwd$/, category: 'password', severity: 'high', text: true },
-  { re: /\bsecret\b|\bapi ?key\b|\bprivate ?key\b/, category: 'secret', severity: 'high', text: true },
   { re: /\bssn\b|\bsocial security\b/, category: 'ssn', severity: 'high' },
-  { re: /\bcvv\b|\bcvc\b|\bcard number\b|\bcredit card$|\bpan$/, category: 'card', severity: 'high' },
+  { re: /\bcard number\b|\bcredit card$|\bpan$/, category: 'card', severity: 'high' },
   { re: /\bphone\b|\bmobile$|\btel\b/, category: 'phone', severity: 'medium' },
   {
     re: /\btoken$|\bjwt\b/,
@@ -40,7 +40,27 @@ const FORMAT_RULES = {
   ssn: { category: 'ssn', severity: 'high' },
   jwt: { category: 'jwt', severity: 'medium' },
   card: { category: 'card', severity: 'high' },
+  password: { category: 'password', severity: 'high' },
+  secret: { category: 'secret', severity: 'high' },
 };
+
+/** Texts about a field instead of the field: errors.password, labels.email. */
+const ABOUT_FIELDS =
+  /\b(errors?|violations?|validations?|issues|labels?|placeholders?|hints?|tooltips?|translations?|i18n|locales?|messages|rules|permissions)\b/;
+/** { "DB_PASSWORD": { "value": "..." } }: the name is one level up. */
+const VALUE_OF = new Set(['value', 'val', 'current', 'current value', 'raw', 'plaintext', 'plain text', 'raw value']);
+
+/** @returns {{ category: string, severity: string } | undefined} what a field is, by its name only */
+function ruleFor(name, child, around) {
+  if (around.some((one) => ABOUT_FIELDS.test(spaced(one)))) return undefined;
+  const isText = child?.type === 'string';
+  const isValue = isText || ['integer', 'number'].includes(child?.type);
+  const kind = isText ? secretKindOf(name) : isValue && secretKindOf(name) === 'code' ? 'code' : null;
+  if (kind) return { category: kind === 'password' ? 'password' : 'secret', severity: 'high' };
+  // hasPassword: true says something about a password, tokenCount: 3 about tokens.
+  const text = spaced(name);
+  return NAME_RULES.find((rule) => rule.re.test(text) && !rule.not?.test(text) && (rule.text ? isText : isValue));
+}
 
 /**
  * Digits can look like a phone, a card or a social security number by chance, unless the name says they
@@ -53,7 +73,7 @@ const MONEY_NAME = /\b(card|cc|pan|payment|credit|debit)\b/;
 /** The value looks like `category`, but its name says it is some other number. */
 function isOtherNumber(category, name) {
   // A tax id can be someone's social security number.
-  if (category === 'ssn' && /\btax\b/.test(name)) return false;
+  if (category === 'ssn' && /\b(tax|taxpayer|ssn|social|security|national|identity|identification|government|employee|member|person|patient|customer|student)\b/.test(name)) return false;
   if (category === 'phone' || category === 'ssn') return OTHER_NUMBER.test(name) || /\bnumber$/.test(name);
   return category === 'card' && OTHER_NUMBER.test(name) && !MONEY_NAME.test(name);
 }
@@ -89,8 +109,8 @@ const VALUE_RULES = [
   },
 ];
 
-/** The connector looked at the value: nothing in it to protect. */
-const NOTHING_IN_IT = new Set(['masked', 'empty']);
+/** The connector looked at the value: nothing in it to protect, or not what the name promises. */
+const NOTHING_IN_IT = new Set(['masked', 'empty', 'other']);
 
 /** Long numbers that are no card. Counted to tell a field of cards from a field of ids, never shown. */
 export const LONG_NUMBER = 'long_number';
@@ -99,46 +119,46 @@ export const LONG_NUMBER = 'long_number';
  * Walk a body shape and emit signal descriptors.
  * @returns {Array<{ type: string, fieldPath: string, category: string, severity: string, byValue: boolean }>}
  */
-export function detectSensitiveFields(shape, prefix = 'body') {
-  const signals = [];
-  if (!shape || typeof shape !== 'object') return signals;
+export function detectSensitiveFields(shape, prefix = 'body', names = []) {
+  if (!shape || typeof shape !== 'object') return [];
+  if (shape.type === 'object') {
+    return Object.entries(shape.properties || {}).flatMap(([key, child]) => detectSensitiveFields(child, `${prefix}.${key}`, [...names, key]));
+  }
+  // users[0].email and users[1].email are one field.
+  if (shape.type === 'array') return (shape.items || []).flatMap((item) => detectSensitiveFields(item, `${prefix}[]`, names));
+  return names.length ? describeField(shape, prefix, names) : [];
+}
 
-  if (shape.type === 'object' && shape.properties) {
-    for (const [key, child] of Object.entries(shape.properties)) {
-      const path = `${prefix}.${key}`;
-      const add = ({ category, severity }, byValue) =>
-        signals.push({ type: 'sensitive_field', fieldPath: path, category, severity, byValue });
-      const name = spaced(key);
-      const format = child?.format;
-      // `sent`: the caller had just sent this very value, so getting it back tells them nothing new.
-      // A password is the exception: no answer needs one.
-      const theirOwn = (category) => child?.sent === true && category !== 'password';
-      if (format === 'digits') signals.push({ type: LONG_NUMBER, fieldPath: path, category: LONG_NUMBER, severity: 'info', byValue: true });
-      if (!NOTHING_IN_IT.has(format)) {
-        const byValue =
-          (Object.hasOwn(FORMAT_RULES, format ?? '') && FORMAT_RULES[format]) ||
-          (child?.sample !== undefined && VALUE_RULES.find((rule) => rule.test(child.sample)));
-        const byName = NAME_RULES.find(
-          (rule) =>
-            rule.re.test(name) &&
-            !rule.not?.test(name) &&
-            // hasPassword: true says something about a password, tokenCount: 3 about tokens.
-            (rule.text ? child?.type === 'string' : ['string', 'integer', 'number'].includes(child?.type)),
-        );
-        const otherNumber = byValue && byName?.category !== byValue.category && isOtherNumber(byValue.category, name);
-        if (byValue && !otherNumber && !theirOwn(byValue.category)) add(byValue, true);
-        if (byName && byName.category !== byValue?.category && !theirOwn(byName.category)) add(byName, false);
-      }
-      signals.push(...detectSensitiveFields(child, path));
-    }
+function describeField(child, fieldPath, names) {
+  const { format } = child;
+  if (format === 'digits') return [{ type: LONG_NUMBER, fieldPath, category: LONG_NUMBER, severity: 'info', byValue: true }, ...byNameOnly()];
+  if (NOTHING_IN_IT.has(format)) return [];
+
+  // `sent`: the caller had just sent this very value, so getting it back tells them nothing new.
+  // A password is the exception: no answer needs one.
+  const isNews = ({ category }) => child.sent !== true || category === 'password';
+  const signal = ({ category, severity }, byValue) => ({ type: 'sensitive_field', fieldPath, category, severity, byValue });
+  function nameRule() {
+    const own = names.at(-1);
+    const around = names.slice(0, -1);
+    const isValueOf = VALUE_OF.has(spaced(own)) && around.length > 0;
+    return isValueOf ? ruleFor(around.at(-1), child, around.slice(0, -1)) : ruleFor(own, child, around);
+  }
+  function byNameOnly() {
+    const rule = nameRule();
+    return rule && isNews(rule) ? [signal(rule, false)] : [];
   }
 
-  if (shape.type === 'array' && Array.isArray(shape.items)) {
-    // users[0].email and users[1].email are one field.
-    for (const item of shape.items) signals.push(...detectSensitiveFields(item, `${prefix}[]`));
-  }
-
-  return signals;
+  const byValue =
+    (Object.hasOwn(FORMAT_RULES, format ?? '') && FORMAT_RULES[format]) ||
+    (child.sample !== undefined && VALUE_RULES.find((rule) => rule.test(child.sample)));
+  if (!byValue) return byNameOnly();
+  const byName = nameRule();
+  const otherNumber = byName?.category !== byValue.category && isOtherNumber(byValue.category, spaced(names.at(-1)));
+  return [
+    ...(!otherNumber && isNews(byValue) ? [signal(byValue, true)] : []),
+    ...(byName && byName.category !== byValue.category && isNews(byName) ? [signal(byName, false)] : []),
+  ];
 }
 
 /** What people prove who they are with. */
@@ -155,7 +175,7 @@ export function bringsCredential(shape, depth = 0) {
   );
 }
 
-const ERROR_DETAIL = /^(stack|stack_?trace|traceback|sql_?message|exception)$/i;
+const ERROR_DETAIL = /^(stack|stack_?trace|trace_?back|sql_?message|exception)$/i;
 
 /** Names of fields that show the app's own code in an error answer, such as "stack". */
 export function detectErrorDetails(shape, prefix = 'body') {

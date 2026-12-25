@@ -1,8 +1,8 @@
-import { createSample, createSender, observeSignIn, resolveSettings } from '@apiglimpse/shared';
+import { MAX_JSON_BYTES, createSample, createSender, observeSignIn, readJson, resolveSettings } from '@apiglimpse/shared';
 
 export const DEFAULTS = {
   /** Max bytes buffered for JSON request/response body shaping. */
-  maxBodyBytes: 64 * 1024,
+  maxBodyBytes: MAX_JSON_BYTES,
 };
 
 /**
@@ -46,20 +46,13 @@ export function createSampler(options = {}) {
 }
 
 /**
- * Parse a Buffer as JSON when content-type looks like JSON and size is within cap.
- * Returns undefined on binary / non-JSON / oversized bodies (shape skipped).
+ * Read a Buffer as JSON when the content type or the first byte says so.
+ * @param {boolean} [more] the body was longer than this
+ * @returns {{ value: unknown, partly: boolean } | undefined}
  */
-export function tryParseJsonBody(buf, contentType, maxBodyBytes) {
-  if (!buf || !Buffer.isBuffer(buf) || buf.length === 0) return undefined;
-  if (buf.length > maxBodyBytes) return undefined;
-  const ct = String(contentType || '').toLowerCase();
-  if (!ct.includes('json') && !ct.includes('javascript')) {
-    const first = buf[0];
-    if (first !== 0x7b /* { */ && first !== 0x5b /* [ */) return undefined;
-  }
-  try {
-    return JSON.parse(buf.toString('utf8'));
-  } catch {
-    return undefined;
-  }
+export function tryParseJsonBody(buf, contentType, more = false) {
+  if (!Buffer.isBuffer(buf) || buf.length === 0) return undefined;
+  const says = /json|javascript/i.test(String(contentType || ''));
+  if (!says && buf[0] !== 0x7b /* { */ && buf[0] !== 0x5b /* [ */) return undefined;
+  return readJson(buf, more);
 }

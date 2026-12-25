@@ -8,10 +8,14 @@ import { createRequire } from 'node:module';
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { InventoryAggregator } from '../../agent/src/pipeline/aggregate.js';
-import { checkEndpoint } from '../../packages/shared/src/index.js';
+import { checkEndpoint, newerVersion } from '../../packages/shared/src/index.js';
 import { apiSensor } from '../../packages/middleware/src/index.js';
 import * as firstCheck from './first-check.mjs';
 import * as newCases from './new-cases.mjs';
+import { asSet } from './cases.mjs';
+import * as secondCheck from './second-check.mjs';
+import * as secondNames from './second-check-names.mjs';
+import * as thirdCheck from './third-check.mjs';
 
 const require = createRequire(new URL('../../packages/middleware/package.json', import.meta.url));
 const express = require('express');
@@ -46,40 +50,51 @@ export async function resultsOf({ routes, calls }) {
   const now = new Date();
   const day = new Date(now.toISOString().slice(0, 10));
   const found = new Map();
-  for (const { answers, fields, ...endpoint } of collector.drain().endpoints) {
-    const list = checkEndpoint({
-      ...endpoint,
-      answers: answers.map((row) => ({ ...row, day, firstOkAt: row.ok ? now : null, lastOkAt: row.ok ? now : null, lastRefusedAt: row.refused ? now : null })),
-      fields: fields.map((row) => ({ ...row, day, lastAt: now })),
-    });
+  const endpoints = collector.drain().endpoints.map(({ answers, fields, ...endpoint }) => ({
+    ...endpoint,
+    answers: answers.map(({ stretch, ...row }) => ({ ...row, turns: stretch?.turns, day, firstOkAt: row.ok ? now : null, lastOkAt: row.ok ? now : null, lastRefusedAt: row.refused ? now : null })),
+    fields: fields.map((row) => ({ ...row, day, lastAt: now })),
+  }));
+  for (const endpoint of endpoints) {
+    const list = checkEndpoint(endpoint, now, newerVersion(endpoint, endpoints, now));
     found.set(endpoint.pathTemplate, [...(found.get(endpoint.pathTemplate) || []), ...list.map(({ severity, title }) => ({ severity, title }))]);
   }
   return found;
 }
 
-export function score(found, { harmless, leaks }) {
+const strong = (f) => f.severity !== 'low';
+
+/** A low finding, such as an open form, is no warning. mediumIsFine and lowerIsFine: see cases.mjs. */
+export function score(found, { harmless, leaks, mediumIsFine = [], lowerIsFine = [] }) {
   const of = (path) => {
     if (!found.has(path)) throw new Error(`${path} was never seen`);
     return found.get(path);
   };
+  const isHigh = (path) => of(path).some((f) => f.severity === 'high');
   return {
-    harmless: harmless.length,
-    warned: harmless.filter((path) => of(path).length),
-    wrongHigh: harmless.filter((path) => of(path).some((f) => f.severity === 'high')),
+    harmless: harmless.length + mediumIsFine.length,
+    warned: harmless.filter((path) => of(path).some(strong)),
+    wrongHigh: [...harmless, ...mediumIsFine].filter(isHigh),
     leaks: leaks.length,
     missed: leaks.filter((path) => !of(path).length),
-    notHigh: leaks.filter((path) => of(path).length && !of(path).some((f) => f.severity === 'high')),
+    notHigh: leaks.filter((path) => of(path).length && !isHigh(path) && !lowerIsFine.includes(path)),
   };
 }
 
-export const SETS = { 'first check': firstCheck, 'new cases': newCases };
+export const SETS = {
+  'first check': firstCheck,
+  'new cases': newCases,
+  'second check': asSet(secondCheck),
+  'second check, names': asSet(secondNames),
+  'third check': asSet(thirdCheck),
+};
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   for (const [name, set] of Object.entries(SETS)) {
     const found = await resultsOf(set);
     const s = score(found, set);
-    console.log(`${name}: ${s.harmless} harmless, ${s.warned.length} with a warning, ${s.wrongHigh.length} of them high. ${s.leaks} leaks, ${s.missed.length} missed, ${s.notHigh.length} below high.`);
-    for (const path of s.warned) console.log('  harmless', path, found.get(path).map((f) => `[${f.severity}] ${f.title}`).join(' | '));
+    console.log(`${name}: ${s.harmless} harmless, ${s.warned.length} with a wrong warning, ${s.wrongHigh.length} high. ${s.leaks} leaks, ${s.missed.length} missed, ${s.notHigh.length} below high.`);
+    for (const path of new Set([...s.wrongHigh, ...s.warned])) console.log('  harmless', path, found.get(path).map((f) => `[${f.severity}] ${f.title}`).join(' | '));
     for (const path of s.missed) console.log('  MISSED  ', path);
     for (const path of s.notHigh) console.log('  lower   ', path, found.get(path).map((f) => `[${f.severity}] ${f.title}`).join(' | '));
   }

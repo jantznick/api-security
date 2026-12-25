@@ -2,7 +2,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CHECKS, checkEndpoint, countForCheck, isSignInEndpoint, newerVersion, nextFinding, plainText, signInWentMissing, visibleFindings,
+  CHECKS, byHarm, checkEndpoint, countForCheck, isSignInEndpoint, newerVersion, nextFinding, plainText, signInWentMissing, visibleFindings,
 } from '../src/index.js';
 
 const HOUR = 3_600_000;
@@ -11,8 +11,8 @@ const at = (hoursAgo) => new Date(NOW - hoursAgo * HOUR);
 const dayOf = (hoursAgo) => new Date(`${at(hoursAgo).toISOString().slice(0, 10)}T00:00:00Z`);
 
 /** answers('none', { ok: 3 }, hoursAgo) */
-const answers = (signIn, { ok = 0, refused = 0, other = 0 } = {}, from = 2, until = from) => ({
-  day: dayOf(from), signIn, ok, refused, other, errors: refused,
+const answers = (signIn, { ok = 0, refused = 0, other = 0, turns = 0 } = {}, from = 2, until = from) => ({
+  day: dayOf(from), signIn, ok, refused, other, turns, errors: refused,
   firstOkAt: ok ? at(from) : null, lastOkAt: ok ? at(until) : null, lastRefusedAt: refused ? at(until) : null,
 });
 const field = (name, category, { none = 0, signedIn = 0, unsure = 0, byValue = true, inErrors = 0, ago = 2 } = {}) => ({
@@ -94,12 +94,26 @@ describe('reports', () => {
     assert.deepEqual(check('GET /api/orders/{id}', signedIn, [field('card_number', 'card', { signedIn: 8, byValue: false })]), []);
   });
 
+  it('a password or key, but not where the app shows its own texts or someone their own new secret', () => {
+    const rows = [answers('bearer', { ok: 8 })];
+    const one = (name, path, category) => check(name, rows, [field(path, category, { signedIn: 8, byValue: false })]);
+    assert.deepEqual(one('GET /locales/{lang}', 'login.password', 'password'), []);
+    for (const [name, path] of [['GET /api/2fa/setup', 'secret'], ['POST /api/keys', 'api_key'], ['POST /api/mfa/enable', 'backup_codes[]'], ['POST /auth/verify-code', 'reset_token']]) assert.deepEqual(one(name, path, 'secret'), [], name);
+    for (const [name, path] of [['GET /api/keys', 'api_key'], ['POST /api/send-otp', 'otp'], ['POST /api/forgot-password', 'resetToken'], ['POST /api/users/search', 'secret'], ['GET /api/integrations', 'stripeSecretKey']]) {
+      const listed = path === 'secret' ? '[].secret' : path;
+      const rowsOf = [{ ...field('x', 'secret', { signedIn: 8, byValue: false }), fieldPath: listed.startsWith('[') ? `response.body${listed}` : `response.body.${listed}` }];
+      assert.deepEqual(check(name, rows, rowsOf), [`${SECRET} high`], name);
+    }
+    assert.deepEqual(one('GET /api/config', 'apiKey', 'secret'), [`${SECRET} medium`], 'maybe made for browsers');
+  });
+
   it('changes without sign-in', () => {
     const open = [answers('none', { ok: 9 })];
     assert.deepEqual(check('DELETE /api/orders/{id}', open), [`${CHANGE} high`]);
     assert.deepEqual(check('DELETE /api/events/{id}', open), [`${CHANGE} high`]);
     assert.deepEqual(check('POST /api/admin/jobs', open), [`${CHANGE} high`]);
-    assert.deepEqual(check('POST /api/orders', open), [`${CHANGE} medium`]);
+    assert.deepEqual(check('POST /api/orders', open), [`${CHANGE} low`], 'an open form');
+    for (const name of ['PATCH /store/carts/{id}/items/{item}', 'PUT /api/baskets/{id}', 'PATCH /api/checkouts/{id}', 'DELETE /cart/{id}']) assert.deepEqual(check(name, open), []);
   });
 
   it('the same cause once', () =>
@@ -197,7 +211,8 @@ describe('a finding we know', () => {
     assert.deepEqual([cleanAnswers, cleanFrom, status], [0, null, undefined]);
   });
   it('where some are refused all along, a refusal is only proof after "I fixed this"', () => {
-    assert.equal(next({ cleanRefused: 1 }, { bad: 1 }, { finding }).alsoRefuses, true);
+    assert.equal(next({ cleanRefused: 1 }, { bad: 1 }, { finding: { ...finding, alsoRefuses: true } }).alsoRefuses, true);
+    assert.equal(next({ alsoRefuses: true, cleanRefused: 1 }, { bad: 1 }, { finding: { ...finding, alsoRefuses: false } }).alsoRefuses, false, 'fixed and broken again');
     assert.equal(next({ alsoRefuses: true }, { refused: 1 }).status, undefined);
     assert.equal(next({ alsoRefuses: true, status: 'checking', markedAt: at(1) }, { refused: 1 }).status, 'fixed');
   });
@@ -261,11 +276,18 @@ describe('is careful when', () => {
   const open = [answers('none', { ok: 9 })];
 
   it('others were refused: those who got in may have shown something we do not know', () => {
-    const some = [answers('none', { ok: 9, refused: 4 })];
+    const some = [answers('none', { ok: 9, refused: 4, turns: 3 })];
     const ssn = [field('ssn', 'ssn', { none: 9 })];
     assert.deepEqual(check('GET /api/customers/{id}', some, ssn), [`${DATA} medium`]);
-    assert.deepEqual(check('DELETE /api/orders/{id}', [answers('none', { ok: 9, refused: 2 })]), [`${CHANGE} medium`]);
-    assert.deepEqual(check('GET /api/customers/{id}', [answers('none', { ok: 90, refused: 4 })], ssn), [`${DATA} high`]);
+    assert.deepEqual(check('DELETE /api/orders/{id}', [answers('none', { ok: 9, refused: 2, turns: 3 })]), [`${CHANGE} medium`]);
+    assert.deepEqual(check('GET /api/customers/{id}', [answers('none', { ok: 90, refused: 4, turns: 4 })], ssn), [`${DATA} high`]);
+  });
+
+  it('it was fixed and came back: a sign-in that broke, not a check we do not know', () => {
+    const ssn = [field('ssn', 'ssn', { none: 9 })];
+    for (const turns of [0, 1, 2]) {
+      assert.deepEqual(check('GET /api/customers/{id}', [answers('none', { ok: 9, refused: 40, turns })], ssn), [`${DATA} high`]);
+    }
   });
 
   it('contact details may belong to a business', () => {
@@ -321,6 +343,12 @@ describe('a sign-in went missing', () => {
     assert.equal(missing(signedIn, answers('none', { ok: 9 }, 30, 26), answers('none', { ok: 9 }, 6)), at(30).toISOString());
     assert.equal(missing(answers('none', { ok: 5 }, 61, 41), signedIn, answers('none', { ok: 5 }, 30), answers('none', { ok: 5 }, 6)), null);
   });
+});
+
+it('what does most harm comes first', () => {
+  const of = (check_, kinds = [], severity = 'high') => ({ check: check_, kinds, severity });
+  const list = [of('old_version'), of(DATA, ['email']), of(SECRET, ['a password field']), of(DATA, ['email', 'social security number']), of(DATA, ['card number'], 'medium')];
+  assert.deepEqual(list.sort(byHarm).map((f) => f.kinds.at(-1)), ['social security number', 'a password field', 'email', undefined, 'card number']);
 });
 
 it('knows where people sign in', () => {

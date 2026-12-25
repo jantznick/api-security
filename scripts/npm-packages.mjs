@@ -68,8 +68,9 @@ function isPublished(name, version) {
   }
 }
 
-function publish() {
-  if (!existsSync(LICENSE)) fail('There is no packages/LICENSE yet. The packages say MIT, so it goes in first.');
+/** @param {boolean} [dryRun] everything except the publishing itself: npm only says what it would do */
+function publish(dryRun = false) {
+  if (!existsSync(LICENSE)) (dryRun ? console.warn : fail)('There is no packages/LICENSE yet. The packages say MIT, so it goes in first.');
   const version = commonVersion();
   const files = pack(mkdtempSync(join(tmpdir(), 'npm-publish-')));
   NAMES.forEach((name, i) => {
@@ -77,15 +78,19 @@ function publish() {
       console.log(`@apiglimpse/${name}@${version} is there already`);
       return;
     }
-    execFileSync('npm', ['publish', files[i], '--access', 'public'], { stdio: 'inherit' });
+    execFileSync('npm', ['publish', files[i], '--access', 'public', ...(dryRun ? ['--dry-run'] : [])], { stdio: 'inherit' });
   });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [command, value] = process.argv.slice(2);
-  if (command === 'pack' && value) console.log(pack(value).join('\n'));
-  else if (command === 'publish') publish();
-  else if (command === 'version' && /^\d+\.\d+\.\d+$/.test(value || '')) {
+  const args = process.argv.slice(2);
+  const [command, value] = args;
+  /** One word too many can be a wish we don't know, such as --dry. Publishing can't be undone. */
+  const exactly = (...words) => args.join(' ') === words.join(' ');
+  if (command === 'pack' && value && !value.startsWith('-') && args.length === 2) console.log(pack(value).join('\n'));
+  else if (exactly('publish')) publish();
+  else if (exactly('publish', '--dry-run')) publish(true);
+  else if (command === 'version' && args.length === 2 && /^\d+\.\d+\.\d+$/.test(value || '')) {
     for (const name of NAMES) write(manifest(name), { ...read(manifest(name)), version: value });
-  } else fail('Use: version 0.1.1 | pack <folder> | publish');
+  } else fail('Use: version 0.1.1 | pack <folder> | publish | publish --dry-run');
 }

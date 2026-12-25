@@ -115,13 +115,13 @@ it('gives the right result for the cases in the product definition', async () =>
   const object = (properties) => ({ type: 'object', properties });
   const calls = {
     'GET /api/admin/users': [['none', 401, null]],
-    'GET /api/customers/7': [['none', 200, object({ ssn: text('ssn') })], ['bearer', 200, object({ ssn: text('ssn') })]],
+    'GET /api/customers/{id}': [['none', 200, object({ ssn: text('ssn') })], ['bearer', 200, object({ ssn: text('ssn') })]],
     'POST /api/auth/login': [['none', 200, object({ token: text('jwt'), email: text('email') })], ['none', 401, null]],
     'GET /api/products': [['none', 200, object({ name: text() })], ['cookie', 200, object({ name: text() })]],
     'GET /api/me': [['bearer', 200, object({ hasPassword: { type: 'boolean' } })]],
     'POST /api/checkout': [['none', 200, object({ status: text() }), object({ cardNumber: text('card') })]],
     'POST /api/webhooks/billing': [['none', 200, object({ received: { type: 'boolean' } })]],
-    'PUT /api/profile/7': [['api_key', 200, null], ['basic', 200, null], ['unsure', 200, null]],
+    'PUT /api/profile/{id}': [['api_key', 200, null], ['basic', 200, null], ['unsure', 200, null]],
   };
   const collector = new InventoryAggregator();
   for (const [name, answers] of Object.entries(calls)) {
@@ -133,7 +133,7 @@ it('gives the right result for the cases in the product definition', async () =>
     }
   }
   await upsert(collector.drain());
-  const paths = [...Object.keys(calls)].map((name) => name.split(' ')[1].replace('/7', '/{id}'));
+  const paths = [...Object.keys(calls)].map((name) => name.split(' ')[1]);
   assert.equal(await prisma.endpoint.count({ where: { serviceId: service.id, pathTemplate: { in: paths } } }), paths.length);
   const found = await prisma.finding.findMany({ where: { serviceId: service.id, endpoint: { pathTemplate: { in: paths } } } });
   assert.deepEqual(found.map((f) => [f.severity, f.title]), [['high', 'GET /api/customers/{id} gives out social security number without sign-in']]);
@@ -170,10 +170,43 @@ it('a finding opens, closes with a 401, comes back, and is told once', async () 
 
   await upsert({ endpoints: [gaveOut(path, 'email', 1)] });
   const again = await findingOf(path, 'data_without_sign_in');
-  assert.deepEqual([again.status, again.timesOpened, again.alsoRefuses], ['open', 2, true]);
+  assert.deepEqual([again.status, again.severity, again.timesOpened, again.alsoRefuses], ['open', 'high', 2, false]);
   assert.deepEqual(again.changes.map((c) => c.to), ['open', 'fixed', 'open']);
   await answered(path, 'none', { refused: 1 });
-  assert.equal((await findingOf(path, 'data_without_sign_in')).status, 'open', 'a refusal was no proof before');
+  assert.equal((await findingOf(path, 'data_without_sign_in')).status, 'fixed', 'the second fix closes it, too');
+});
+
+it('fixed and broken again stays high; let in and refused in turns is medium, and one refusal is no proof', async () => {
+  const people = { type: 'object', properties: { ssn: { type: 'string', format: 'ssn' } } };
+  /** Each word is one batch: "o" got the data, "r" was refused. */
+  const visits = async (path, ...batches) => {
+    for (const batch of batches) {
+      const collector = new InventoryAggregator();
+      for (const one of batch) {
+        collector.ingestSample({ method: 'GET', path, statusCode: one === 'o' ? 200 : 401, authObserved: 'none', responseBodyCaptured: true, response: { bodyShape: one === 'o' ? people : null } });
+      }
+      await upsert(collector.drain());
+    }
+    const { status, severity } = await findingOf(path, 'data_without_sign_in');
+    return `${severity} ${status}`;
+  };
+  assert.equal(await visits('/api/claims/{id}', 'ooo', 'rrrrrr'), 'high fixed');
+  assert.equal(await visits('/api/claims/{id}', 'ooo'), 'high open');
+  assert.equal(await visits('/api/claims/{id}', 'rr'), 'high fixed');
+  assert.equal(await visits('/api/locked-first/{id}', 'rrr', 'rr', 'ooooo'), 'high open');
+  assert.equal(await visits('/api/tokens-we-do-not-know/{id}', 'oorooro', 'oroo'), 'medium open');
+  assert.equal(await visits('/api/tokens-we-do-not-know/{id}', 'r'), 'medium open');
+});
+
+it('counts good answers nobody could read', async () => {
+  const collector = new InventoryAggregator();
+  for (const contentType of ['text/csv', 'text/csv', 'text/html']) {
+    collector.ingestSample({ method: 'GET', path: '/api/export', statusCode: 200, authObserved: 'none', responseBodyCaptured: false, response: { contentType, bodyShape: null } });
+  }
+  await upsert(collector.drain());
+  const { id } = await endpointAt('/api/export');
+  const [{ unread, partly }] = await prisma.endpointAnswerDay.findMany({ where: { endpointId: id } });
+  assert.deepEqual([unread, partly], [2, 0]);
 });
 
 it('accepted stays accepted until a new kind of field is given out', async () => {
@@ -229,7 +262,7 @@ it('keeps a field that was seen once', async () => {
   const text = { type: 'string' };
   const answer = (body) => {
     const collector = new InventoryAggregator();
-    collector.ingestSample({ method: 'GET', path: '/api/carts/7', statusCode: 200, authObserved: 'bearer', response: { bodyShape: body } });
+    collector.ingestSample({ method: 'GET', path: '/api/carts/{id}', statusCode: 200, authObserved: 'bearer', response: { bodyShape: body } });
     return upsert(collector.drain());
   };
   const object = (properties) => ({ type: 'object', properties });
@@ -254,7 +287,7 @@ it('pages that do not exist are one total, not endpoints', async () => {
   assert.equal(await prisma.trafficEdge.count({ where: { serviceId: service.id, callerKey: 'svc:bot' } }), 0);
 
   // "Not found" on an endpoint that is there still counts for it.
-  call('/api/carts/8', 404);
+  call('/api/carts/{id}', 404);
   await upsert(collector.drain());
   assert.deepEqual((await endpointAt('/api/carts/{id}')).statusCodes, { 200: 2, 404: 1 });
   assert.equal((await totals()).at(-1).count, 5);

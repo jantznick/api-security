@@ -13,7 +13,7 @@ const fixture = JSON.parse(
 describe('tryParseJsonBody', () => {
   it('parses JSON when content-type is application/json', () => {
     const buf = Buffer.from(JSON.stringify({ email: 'a@b.com' }));
-    const out = tryParseJsonBody(buf, 'application/json', 65536);
+    const out = tryParseJsonBody(buf, 'application/json')?.value;
     assert.deepEqual(out, { email: 'a@b.com' });
   });
 
@@ -24,7 +24,7 @@ describe('tryParseJsonBody', () => {
 
   it('returns undefined for non-JSON binary', () => {
     const buf = Buffer.from([0x00, 0x01, 0xff]);
-    assert.equal(tryParseJsonBody(buf, 'application/octet-stream', 65536), undefined);
+    assert.equal(tryParseJsonBody(buf, 'application/octet-stream'), undefined);
   });
 });
 

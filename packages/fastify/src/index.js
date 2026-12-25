@@ -1,16 +1,11 @@
-import { createSample, createSender, observeSignIn, resolveCallerHints, resolveSettings, routeTemplate } from '@apiglimpse/shared';
-
-/** Max bytes we will attempt to parse from onSend string/Buffer payloads. */
-const MAX_RESPONSE_CAPTURE_BYTES = 64 * 1024;
+import { createSample, createSender, observeSignIn, readJson, resolveCallerHints, resolveSettings, routeTemplate } from '@apiglimpse/shared';
 
 const kSkip = Symbol('apiglimpse.skip');
 const kStart = Symbol('apiglimpse.start');
 const kResponseBody = Symbol('apiglimpse.responseBody');
 
 function isJsonContentType(contentType) {
-  return String(contentType || '')
-    .toLowerCase()
-    .includes('application/json');
+  return /[/+]json\b/i.test(String(contentType || ''));
 }
 
 /**
@@ -37,40 +32,13 @@ export function apiSensor(options = {}) {
   const sender = createSender(cfg);
   sender.start();
 
-  function parseResponsePayload(payload, contentType) {
-    if (payload === undefined || payload === null) return undefined;
-    try {
-      if (typeof payload === 'string') {
-        if (!payload || Buffer.byteLength(payload, 'utf8') > MAX_RESPONSE_CAPTURE_BYTES) {
-          return undefined;
-        }
-        try {
-          const parsed = JSON.parse(payload);
-          // JSON null is not a useful response shape for inventory
-          return parsed === null ? undefined : parsed;
-        } catch {
-          return undefined;
-        }
-      }
-      if (Buffer.isBuffer(payload)) {
-        // Only attempt Buffer JSON when Content-Type is JSON; skip binary.
-        if (!isJsonContentType(contentType)) return undefined;
-        if (payload.length > MAX_RESPONSE_CAPTURE_BYTES) return undefined;
-        try {
-          return JSON.parse(payload.toString('utf8'));
-        } catch {
-          return undefined;
-        }
-      }
-      if (typeof payload === 'object') {
-        // Skip streams / readable-like payloads
-        if (typeof payload.pipe === 'function') return undefined;
-        return payload;
-      }
-    } catch {
-      /* ignore */
-    }
-    return undefined;
+  /** @returns {{ value: unknown, partly: boolean } | undefined} */
+  function readPayload(payload, contentType) {
+    if (typeof payload === 'string') return readJson(payload);
+    // Bytes can be anything; a stream belongs to the app.
+    if (Buffer.isBuffer(payload)) return isJsonContentType(contentType) ? readJson(payload) : undefined;
+    if (!payload || typeof payload !== 'object' || typeof payload.pipe === 'function') return undefined;
+    return { value: payload, partly: false };
   }
 
   async function apiSensorPlugin(fastify) {
@@ -94,7 +62,7 @@ export function apiSensor(options = {}) {
             reply.getHeader?.('content-type') ||
             reply.getHeader?.('Content-Type') ||
             '';
-          request[kResponseBody] = parseResponsePayload(payload, ct);
+          request[kResponseBody] = readPayload(payload, ct);
         }
       } catch {
         /* fail-open */
@@ -109,10 +77,8 @@ export function apiSensor(options = {}) {
         const requestBody =
           request.body && typeof request.body === 'object' ? request.body : undefined;
 
-        const rawResponseBody = request[kResponseBody];
-        // null / undefined → no JSON shape (empty 204, Fastify null payload, etc.)
-        const responseBodyCaptured = rawResponseBody !== undefined && rawResponseBody !== null;
-        const responseBody = responseBodyCaptured ? rawResponseBody : undefined;
+        // Nothing: an empty 204, a stream, a file.
+        const read = request[kResponseBody];
 
         const sample = createSample({
           method: request.method,
@@ -123,8 +89,9 @@ export function apiSensor(options = {}) {
           requestHeaders: request.headers || {},
           responseHeaders: reply.getHeaders?.() || {},
           requestBody,
-          responseBody,
-          responseBodyCaptured,
+          responseBody: read?.value,
+          responseBodyCaptured: read !== undefined,
+          responseBodyPartly: read?.partly,
           caller: resolveCallerHints({
             headers: request.headers || {},
             callers: cfg.callers,
