@@ -60,7 +60,7 @@ Detail: [LAUNCH_NEXT.md](./LAUNCH_NEXT.md) §1.
 
 **Why:** You edit plans, assign plans, and see sales leads in `/admin`.
 
-1. [ ] Railway → **core** → `ADMIN_EMAIL` = your exact login email (e.g. `thenickjantz@gmail.com`)
+1. [ ] Railway → **core** → `ADMIN_EMAIL` = your exact login email (e.g. `admin@example.com`)
 2. [ ] Redeploy / sign out and in at `https://app.apiglimpse.com`
 3. [ ] Confirm **Admin** appears in nav → `https://app.apiglimpse.com/admin`
 
