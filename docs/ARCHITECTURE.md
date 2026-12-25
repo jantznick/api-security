@@ -78,8 +78,8 @@ No raw traffic to disk or DB. Debug ring only when `NODE_ENV !== production` and
 
 | Boundary | Auth |
 | --- | --- |
-| Middleware → Agent | Project API key (`X-API-Key`) — validated before accept |
-| Agent → Ingest introspect/upsert | Same project API key |
+| Middleware → Agent | Service API key (`X-API-Key`) — validated before accept |
+| Agent → Ingest introspect/upsert | Same service API key |
 | Browser → Core | Session cookie |
 | Ingest | Not exposed publicly in prod |
 

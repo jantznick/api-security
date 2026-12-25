@@ -26,7 +26,7 @@ curl -s http://localhost:8080/health
 # {"status":"ok"}
 ```
 
-> Agent accepts samples only with a valid project API key (step 5). Without it, batches get `401`.
+> Agent accepts samples only with a valid service API key (step 5). Without it, batches get `401`.
 
 ## 2. Install dependencies
 

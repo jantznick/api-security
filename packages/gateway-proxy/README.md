@@ -20,7 +20,7 @@ cd packages/gateway-proxy
 npm install
 
 API_SENSOR_UPSTREAM=http://127.0.0.1:3000 \
-API_SENSOR_KEY=ask_YOUR_PROJECT_KEY \
+API_SENSOR_KEY=ask_YOUR_SERVICE_KEY \
 npm start
 ```
 

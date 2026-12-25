@@ -167,7 +167,7 @@ Path: `GET /api/health`. Note the public URL → Render `VITE_API_URL`.
 | `NODE_ENV` | `production` |
 | `INGEST_URL` | `http://ingest.railway.internal:<port>` (match ingest listen port) |
 | `AGENT_DEBUG_BUFFER` | unset / `false` |
-| Optional | `AGENT_RATE_MAX`, `AGENT_RATE_WINDOW_MS`, `AGENT_BODY_LIMIT` |
+| Optional | `AGENT_RATE_LIMIT_MAX`, `AGENT_RATE_LIMIT_WINDOW_MS`. The size of a message is fixed at 2 MB |
 
 Healthcheck:
 
@@ -293,7 +293,7 @@ npm view @apiglimpse/middleware version
 npm view @apiglimpse/fastify version
 ```
 
-Then follow CONNECTOR_PUBLISH for **PyPI** (`apiglimpse`) and **Go** (`connectors/go/v0.1.0` git tag).
+Then follow [CONNECTOR_PUBLISH.md](./CONNECTOR_PUBLISH.md) for **PyPI** (`apiglimpse`) and **Go** (`connectors/go/v0.1.0` git tag).
 
 ---
 

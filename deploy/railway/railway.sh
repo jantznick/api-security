@@ -116,7 +116,7 @@ setup() {
   have_var SESSION_SECRET || put SESSION_SECRET "$(openssl rand -hex 32)"
   have_var PREVIEW_TOKEN || put PREVIEW_TOKEN "$(openssl rand -hex 24)"
   if [ "$target" = demo ]; then put NOINDEX true; fi
-  railway domain list "${on[@]}" --service "$APP" --json | grep -q up.railway.app \
+  railway domain list "${on[@]}" --service "$APP" --json | grep up.railway.app >/dev/null \
     || railway domain "${on[@]}" --service "$APP" --port 8080 --json >/dev/null
   echo "$target is set up"
 }
@@ -187,13 +187,15 @@ database_in_use() { railway variable list "${on[@]}" --service "$APP" --json | j
 
 # The app starts again with it, and runs newer migrations on it first. If that fails, the old one stays.
 use-database() {
-  local before; before=$(database_in_use)
+  local before running new; before=$(database_in_use)
   [[ $arg =~ ^apiglimpse(_[0-9_]+)?$ ]] || { echo "the name of a database that restore made, or apiglimpse"; return 2; }
   [ "$(on_db psql -U postgres -Atc "select 1 from pg_database where datname = '$arg'" | tr -d '\r')" = 1 ] || { echo "$DB has no database $arg"; return 1; }
+  running=$(railway deployment list "${on[@]}" --service "$APP" --json | jq -r '[.[] | select(.status=="SUCCESS")][0].id // empty')
+  [ -n "$running" ] || { echo "the app isn't running; deploy it first"; return 1; }
   put DATABASE_URL "$(database_url "$arg")"
-  railway redeploy "${on[@]}" --service "$APP" --yes >/dev/null
-  sleep 5
-  if ! { wait_for "$APP" "$(latest "$APP" | cut -d' ' -f1)" && smoke; }; then
+  # The image that runs now, not a new build.
+  if ! { new=$(railway api 'mutation($id: String!) { deploymentRedeploy(id: $id, usePreviousImageTag: true) { id } }' \
+        --raw-var "id=$running" | jq -er .data.deploymentRedeploy.id) && wait_for "$APP" "$new" && smoke; }; then
     put DATABASE_URL "$(database_url "$before")"
     echo "not switched: the running copy still uses $before"; return 1
   fi

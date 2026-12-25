@@ -27,6 +27,8 @@ They sign up at https://app.apiglimpse.jantz.me with an email and password. Then
 ./add-member.sh their@email     # admin; add "viewer" or "member" after it for less
 ```
 
+Run it again with another role to change it. The owner stays the owner.
+
 After a reload they pick **Acme Retail** in the menu at the top left.
 
 ## Size

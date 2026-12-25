@@ -6,7 +6,7 @@ const steps = [
   {
     n: '01',
     title: 'Add a connector',
-    body: 'Install the middleware for Express, Fastify, NestJS or Next.js and set your API key and the API Glimpse URL. It records method, path, status, and field names and types. Values never leave your app.',
+    body: 'Install the middleware for Express, Fastify, NestJS or Next.js and set your API key. It records method, path, status, and field names and types. Values never leave your app.',
   },
   {
     n: '02',

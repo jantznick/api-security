@@ -104,6 +104,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: bash deploy/railway/test.sh
       - run: bash deploy/company/test.sh
+      - name: The docs fit the code
+        run: node scripts/check-docs.mjs
       - name: No image runs as root
         run: '! git ls-files "*Dockerfile" | xargs grep -L "^USER " | grep .'
 
