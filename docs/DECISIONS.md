@@ -76,4 +76,4 @@ Soft launch stays **User → Project**. Next tenancy model (not shipped yet): **
 
 **Topology:** Callers should set `API_SENSOR_SERVICE_NAME` or `X-Service-Name` for quality edges (UA-only is fallback noise).
 
-**Non-goals for v1:** Full body capture at the gateway, protect enforcement inside Kong/Nginx (use app middleware protect MVP or external WAF).
+**Non-goals for v1:** Full body capture at the gateway, blocking inside Kong/Nginx (use an external WAF).

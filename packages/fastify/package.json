@@ -4,8 +4,12 @@
   "description": "Fastify plugin that sends API traffic metadata to API Glimpse",
   "type": "module",
   "main": "src/index.js",
+  "types": "src/index.d.ts",
   "exports": {
-    ".": "./src/index.js"
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    }
   },
   "files": [
     "src",
@@ -34,7 +38,6 @@
     "directory": "packages/fastify"
   },
   "scripts": {
-    "publish:npm": "node ./scripts/publish.mjs",
     "test": "node --test test/**/*.test.js"
   },
   "dependencies": {

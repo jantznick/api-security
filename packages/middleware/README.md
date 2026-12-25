@@ -28,19 +28,4 @@ Environment:
 API_SENSOR_KEY=ask_...
 ```
 
-Full customer guide: [docs/INTEGRATING.md](../../docs/INTEGRATING.md) · public docs: [docs.apiglimpse.com](https://docs.apiglimpse.com).
-
-## Dependency note
-
-In this monorepo, `package.json` uses `"@apiglimpse/shared": "file:../shared"` for local development. Publishing uses `scripts/publish.mjs`, which temporarily points at the registry version (`^0.1.0`), publishes, then restores `file:../shared`.
-
-## Maintainer publish
-
-Publish `@apiglimpse/shared` first, then:
-
-```bash
-cd packages/middleware
-npm run publish:npm
-```
-
-First-time npm account, org, and step-by-step: [docs/NPM_PUBLISH.md](../../docs/NPM_PUBLISH.md).
+Full customer guide: [docs/INTEGRATING.md](https://github.com/jantznick/api-security/blob/main/docs/INTEGRATING.md) · public docs: [docs.apiglimpse.com](https://docs.apiglimpse.com).

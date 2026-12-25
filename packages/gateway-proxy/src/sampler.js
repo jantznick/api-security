@@ -1,136 +1,37 @@
-import { createEnvelope, createSample, observeSignIn, resolveConnection } from '@apiglimpse/shared';
+import { createSample, createSender, observeSignIn, resolveSettings } from '@apiglimpse/shared';
 
 export const DEFAULTS = {
-  sampleRate: 1.0,
-  flushIntervalMs: 1000,
-  maxBatchSize: 50,
-  maxBufferSize: 500,
-  requestTimeoutMs: 2000,
-  circuitFailureThreshold: 3,
-  circuitOpenMs: 15000,
   /** Max bytes buffered for JSON request/response body shaping. */
   maxBodyBytes: 64 * 1024,
 };
 
 /**
- * Async sample buffer + circuit breaker (same fail-open pattern as Express middleware).
+ * Takes requests in and sends them in the background, like the other Node connectors.
  * Never blocks the proxied request path.
  */
 export function createSampler(options = {}) {
-  const cleaned = Object.fromEntries(
-    Object.entries(options).filter(([, v]) => v !== undefined),
-  );
   const cfg = {
     ...DEFAULTS,
-    ...cleaned,
-    ...resolveConnection(cleaned, {
+    ...resolveSettings(options, {
       agentUrl: process.env.API_SENSOR_AGENT_URL,
       apiKey: process.env.API_SENSOR_KEY,
+      sampleRate: process.env.API_SENSOR_SAMPLE_RATE,
     }),
   };
-  const buffer = [];
-  let flushing = false;
-  let consecutiveFailures = 0;
-  let circuitOpenUntil = 0;
-  let interval = null;
-
-  function shouldSample() {
-    if (!cfg.enabled) return false;
-    if (cfg.sampleRate >= 1) return true;
-    if (cfg.sampleRate <= 0) return false;
-    return Math.random() < cfg.sampleRate;
-  }
-
-  function circuitOpen() {
-    return Date.now() < circuitOpenUntil;
-  }
-
-  function recordFailure() {
-    consecutiveFailures += 1;
-    if (consecutiveFailures >= cfg.circuitFailureThreshold) {
-      circuitOpenUntil = Date.now() + cfg.circuitOpenMs;
-      consecutiveFailures = 0;
-    }
-  }
-
-  function recordSuccess() {
-    consecutiveFailures = 0;
-    circuitOpenUntil = 0;
-  }
-
-  async function flush() {
-    if (flushing || buffer.length === 0) return;
-    if (circuitOpen()) return;
-
-    flushing = true;
-    const batch = buffer.splice(0, cfg.maxBatchSize);
-    try {
-      const envelope = createEnvelope({ apiKey: cfg.apiKey, samples: batch });
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), cfg.requestTimeoutMs);
-
-      const res = await fetch(`${cfg.agentUrl}/v1/samples`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-API-Key': cfg.apiKey,
-        },
-        body: JSON.stringify(envelope),
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
-
-      if (!res.ok && res.status >= 500) {
-        recordFailure();
-      } else if (!res.ok && res.status === 401) {
-        // bad key — drop, do not trip circuit forever
-      } else {
-        recordSuccess();
-      }
-    } catch {
-      recordFailure();
-    } finally {
-      flushing = false;
-    }
-  }
+  const { buffer, wants, add, flush, start, stop } = createSender(cfg);
 
   /** url: the address with its query. Only read here for the kind of sign-in, never sent. */
   function enqueue({ url, ...sampleFields }) {
     try {
-      if (!shouldSample()) return;
+      if (!wants()) return;
 
-      if (buffer.length >= cfg.maxBufferSize) {
-        buffer.shift();
-      }
-
-      const sample = createSample({
+      add(createSample({
         ...sampleFields,
         authObserved: sampleFields.authObserved ?? observeSignIn({ headers: sampleFields.requestHeaders, url }),
-      });
-      buffer.push(sample);
-
-      if (buffer.length >= cfg.maxBatchSize) {
-        flush().catch(() => {});
-      }
+      }));
     } catch {
       /* fail-open */
     }
-  }
-
-  function start() {
-    if (interval) return;
-    interval = setInterval(() => {
-      flush().catch(() => {});
-    }, cfg.flushIntervalMs);
-    if (typeof interval.unref === 'function') interval.unref();
-  }
-
-  function stop() {
-    if (interval) {
-      clearInterval(interval);
-      interval = null;
-    }
-    return flush().catch(() => {});
   }
 
   return {
@@ -139,11 +40,8 @@ export function createSampler(options = {}) {
     flush,
     start,
     stop,
-    /** @internal test helpers */
+    /** @internal test helper */
     _buffer: buffer,
-    _circuitOpen: circuitOpen,
-    _recordFailure: recordFailure,
-    _recordSuccess: recordSuccess,
   };
 }
 

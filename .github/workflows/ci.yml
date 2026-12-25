@@ -68,6 +68,17 @@ jobs:
       - working-directory: ingest
         run: npm ci && npm ci --prefix ../agent && npm run test:db
 
+  # What a new customer does with each npm package, from the files npm would get.
+  npm-install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: for d in shared middleware fastify nestjs; do (cd packages/$d && npm ci); done
+      - run: node scripts/test-npm-install.mjs
+
   # Connectors in other languages. Each tests against the fixtures in packages/shared.
   connectors:
     runs-on: ubuntu-latest

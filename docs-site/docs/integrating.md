@@ -104,7 +104,14 @@ main();
 
 1. Hit a few of **your** routes
 2. Dashboard → project → endpoints should show method + path within a few seconds
-3. Nothing there? Look for "API Glimpse is off" in your app's log: the key isn't set
+3. Nothing there? Your app's log says why, once, in a line that starts with "API Glimpse"
+
+| Line in your app's log | Meaning |
+| --- | --- |
+| `API Glimpse: connected.` | It works. Requests show up after a few seconds |
+| `API Glimpse is off: API_SENSOR_KEY is not set.` | Set the key where the app runs, then restart it |
+| `API Glimpse: this key was not accepted.` | The key is wrong or was revoked |
+| `API Glimpse: can't reach collect.apiglimpse.com.` | Your network doesn't let the app call that address |
 
 ### Options reference
 
@@ -119,9 +126,9 @@ main();
 | `circuitFailureThreshold` | `3` | Failures before pausing sends |
 | `circuitOpenMs` | `15000` | How long to wait before retrying when API Glimpse is unreachable |
 
-### Another address (testing only)
+### Another address
 
-Connectors send to `https://collect.apiglimpse.com`, so there is no address to set. To send somewhere else in a test, set `API_SENSOR_AGENT_URL` (or the `agentUrl` option).
+Connectors send to `https://collect.apiglimpse.com`, so there is no address to set. For a collector in your own network, or in a test, set `API_SENSOR_AGENT_URL` (or the `agentUrl` option).
 
 ### What gets captured
 

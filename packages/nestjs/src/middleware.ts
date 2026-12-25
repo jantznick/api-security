@@ -1,6 +1,5 @@
 import { Inject, Injectable, NestMiddleware } from '@nestjs/common';
 import { apiSensor } from '@apiglimpse/middleware';
-import type { NextFunction, Request, Response } from 'express';
 import { API_GLIMPSE_OPTIONS, type ApiGlimpseOptions } from './options.js';
 
 /**
@@ -15,7 +14,7 @@ export class ApiGlimpseMiddleware implements NestMiddleware {
     this.handler = apiSensor(options);
   }
 
-  use(req: Request, res: Response, next: NextFunction): void {
+  use(req: unknown, res: unknown, next: (error?: unknown) => void): void {
     this.handler(req, res, next);
   }
 }

@@ -51,7 +51,12 @@ function isPhone(v) {
   return /^\+?[\d\s().-]{10,20}$/.test(v) && digits >= 10 && digits <= 15;
 }
 
+/** Hidden before it got here: ***-**-1234, xxxx, •••• 4242. */
+const MASKED = /^(?:[\s().-]*[*xX.•●]){3}[\s().*xX•●-]*[A-Za-z0-9]{0,4}$/;
+
 const FORMATS = [
+  ['empty', (v) => v === ''],
+  ['masked', (v) => v.length <= 40 && MASKED.test(v)],
   ['email', (v) => v.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)],
   ['jwt', (v) => /^(?:Bearer\s+)?eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/.test(v)],
   ['ssn', (v) => /^\d{3}-\d{2}-\d{4}$/.test(v)],
@@ -60,14 +65,17 @@ const FORMATS = [
 ];
 
 /**
- * What kind of sensitive value this looks like, decided inside the customer's app. A bare number
- * is only ever a card: ten digits are more often a timestamp or an id than a phone.
+ * What kind of sensitive value this looks like, decided inside the customer's app. "masked" and
+ * "empty" say there is nothing to protect. A bare number is only ever a card: ten digits are more
+ * often a timestamp or an id than a phone.
  */
 export function detectFormat(value) {
   if (typeof value === 'number') return isCard(String(value)) ? 'card' : null;
   const v = String(value);
   return FORMATS.find(([, test]) => test(v))?.[0] || null;
 }
+
+const isSensitive = (format) => Boolean(format) && format !== 'empty' && format !== 'masked';
 
 function scalar(type, value) {
   const format = detectFormat(value);
@@ -118,10 +126,10 @@ export function shapeBody(body, look = () => () => false, where = '', depth = 0)
     keys.forEach((key, i) => {
       // Maps keyed by an email, a card number or a person: the key is a value too.
       const format = detectFormat(key);
-      const name = format ? `{${format}}` : names[i];
+      const name = isSensitive(format) ? `{${format}}` : names[i];
       const shape = shapeBody(body[key], look, `${where}.${name}`, depth + 1);
       // Several keys can become one {key}: an email among them must not get lost.
-      if (!properties[name]?.format || shape.format) properties[name] = shape;
+      if (!isSensitive(properties[name]?.format) || isSensitive(shape.format)) properties[name] = shape;
     });
     return {
       type: 'object',

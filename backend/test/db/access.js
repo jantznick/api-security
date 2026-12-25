@@ -243,6 +243,18 @@ describe('roles', () => {
 });
 
 describe('reading and changing', () => {
+  it('blocking can\'t be switched on: we only watch', async () => {
+    const path = `/services/${service.id}`;
+    for (const body of [{ protectEnabled: true }, { protectMode: 'block' }, { protectRule: 'deny_unauth_sensitive' }]) {
+      const res = await call('owner', 'PATCH', path, { name: 'other', ...body });
+      assert.equal(res.status, 400);
+      assert.match(res.text, /only watches/);
+    }
+    const res = await call('owner', 'GET', path);
+    assert.equal(res.body.service.name, 'api');
+    assert.ok(!/protect/.test(res.text));
+  });
+
   it('webhook URLs go to people who manage them only', async () => {
     const paths = () => [
       '/projects',

@@ -55,12 +55,7 @@ export function createGatewayProxy(options = {}) {
   const sampler = createSampler({
     agentUrl: options.agentUrl,
     apiKey: options.apiKey,
-    sampleRate:
-      options.sampleRate != null
-        ? Number(options.sampleRate)
-        : process.env.API_SENSOR_SAMPLE_RATE != null
-          ? Number(process.env.API_SENSOR_SAMPLE_RATE)
-          : DEFAULTS.sampleRate,
+    sampleRate: options.sampleRate,
     maxBodyBytes:
       options.maxBodyBytes != null
         ? Number(options.maxBodyBytes)

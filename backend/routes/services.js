@@ -30,10 +30,7 @@ serviceRoutes.get('/', async (req, res) => {
  * PATCH
  * Body: {
  *   name?: string,
- *   webhookUrl?: string | null,
- *   protectEnabled?: boolean,
- *   protectMode?: 'observe' | 'block',
- *   protectRule?: 'deny_unauth_sensitive' | null
+ *   webhookUrl?: string | null
  * }
  */
 serviceRoutes.patch('/', async (req, res) => {
@@ -42,8 +39,12 @@ serviceRoutes.patch('/', async (req, res) => {
     if (!found) return;
     const { service, membership } = found;
 
+    const { protectEnabled, protectMode, protectRule } = req.body || {};
+    if (protectEnabled || protectMode === 'block' || protectRule) {
+      return res.status(400).json({ error: 'API Glimpse only watches. It can\'t block requests.' });
+    }
+
     const data = {};
-    let bumpProtectVersion = false;
 
     if (Object.prototype.hasOwnProperty.call(req.body || {}, 'name')) {
       const name = String(req.body.name || '').trim();
@@ -59,33 +60,6 @@ serviceRoutes.patch('/', async (req, res) => {
         return res.status(400).json({ error: normalized.error });
       }
       data.webhookUrl = normalized === undefined ? undefined : normalized.value ?? null;
-    }
-
-    if (Object.prototype.hasOwnProperty.call(req.body || {}, 'protectEnabled')) {
-      data.protectEnabled = Boolean(req.body.protectEnabled);
-      bumpProtectVersion = true;
-    }
-    if (Object.prototype.hasOwnProperty.call(req.body || {}, 'protectMode')) {
-      const mode = String(req.body.protectMode || '').toLowerCase();
-      if (mode !== 'observe' && mode !== 'block') {
-        return res.status(400).json({ error: 'protectMode must be observe or block' });
-      }
-      data.protectMode = mode;
-      bumpProtectVersion = true;
-    }
-    if (Object.prototype.hasOwnProperty.call(req.body || {}, 'protectRule')) {
-      const rule = req.body.protectRule;
-      if (rule !== null && rule !== undefined && rule !== '' && rule !== 'deny_unauth_sensitive') {
-        return res.status(400).json({
-          error: 'protectRule must be null or deny_unauth_sensitive',
-        });
-      }
-      data.protectRule = rule ? 'deny_unauth_sensitive' : null;
-      bumpProtectVersion = true;
-    }
-
-    if (bumpProtectVersion) {
-      data.protectVersion = { increment: 1 };
     }
 
     const updated = Object.keys(data).length

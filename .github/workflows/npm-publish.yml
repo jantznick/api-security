@@ -1,0 +1,29 @@
+# Publishes the npm packages when a tag such as npm-v0.1.1 is pushed. No stored token: npm trusts this
+# file in this repo. Set up once per package on npmjs.com, see docs/NPM_PUBLISH.md.
+name: Publish to npm
+
+on:
+  push:
+    tags: ["npm-v*"]
+
+permissions:
+  contents: read
+  id-token: write # how npm knows it is us
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: The tag is the version, and the commit is on main
+        run: |
+          test "npm-v$(node -p "require('./packages/shared/package.json').version")" = "$GITHUB_REF_NAME"
+          git fetch -q origin main --unshallow
+          git merge-base --is-ancestor HEAD origin/main
+      - run: for d in shared middleware fastify nestjs; do (cd packages/$d && npm ci); done
+      - run: node scripts/test-npm-install.mjs
+      - run: node scripts/npm-packages.mjs publish

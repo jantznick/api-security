@@ -57,10 +57,6 @@ export function serializeService(service, membership) {
     ...(membershipHasPermission(membership, 'service.manage')
       ? { webhookUrl: service.webhookUrl ?? null }
       : {}),
-    protectEnabled: Boolean(service.protectEnabled),
-    protectMode: service.protectMode || 'observe',
-    protectRule: service.protectRule ?? null,
-    protectVersion: Number(service.protectVersion) || 1,
     createdAt: service.createdAt,
     updatedAt: service.updatedAt,
     apiKeys: service.apiKeys,

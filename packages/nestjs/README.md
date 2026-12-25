@@ -4,8 +4,8 @@ NestJS module that sends API traffic metadata to API Glimpse (`collect.apiglimps
 
 **This package does not reimplement capture.** It mounts:
 
-- **Express adapter (Nest default)** → [`@apiglimpse/middleware`](../middleware)
-- **Fastify adapter** → [`@apiglimpse/fastify`](../fastify)
+- **Express adapter (Nest default)** → [`@apiglimpse/middleware`](https://www.npmjs.com/package/@apiglimpse/middleware)
+- **Fastify adapter** → [`@apiglimpse/fastify`](https://www.npmjs.com/package/@apiglimpse/fastify)
 
 Sampling never blocks your app: if the collector is down, samples are dropped and Nest keeps serving traffic.
 
@@ -80,21 +80,4 @@ If you use `registerApiGlimpse` **and** `ApiGlimpseModule.forRoot`, registration
 import { expressApiSensor, fastifyApiSensor } from '@apiglimpse/nestjs';
 ```
 
-Full customer guide: [docs/INTEGRATING.md](../../docs/INTEGRATING.md) · public docs: [docs.apiglimpse.com](https://docs.apiglimpse.com).
-
-## Dependency note
-
-In this monorepo, `package.json` uses `file:../middleware` and `file:../fastify` for local development. Publishing uses `scripts/publish.mjs`, which temporarily points those at registry versions, publishes, then restores the `file:` deps.
-
-## Maintainer publish
-
-Publish `@apiglimpse/shared`, then `@apiglimpse/middleware` and `@apiglimpse/fastify`, then:
-
-```bash
-cd packages/nestjs
-npm run build
-npm run publish:npm
-```
-
-- npm account / org detail: [docs/NPM_PUBLISH.md](../../docs/NPM_PUBLISH.md)
-- All languages: [docs/CONNECTOR_PUBLISH.md](../../docs/CONNECTOR_PUBLISH.md)
+Full customer guide: [docs/INTEGRATING.md](https://github.com/jantznick/api-security/blob/main/docs/INTEGRATING.md) · public docs: [docs.apiglimpse.com](https://docs.apiglimpse.com).

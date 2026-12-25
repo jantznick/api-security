@@ -12,7 +12,7 @@ installing an SDK on every upstream service.
 | nginx + [`lua-nginx-module`](https://github.com/openresty/lua-nginx-module) + [`lua-resty-http`](https://github.com/ledgetech/lua-resty-http) | Yes |
 | **Stock Nginx without Lua** | **Unsupported** |
 
-Protect mode is **not** enforced at the gateway (use app middleware protect or a WAF).
+It never blocks requests (use a WAF for that).
 
 ## Why Nginx / Kong first
 

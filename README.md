@@ -68,7 +68,7 @@ Both marketing and the dashboard open a tabbed AuthModal (Sign in | Create accou
 **Internal / ops**
 
 - **[Deploy](docs/DEPLOY.md)** — production checklist (Railway, Render, DNS, npm, verify)
-- **[npm publish](docs/NPM_PUBLISH.md)** — first-time publish of `@apiglimpse/shared` and `@apiglimpse/middleware`
+- **[npm publish](docs/NPM_PUBLISH.md)** — the first and every later version of the five packages
 - [Railway](deploy/railway/README.md) — the public host
 - [Home copy](deploy/home/README.md) — private staging
 - [Productization](docs/PRODUCTIZATION.md) — product shape, phases, launch checklist
