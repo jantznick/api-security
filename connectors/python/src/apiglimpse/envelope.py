@@ -5,8 +5,14 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
+from .field_names import FieldMemory
+from .labels import content_type_to_send, header_names_to_send
 from .paths import UNKNOWN, path_to_send
 from .redaction import ENVELOPE_VERSION, redact_headers, shape_body
+
+
+# One for the whole process.
+_fields = FieldMemory()
 
 
 def _iso_now() -> str:
@@ -17,13 +23,7 @@ def _content_type(headers: dict[str, Any]) -> str | None:
     raw = headers.get("content-type")
     if raw is None:
         raw = headers.get("Content-Type")
-    if raw is None:
-        return None
-    if isinstance(raw, (list, tuple)):
-        raw = raw[0] if raw else None
-    if raw is None:
-        return None
-    return str(raw).split(";")[0].strip() or None
+    return content_type_to_send(raw)
 
 
 def create_sample(
@@ -53,24 +53,30 @@ def create_sample(
     req_headers = request_headers or {}
     res_headers = response_headers or {}
 
+    verb = str(method or "GET").upper()
+    sent_path = path_to_send(route, path, status_code)
+
+    def shape(side: str, body: Any) -> dict[str, Any] | None:
+        return None if body is ... else shape_body(body, _fields.look(f"{verb} {sent_path} {side}"))
+
     sample = {
-        "method": str(method or "GET").upper(),
-        "path": path_to_send(route, path, status_code),
+        "method": verb,
+        "path": sent_path,
         "statusCode": int(status_code) if status_code else 0,
         "latencyMs": float(latency_ms) if latency_ms else 0,
         "authObserved": auth_observed,
         "timestamp": timestamp or _iso_now(),
         "request": {
             "contentType": _content_type(req_headers),
-            "headerNames": [str(h).lower() for h in req_headers.keys()],
+            "headerNames": header_names_to_send(req_headers),
             "headers": redact_headers(req_headers),
-            "bodyShape": None if request_body is ... else shape_body(request_body),
+            "bodyShape": shape("request", request_body),
         },
         "response": {
             "contentType": _content_type(res_headers),
-            "headerNames": [str(h).lower() for h in res_headers.keys()],
+            "headerNames": header_names_to_send(res_headers),
             "headers": redact_headers(res_headers),
-            "bodyShape": None if response_body is ... else shape_body(response_body),
+            "bodyShape": shape("error" if (status_code or 0) >= 400 else "response", response_body),
         },
     }
     if response_body_captured is not None:

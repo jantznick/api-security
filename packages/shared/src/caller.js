@@ -1,3 +1,5 @@
+import { serviceNameToSend } from './labels.js';
+
 /**
  * SF3 — lightweight caller hints for topology (not full APM).
  */
@@ -34,7 +36,8 @@ export function classifyUserAgent(ua) {
 }
 
 /**
- * Resolve caller identity from headers + optional configured service name.
+ * Who called: the name in its X-Service-Name header, if that is shaped like the name of a service,
+ * else the app's own setting, else the kind of client.
  * @param {{ headers?: Record<string, string>, serviceName?: string|null }} input
  */
 export function resolveCallerHints({ headers = {}, serviceName = null } = {}) {
@@ -45,7 +48,9 @@ export function resolveCallerHints({ headers = {}, serviceName = null } = {}) {
   }
 
   const explicit =
-    String(lower['x-service-name'] || lower['x-client-name'] || serviceName || '').trim() ||
+    serviceNameToSend(lower['x-service-name']) ||
+    serviceNameToSend(lower['x-client-name']) ||
+    String(serviceName || '').trim().slice(0, 64) ||
     null;
   const ua = lower['user-agent'] || '';
   const uaFamily = classifyUserAgent(ua);

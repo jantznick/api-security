@@ -64,7 +64,7 @@
     "x-api-key": "[REDACTED]"
   },
   "sentResponseHeaders": {
-    "content-type": "application/json; charset=utf-8",
+    "content-type": "application/json",
     "set-cookie": "[REDACTED]"
   },
   "bodyShape": {

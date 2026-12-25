@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -73,6 +74,58 @@ class PathsTest {
       c.get("sent").forEach(name -> sent.add(name.asText()));
       assertEquals(sent, ((Map<?, ?>) Redaction.shapeBody(body).get("properties")).keySet(), c.toString());
     }
+  }
+
+  private static JsonNode shared(String name) throws Exception {
+    return JSON.readTree(Files.readString(Path.of("src/test/resources/fixtures/" + name)));
+  }
+
+  @Test
+  void aNameWeDoNotKnowIsSentOnceItKeepsComingBack() throws Exception {
+    for (JsonNode step : shared("field-names.json").get("requests")) {
+      JsonNode shape = null;
+      for (int i = 0; i < step.get("times").asInt(); i++) {
+        Envelope.SampleInput in = new Envelope.SampleInput();
+        in.route = Optional.of(step.get("endpoint").asText());
+        in.statusCode = 200;
+        in.responseBody = JSON.convertValue(step.get("body"), Object.class);
+        in.hasResponseBody = true;
+        shape = JSON.valueToTree(Envelope.createSample(in)).at("/response/bodyShape");
+      }
+      JsonNode properties = (shape.has("items") ? shape.get("items").get(0) : shape).get("properties");
+      Set<String> names = new HashSet<>();
+      properties.fieldNames().forEachRemaining(names::add);
+      Set<String> sent = new HashSet<>();
+      step.get("sent").forEach(name -> sent.add(name.asText()));
+      assertEquals(sent, names, step.get("why").asText());
+      if (step.has("format")) {
+        assertEquals(step.get("format"), properties.get("{key}").get("format"), step.get("why").asText());
+      }
+    }
+  }
+
+  @Test
+  void onlyLabelsInASafeFormatAreSent() throws Exception {
+    JsonNode labels = shared("labels.json");
+    for (JsonNode c : labels.get("serviceNames")) {
+      Object name = Envelope.resolveCaller(Map.of("X-Service-Name", c.get("value").asText()), null).get("serviceName");
+      assertEquals(c.get("sent"), JSON.valueToTree(name), c.toString());
+    }
+    for (JsonNode c : labels.get("contentTypes")) {
+      JsonNode request = requestWith("Content-Type", c.get("value").asText());
+      assertEquals(c.get("sent"), request.get("contentType"), c.toString());
+      assertEquals(!c.get("sent").isNull(), request.get("headers").has("content-type"), c.toString());
+    }
+    for (JsonNode c : labels.get("headerNames")) {
+      JsonNode names = requestWith(c.get("value").asText(), "1").get("headerNames");
+      assertEquals(c.get("sent").asText(), names.path(0).asText("null"), c.toString());
+    }
+  }
+
+  private static JsonNode requestWith(String header, String value) {
+    Envelope.SampleInput in = new Envelope.SampleInput();
+    in.requestHeaders = Map.of(header, value);
+    return JSON.valueToTree(Envelope.createSample(in)).get("request");
   }
 
   @Test

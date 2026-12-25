@@ -20,6 +20,9 @@ public final class Envelope {
       .setSerializationInclusion(JsonInclude.Include.NON_NULL)
       .configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, false);
 
+  /** One for the whole process. */
+  private static final FieldNames.Memory FIELDS = new FieldNames.Memory();
+
   private Envelope() {}
 
   public static ObjectMapper mapper() {
@@ -48,14 +51,16 @@ public final class Envelope {
     Map<String, String> resHeaders = in.responseHeaders != null ? in.responseHeaders : Map.of();
 
     List<String> reqNames = in.requestHeaderNames != null && !in.requestHeaderNames.isEmpty()
-        ? lowerNames(in.requestHeaderNames)
-        : headerNames(reqHeaders);
+        ? Labels.headerNames(in.requestHeaderNames)
+        : Labels.headerNames(reqHeaders.keySet());
     List<String> resNames = in.responseHeaderNames != null && !in.responseHeaderNames.isEmpty()
-        ? lowerNames(in.responseHeaderNames)
-        : headerNames(resHeaders);
+        ? Labels.headerNames(in.responseHeaderNames)
+        : Labels.headerNames(resHeaders.keySet());
 
     String method = in.method == null || in.method.isBlank() ? "GET" : in.method.toUpperCase(Locale.ROOT);
     String path = Paths.toSend(in.route, in.path, in.statusCode);
+    String endpoint = method + " " + path + " ";
+    String side = in.statusCode >= 400 ? "error" : "response";
     String auth = in.authObserved == null || in.authObserved.isBlank() ? "unsure" : in.authObserved;
     String ts = in.timestamp == null || in.timestamp.isBlank() ? isoNow() : in.timestamp;
 
@@ -63,13 +68,15 @@ public final class Envelope {
     request.put("contentType", contentType(reqHeaders));
     request.put("headerNames", reqNames);
     request.put("headers", Redaction.redactHeaders(reqHeaders));
-    request.put("bodyShape", in.hasRequestBody ? Redaction.shapeBody(in.requestBody) : null);
+    request.put("bodyShape", in.hasRequestBody
+        ? Redaction.shapeBody(in.requestBody, FIELDS.look(endpoint + "request"), "", 0) : null);
 
     Map<String, Object> response = new LinkedHashMap<>();
     response.put("contentType", contentType(resHeaders));
     response.put("headerNames", resNames);
     response.put("headers", Redaction.redactHeaders(resHeaders));
-    response.put("bodyShape", in.hasResponseBody ? Redaction.shapeBody(in.responseBody) : null);
+    response.put("bodyShape", in.hasResponseBody
+        ? Redaction.shapeBody(in.responseBody, FIELDS.look(endpoint + side), "", 0) : null);
 
     Map<String, Object> sample = new LinkedHashMap<>();
     sample.put("method", method);
@@ -125,7 +132,7 @@ public final class Envelope {
     return ValidationResult.success();
   }
 
-  /** Build SF3 caller hints. Explicit service name / X-Service-Name preferred. */
+  /** Build SF3 caller hints. A service name in a safe format is preferred. */
   public static Map<String, Object> resolveCaller(Map<String, String> headers, String serviceName) {
     Map<String, String> lower = new LinkedHashMap<>();
     if (headers != null) {
@@ -136,9 +143,10 @@ public final class Envelope {
       }
     }
     String explicit = firstNonEmpty(
-        lower.get("x-service-name"),
-        lower.get("x-client-name"),
+        Labels.serviceName(lower.get("x-service-name")),
+        Labels.serviceName(lower.get("x-client-name")),
         serviceName);
+    explicit = explicit == null ? null : explicit.substring(0, Math.min(explicit.length(), 64));
     String ua = String.valueOf(lower.getOrDefault("user-agent", "")).toLowerCase(Locale.ROOT);
     String family;
     if (ua.contains("curl/") || "curl".equals(ua)) {
@@ -178,28 +186,11 @@ public final class Envelope {
 
   private static String contentType(Map<String, String> headers) {
     for (Map.Entry<String, String> e : headers.entrySet()) {
-      if (e.getKey() != null && e.getKey().equalsIgnoreCase("content-type") && e.getValue() != null) {
-        String ct = e.getValue().split(";", 2)[0].trim();
-        return ct.isEmpty() ? null : ct;
+      if (e.getKey() != null && e.getKey().equalsIgnoreCase("content-type")) {
+        return Labels.contentType(e.getValue());
       }
     }
     return null;
-  }
-
-  private static List<String> headerNames(Map<String, String> headers) {
-    List<String> names = new ArrayList<>(headers.size());
-    for (String k : headers.keySet()) {
-      names.add(k.toLowerCase(Locale.ROOT));
-    }
-    return names;
-  }
-
-  private static List<String> lowerNames(List<String> names) {
-    List<String> out = new ArrayList<>(names.size());
-    for (String n : names) {
-      out.add(n == null ? "" : n.toLowerCase(Locale.ROOT));
-    }
-    return out;
   }
 
   private static String firstNonEmpty(String... vals) {

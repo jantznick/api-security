@@ -28,10 +28,6 @@ public final class Redaction {
       "proxy-authorization"
   );
 
-  /** The only headers whose values are sent. Every other header is a name in headerNames. */
-  private static final Set<String> SENT_HEADER_VALUES = Set.of("content-type");
-
-  static final int MAX_HEADER_VAL = 128;
   static final int MAX_DEPTH = 4;
   static final int MAX_KEYS = 40;
   static final int MAX_ARRAY_ITEMS = 5;
@@ -47,7 +43,7 @@ public final class Redaction {
   private Redaction() {}
 
   /**
-   * content-type as is, credentials as "[REDACTED]" so it is clear they were there, no others.
+   * The content type, credentials as "[REDACTED]" so it is clear they were there, no others.
    * Keys are lowercased.
    */
   public static Map<String, String> redactHeaders(Map<String, String> headers) {
@@ -59,9 +55,8 @@ public final class Redaction {
       String key = entry.getKey() == null ? "" : entry.getKey().toLowerCase(Locale.ROOT);
       if (SENSITIVE_HEADER_NAMES.contains(key)) {
         out.put(key, "[REDACTED]");
-      } else if (SENT_HEADER_VALUES.contains(key)) {
-        String val = entry.getValue() == null ? "" : entry.getValue();
-        out.put(key, val.substring(0, Math.min(val.length(), MAX_HEADER_VAL)));
+      } else if (key.equals("content-type") && Labels.contentType(entry.getValue()) != null) {
+        out.put(key, Labels.contentType(entry.getValue()));
       }
     }
     return out;
@@ -110,13 +105,14 @@ public final class Redaction {
 
   /**
    * Describe a JSON body: field names, types and, for sensitive-looking values, a format such as
-   * "email". The values themselves are never part of the result.
+   * "email". The values themselves are never part of the result. Used alone it has no memory, so
+   * every field name we don't know becomes {key}.
    */
   public static Map<String, Object> shapeBody(Object body) {
-    return shapeBody(body, 0);
+    return shapeBody(body, FieldNames.Look.NO_MEMORY, "", 0);
   }
 
-  static Map<String, Object> shapeBody(Object body, int depth) {
+  static Map<String, Object> shapeBody(Object body, FieldNames.Look look, String where, int depth) {
     if (body == null) {
       return typed("null", null);
     }
@@ -143,7 +139,7 @@ public final class Redaction {
     if (body instanceof List<?> list) {
       List<Object> items = new ArrayList<>();
       for (Object item : list.subList(0, Math.min(list.size(), MAX_ARRAY_ITEMS))) {
-        items.add(shapeBody(item, depth + 1));
+        items.add(shapeBody(item, look, where + "[]", depth + 1));
       }
       Map<String, Object> out = typed("array", null);
       out.put("length", list.size());
@@ -154,7 +150,7 @@ public final class Redaction {
     if (body instanceof Map<?, ?> map) {
       Map<String, Object> properties = new LinkedHashMap<>();
       List<String> keys = map.keySet().stream().limit(MAX_KEYS).map(String::valueOf).toList();
-      Iterator<String> names = FieldNames.toSend(keys).iterator();
+      Iterator<String> names = FieldNames.toSend(keys, look.at(where)).iterator();
       for (Map.Entry<?, ?> entry : map.entrySet()) {
         if (!names.hasNext()) {
           break;
@@ -162,7 +158,13 @@ public final class Redaction {
         // Maps keyed by an email, a card number or a person: the key is a value too.
         String name = names.next();
         String format = detectFormat(String.valueOf(entry.getKey()));
-        properties.put(format == null ? name : "{" + format + "}", shapeBody(entry.getValue(), depth + 1));
+        name = format == null ? name : "{" + format + "}";
+        Map<String, Object> shape = shapeBody(entry.getValue(), look, where + "." + name, depth + 1);
+        // Several keys can become one {key}: an email among them must not get lost.
+        if (!(properties.get(name) instanceof Map<?, ?> old && old.containsKey("format"))
+            || shape.containsKey("format")) {
+          properties.put(name, shape);
+        }
       }
       Map<String, Object> out = typed("object", null);
       out.put("properties", properties);

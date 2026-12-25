@@ -8,7 +8,7 @@ local _M = {}
 -- redaction_words.lua is next to this file: "redaction_words" for Nginx, "kong.plugins..." for Kong.
 local words = require((((...) or "redaction"):gsub("redaction$", "redaction_words")))
 
-local MAX_HEADER_VAL = 128
+local MAX_HEADER_NAMES = 60
 local MAX_DEPTH = 4
 local MAX_KEYS = 40
 local MAX_ARRAY_ITEMS = 5
@@ -26,8 +26,33 @@ function _M.is_sensitive_header(name)
   return SENSITIVE_HEADERS[string.lower(tostring(name or ""))] == true
 end
 
---- Header values for the sample: content-type as is, credentials as "[REDACTED]" so it is clear
---- they were present, nothing else. Keys are lowercased.
+-- Labels a caller can fill in freely, only sent in a safe format. Mirrors packages/shared/src/labels.js;
+-- both are tested against fixtures/labels.json.
+local CONTENT_TYPES = {
+  application = true, audio = true, font = true, image = true, message = true, model = true,
+  multipart = true, text = true, video = true,
+}
+
+-- More than four digits is an ID, a phone number or a code, not a version.
+local function has_few_digits(text)
+  local _, digits = text:gsub("%d", "")
+  return digits <= 4
+end
+
+--- "application/json; charset=utf-8" into "application/json"; nil when it isn't a content type.
+function _M.content_type_base(value)
+  local text = tostring(value or ""):gsub(";.*$", ""):match("^%s*(.-)%s*$"):lower()
+  local kind, rest = text:match("^(%l+)/(%l[%l%d.+_-]*)$")
+  return kind and CONTENT_TYPES[kind] and #rest <= 80 and has_few_digits(text) and text or nil
+end
+
+local function service_name(value)
+  local name = tostring(type(value) == "table" and value[1] or value or ""):match("^%s*(.-)%s*$")
+  return #name <= 64 and name:match("^%a[%w._/-]*$") and has_few_digits(name) and name or nil
+end
+
+--- Header values for the sample: the content type, credentials as "[REDACTED]" so it is clear they
+--- were present, nothing else. Keys are lowercased.
 function _M.redact_headers(headers)
   local out = {}
   if type(headers) ~= "table" then
@@ -38,8 +63,7 @@ function _M.redact_headers(headers)
     if SENSITIVE_HEADERS[key] then
       out[key] = "[REDACTED]"
     elseif key == "content-type" then
-      local val = type(raw_val) == "table" and raw_val[1] or raw_val
-      out[key] = tostring(val or ""):sub(1, MAX_HEADER_VAL)
+      out[key] = _M.content_type_base(type(raw_val) == "table" and raw_val[1] or raw_val)
     end
   end
   return out
@@ -188,8 +212,68 @@ local function kind_of(key)
   return #parts > 1 and (ENDINGS[parts[#parts]] or BEGINNINGS[parts[1]]) and "ordinary" or "new"
 end
 
---- {"jane": 1, "bob": 2} is data used as names: both become {key}.
-local function names_to_send(keys)
+-- Which unknown names keep coming back in the same place of the same endpoint: a field does, a
+-- person's name used as a key mostly doesn't. Explained in packages/shared/src/fieldNames.js.
+-- Each worker process learns for itself.
+local ENOUGH, HALVE_AT, MAX_PLACES, MAX_NAMES = 5, 100, 2000, 50
+local places, place_count, request_count = {}, 0, 0
+
+local function visit(key, request)
+  local place = places[key]
+  if not place then
+    if place_count >= MAX_PLACES then
+      places, place_count = {}, 0
+    end
+    place = { requests = 0, last = 0, names = {}, size = 0 }
+    places[key], place_count = place, place_count + 1
+  end
+  if place.last ~= request then
+    place.last, place.requests = request, place.requests + 1
+    if place.requests >= HALVE_AT then
+      place.requests = math.floor(place.requests / 2)
+      for name, seen in pairs(place.names) do
+        seen.count = math.floor(seen.count / 2)
+        if seen.count == 0 then
+          place.names[name], place.size = nil, place.size - 1
+        end
+      end
+    end
+  end
+  return place
+end
+
+--- Call once per request or answer; gives a function (place in the body) -> (name) -> is it a field?
+function _M.look(endpoint)
+  request_count = request_count + 1
+  local request = request_count
+  return function(where)
+    local place = visit(endpoint .. " " .. where, request)
+    return function(name)
+      local seen = place.names[name]
+      if not seen then
+        if place.size >= MAX_NAMES then -- too many different names: this is data, start again
+          place.names, place.size = {}, 0
+        end
+        seen = { count = 0, last = 0 }
+        place.names[name], place.size = seen, place.size + 1
+      end
+      if seen.last ~= request then
+        seen.count, seen.last = seen.count + 1, request
+      end
+      return seen.count >= ENOUGH and seen.count * 2 >= place.requests
+    end
+  end
+end
+
+local function no_memory()
+  return function()
+    return false
+  end
+end
+
+--- {"jane": 1, "bob": 2} is data used as names: both become {key}. A name we don't know is only sent
+--- when most of its neighbours are ordinary field names, none is data, and it keeps coming back.
+local function names_to_send(keys, is_field)
   local kinds, count = {}, { ordinary = 0, new = 0, data = 0 }
   for i, key in ipairs(keys) do
     kinds[i] = kind_of(key)
@@ -198,7 +282,8 @@ local function names_to_send(keys)
   local is_map = count.data > 0 or count.new >= count.ordinary
   local out = {}
   for i, key in ipairs(keys) do
-    out[i] = (kinds[i] == "data" or (kinds[i] == "new" and is_map)) and "{key}" or key
+    local send = kinds[i] == "ordinary" or (kinds[i] == "new" and not is_map and is_field(key))
+    out[i] = send and key or "{key}"
   end
   return out
 end
@@ -208,8 +293,9 @@ local function is_integer(n)
 end
 
 --- Describe a decoded JSON value: field names, types and, for sensitive-looking values, a format.
-function _M.shape_body(body, depth)
-  depth = depth or 0
+--- look: see _M.look. Without it every field name we don't know becomes {key}.
+function _M.shape_body(body, look, where, depth)
+  look, where, depth = look or no_memory, where or "", depth or 0
   if body == nil then -- cjson.null may be userdata; treat plain nil as null
     return { type = "null" }
   end
@@ -252,7 +338,7 @@ function _M.shape_body(body, depth)
       local limit = math.min(n, MAX_ARRAY_ITEMS)
       local items = {}
       for i = 1, limit do
-        items[i] = _M.shape_body(body[i], depth + 1)
+        items[i] = _M.shape_body(body[i], look, where .. "[]", depth + 1)
       end
       return {
         type = "array",
@@ -273,11 +359,16 @@ function _M.shape_body(body, depth)
     for i = MAX_KEYS + 1, #keys do
       keys[i] = nil
     end
-    local names = names_to_send(keys)
+    local names = names_to_send(keys, look(where))
     for i, key in ipairs(keys) do
       -- Maps keyed by an email, a card number or a person: the key is a value too.
       local format = _M.detect_format(key)
-      properties[format and "{" .. format .. "}" or names[i]] = _M.shape_body(body[key], depth + 1)
+      local name = format and "{" .. format .. "}" or names[i]
+      local shape = _M.shape_body(body[key], look, where .. "." .. name, depth + 1)
+      -- Several keys can become one {key}: an email among them must not get lost.
+      if not (properties[name] and properties[name].format) or shape.format then
+        properties[name] = shape
+      end
     end
     return {
       type = "object",
@@ -291,26 +382,14 @@ end
 
 function _M.header_names(headers)
   local names = {}
-  if type(headers) ~= "table" then
-    return names
-  end
-  for raw_key in pairs(headers) do
-    names[#names + 1] = string.lower(tostring(raw_key))
+  for raw_key in pairs(type(headers) == "table" and headers or {}) do
+    local name = string.lower(tostring(raw_key))
+    if #names < MAX_HEADER_NAMES and #name <= 64 and name:match("^%l[%l%d_-]*$") and has_few_digits(name) then
+      names[#names + 1] = name
+    end
   end
   table.sort(names)
   return names
-end
-
-function _M.content_type_base(ct)
-  if not ct or ct == "" then
-    return nil
-  end
-  local s = tostring(ct)
-  local semi = s:find(";", 1, true)
-  if semi then
-    s = s:sub(1, semi - 1)
-  end
-  return (s:match("^%s*(.-)%s*$")) or s
 end
 
 -- How the caller of one request signed in, as one word. Only the word is ever sent.
@@ -454,16 +533,11 @@ function _M.classify_user_agent(ua)
 end
 
 --- Resolve caller identity (mirrors @apiglimpse/shared resolveCallerHints).
-function _M.resolve_caller(headers, service_name)
+function _M.resolve_caller(headers, own_name)
   local h = headers or {}
-  local explicit = tostring(
-    h["x-service-name"]
-      or h["X-Service-Name"]
-      or h["x-client-name"]
-      or h["X-Client-Name"]
-      or service_name
-      or ""
-  ):match("^%s*(.-)%s*$")
+  local explicit = service_name(h["x-service-name"] or h["X-Service-Name"])
+    or service_name(h["x-client-name"] or h["X-Client-Name"])
+    or tostring(own_name or ""):match("^%s*(.-)%s*$"):sub(1, 64)
   if explicit == "" then
     explicit = nil
   end
@@ -485,7 +559,6 @@ function _M.resolve_caller(headers, service_name)
   }
 end
 
-_M.MAX_HEADER_VAL = MAX_HEADER_VAL
 _M.MAX_DEPTH = MAX_DEPTH
 _M.MAX_KEYS = MAX_KEYS
 _M.MAX_ARRAY_ITEMS = MAX_ARRAY_ITEMS

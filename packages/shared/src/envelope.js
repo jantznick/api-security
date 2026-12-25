@@ -1,5 +1,12 @@
+import { FieldMemory } from './fieldNames.js';
+import { contentTypeToSend, headerNamesToSend } from './labels.js';
 import { pathToSend } from './paths.js';
 import { ENVELOPE_VERSION, redactHeaders, shapeBody } from './redaction.js';
+
+/** One for the whole process, whatever number of sensors it has. */
+const fields = new FieldMemory();
+
+const contentType = (headers) => contentTypeToSend(headers['content-type'] || headers['Content-Type']);
 
 /**
  * Build one traffic sample for the agent.
@@ -26,33 +33,29 @@ export function createSample({
   authObserved = 'unsure',
   timestamp = new Date().toISOString(),
 }) {
-  const reqCt =
-    requestHeaders['content-type'] ||
-    requestHeaders['Content-Type'] ||
-    null;
-  const resCt =
-    responseHeaders['content-type'] ||
-    responseHeaders['Content-Type'] ||
-    null;
+  const verb = String(method || 'GET').toUpperCase();
+  const sentPath = pathToSend({ route, path, statusCode });
+  // Errors look different from good answers, so they are learned apart.
+  const shape = (side, body) => (body === undefined ? null : shapeBody(body, fields.look(`${verb} ${sentPath} ${side}`)));
 
   const sample = {
-    method: String(method || 'GET').toUpperCase(),
-    path: pathToSend({ route, path, statusCode }),
+    method: verb,
+    path: sentPath,
     statusCode: Number(statusCode) || 0,
     latencyMs: Number(latencyMs) || 0,
     authObserved,
     timestamp,
     request: {
-      contentType: reqCt ? String(reqCt).split(';')[0].trim() : null,
-      headerNames: Object.keys(requestHeaders).map((h) => h.toLowerCase()),
+      contentType: contentType(requestHeaders),
+      headerNames: headerNamesToSend(Object.keys(requestHeaders)),
       headers: redactHeaders(requestHeaders),
-      bodyShape: requestBody !== undefined ? shapeBody(requestBody) : null,
+      bodyShape: shape('request', requestBody),
     },
     response: {
-      contentType: resCt ? String(resCt).split(';')[0].trim() : null,
-      headerNames: Object.keys(responseHeaders).map((h) => h.toLowerCase()),
+      contentType: contentType(responseHeaders),
+      headerNames: headerNamesToSend(Object.keys(responseHeaders)),
       headers: redactHeaders(responseHeaders),
-      bodyShape: responseBody !== undefined ? shapeBody(responseBody) : null,
+      bodyShape: shape(Number(statusCode) >= 400 ? 'error' : 'response', responseBody),
     },
   };
 

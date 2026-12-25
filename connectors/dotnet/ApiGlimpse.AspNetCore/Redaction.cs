@@ -25,7 +25,6 @@ public static class Redaction
         "proxy-authorization",
     };
 
-    private const int MaxHeaderVal = 128;
     private const int MaxDepth = 4;
     private const int MaxKeys = 40;
     private const int MaxArrayItems = 5;
@@ -40,7 +39,7 @@ public static class Redaction
     private static readonly Regex RePhone = new(@"^\+?[0-9\s().-]{10,20}\z", RegexOptions.Compiled);
 
     /// <summary>
-    /// Header values for the sample: content-type as is, credentials as "[REDACTED]" so it is clear
+    /// Header values for the sample: the content type, credentials as "[REDACTED]" so it is clear
     /// they were present, nothing else. Keys are lowercased.
     /// </summary>
     public static Dictionary<string, string> RedactHeaders(IDictionary<string, string>? headers)
@@ -55,10 +54,9 @@ public static class Redaction
             {
                 result[key] = "[REDACTED]";
             }
-            else if (key == "content-type")
+            else if (key == "content-type" && Labels.ContentType(rawVal) is { } type)
             {
-                var value = rawVal ?? string.Empty;
-                result[key] = value.Length > MaxHeaderVal ? value[..MaxHeaderVal] : value;
+                result[key] = type;
             }
         }
         return result;
@@ -95,9 +93,12 @@ public static class Redaction
 
     /// <summary>
     /// Describe a JSON-like value: field names, types and, for sensitive-looking values, a format.
-    /// Caps match JS: depth 4 / keys 40 / array items 5.
+    /// Caps match JS: depth 4 / keys 40 / array items 5. Used alone it has no memory, so every field
+    /// name we don't know becomes {key}.
     /// </summary>
-    public static Dictionary<string, object?> ShapeBody(object? body, int depth = 0)
+    public static Dictionary<string, object?> ShapeBody(object? body) => ShapeBody(body, FieldNames.NoMemory, string.Empty, 0);
+
+    internal static Dictionary<string, object?> ShapeBody(object? body, FieldNames.Look look, string where, int depth)
     {
         if (body is JsonElement json) body = Unwrap(json);
         if (body is null) return Typed("null");
@@ -123,7 +124,7 @@ public static class Redaction
                     : Typed("number");
             }
             case IDictionary<string, object?> dict:
-                return ShapeObject(dict, depth);
+                return ShapeObject(dict, look, where, depth);
             case IDictionary other:
             {
                 var mapped = new Dictionary<string, object?>();
@@ -131,7 +132,7 @@ public static class Redaction
                 {
                     mapped[Convert.ToString(entry.Key, CultureInfo.InvariantCulture) ?? string.Empty] = entry.Value;
                 }
-                return ShapeObject(mapped, depth);
+                return ShapeObject(mapped, look, where, depth);
             }
             case IEnumerable list:
             {
@@ -139,7 +140,7 @@ public static class Redaction
                 var items = new List<object?>();
                 foreach (var item in list)
                 {
-                    if (length++ < MaxArrayItems) items.Add(ShapeBody(item, depth + 1));
+                    if (length++ < MaxArrayItems) items.Add(ShapeBody(item, look, where + "[]", depth + 1));
                 }
                 return new Dictionary<string, object?>
                 {
@@ -164,15 +165,20 @@ public static class Redaction
     private static Dictionary<string, object?> Whole(string digits) =>
         Typed("integer", IsCard(digits) ? "card" : null);
 
-    private static Dictionary<string, object?> ShapeObject(IDictionary<string, object?> body, int depth)
+    private static Dictionary<string, object?> ShapeObject(
+        IDictionary<string, object?> body, FieldNames.Look look, string where, int depth)
     {
         var properties = new Dictionary<string, object?>(StringComparer.Ordinal);
         var fields = body.Take(MaxKeys).ToList();
-        foreach (var ((key, value), name) in fields.Zip(FieldNames.ToSend(fields.ConvertAll(f => f.Key))))
+        foreach (var ((key, value), sent) in fields.Zip(FieldNames.ToSend(fields.ConvertAll(f => f.Key), look(where))))
         {
             // Maps keyed by an email, a card number or a person: the key is a value too.
             var format = DetectFormat(key);
-            properties[format is null ? name : $"{{{format}}}"] = ShapeBody(value, depth + 1);
+            var name = format is null ? sent : $"{{{format}}}";
+            var shape = ShapeBody(value, look, $"{where}.{name}", depth + 1);
+            // Several keys can become one {key}: an email among them must not get lost.
+            var hasFormat = properties.GetValueOrDefault(name) is Dictionary<string, object?> old && old.ContainsKey("format");
+            if (!hasFormat || shape.ContainsKey("format")) properties[name] = shape;
         }
         return new Dictionary<string, object?>
         {

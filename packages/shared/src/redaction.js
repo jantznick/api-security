@@ -1,4 +1,5 @@
 import { namesToSend } from './fieldNames.js';
+import { contentTypeToSend } from './labels.js';
 
 /** Shared sample envelope version — bump when wire format changes. */
 export const ENVELOPE_VERSION = 1;
@@ -13,16 +14,13 @@ export const SENSITIVE_HEADER_NAMES = new Set([
   'proxy-authorization',
 ]);
 
-/** The only headers whose values are sent. Every other header is a name in headerNames. */
-const SENT_HEADER_VALUES = new Set(['content-type']);
-
 const MAX_DEPTH = 4;
 const MAX_KEYS = 40;
 const MAX_ARRAY_ITEMS = 5;
 
 /**
- * Header values for the sample: content-type as is, credentials as "[REDACTED]" so it is clear
- * they were present, nothing else.
+ * Header values for the sample: the content type, credentials as "[REDACTED]" so it is clear they
+ * were present, nothing else. Every other header is only a name in headerNames.
  * @param {Record<string, string | string[] | undefined>} headers
  */
 export function redactHeaders(headers = {}) {
@@ -30,9 +28,7 @@ export function redactHeaders(headers = {}) {
   for (const [rawKey, rawVal] of Object.entries(headers)) {
     const key = rawKey.toLowerCase();
     if (SENSITIVE_HEADER_NAMES.has(key)) out[key] = '[REDACTED]';
-    else if (SENT_HEADER_VALUES.has(key)) {
-      out[key] = String(Array.isArray(rawVal) ? rawVal[0] : rawVal ?? '').slice(0, 128);
-    }
+    else if (key === 'content-type' && contentTypeToSend(rawVal)) out[key] = contentTypeToSend(rawVal);
   }
   return out;
 }
@@ -81,8 +77,12 @@ function scalar(type, value) {
 /**
  * Describe a JSON body: field names, types and, for sensitive-looking values, a format such as
  * "email". The values themselves are never part of the result.
+ *
+ * @param {unknown} body
+ * @param {ReturnType<import('./fieldNames.js').FieldMemory['look']>} [look] Without a memory, every
+ *   field name we don't know becomes {key}
  */
-export function shapeBody(body, depth = 0) {
+export function shapeBody(body, look = () => () => false, where = '', depth = 0) {
   if (body === null || body === undefined) {
     return { type: body === null ? 'null' : 'undefined' };
   }
@@ -103,7 +103,7 @@ export function shapeBody(body, depth = 0) {
   }
 
   if (Array.isArray(body)) {
-    const items = body.slice(0, MAX_ARRAY_ITEMS).map((item) => shapeBody(item, depth + 1));
+    const items = body.slice(0, MAX_ARRAY_ITEMS).map((item) => shapeBody(item, look, `${where}[]`, depth + 1));
     return {
       type: 'array',
       length: body.length,
@@ -114,11 +114,14 @@ export function shapeBody(body, depth = 0) {
   if (t === 'object') {
     const keys = Object.keys(body).slice(0, MAX_KEYS);
     const properties = {};
-    const names = namesToSend(keys);
+    const names = namesToSend(keys, look(where));
     keys.forEach((key, i) => {
       // Maps keyed by an email, a card number or a person: the key is a value too.
       const format = detectFormat(key);
-      properties[format ? `{${format}}` : names[i]] = shapeBody(body[key], depth + 1);
+      const name = format ? `{${format}}` : names[i];
+      const shape = shapeBody(body[key], look, `${where}.${name}`, depth + 1);
+      // Several keys can become one {key}: an email among them must not get lost.
+      if (!properties[name]?.format || shape.format) properties[name] = shape;
     });
     return {
       type: 'object',

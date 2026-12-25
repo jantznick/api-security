@@ -248,7 +248,8 @@ function ApiglimpseHandler:log(conf)
 
     local method = kong.request.get_method()
     local path = redaction.clean_path(kong.request.get_path(), route_words())
-    local status = kong.response.get_status()
+    local status = tonumber(kong.response.get_status()) or 0
+    local endpoint = tostring(method) .. " " .. path
     local req_headers = kong.request.get_headers() or {}
     local res_headers = kong.response.get_headers() or {}
 
@@ -262,7 +263,7 @@ function ApiglimpseHandler:log(conf)
     if has_req and req_raw then
       local decoded = try_parse_json_body(req_raw, req_ct, max_body)
       if decoded ~= nil then
-        req_shape = redaction.shape_body(decoded, 0)
+        req_shape = redaction.shape_body(decoded, redaction.look(endpoint .. " request"))
       end
     end
 
@@ -272,7 +273,7 @@ function ApiglimpseHandler:log(conf)
     if has_res and res_raw then
       local decoded = try_parse_json_body(res_raw, res_ct, max_body)
       if decoded ~= nil then
-        res_shape = redaction.shape_body(decoded, 0)
+        res_shape = redaction.shape_body(decoded, redaction.look(endpoint .. (status >= 400 and " error" or " response")))
         response_body_captured = true
       end
     end
@@ -293,7 +294,7 @@ function ApiglimpseHandler:log(conf)
     local sample = {
       method = string.upper(tostring(method or "GET")),
       path = path,
-      statusCode = tonumber(status) or 0,
+      statusCode = status,
       latencyMs = latency_ms,
       authObserved = redaction.observe_sign_in(req_headers, query, signed_in),
       timestamp = iso_utc(),

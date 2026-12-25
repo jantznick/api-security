@@ -336,6 +336,7 @@ function _M.log_request()
     local method = ngx.req.get_method()
     local path = redaction.clean_path(ngx.var.uri)
     local status = tonumber(ngx.status) or 0
+    local endpoint = tostring(method) .. " " .. path
     local req_headers = ngx.req.get_headers() or {}
     local auth = redaction.observe_sign_in(req_headers, ngx.var.args)
 
@@ -352,7 +353,7 @@ function _M.log_request()
     if req_raw then
       local decoded = try_parse_json_body(req_raw, req_ct, cfg.max_body_bytes)
       if decoded ~= nil then
-        req_shape = redaction.shape_body(decoded, 0)
+        req_shape = redaction.shape_body(decoded, redaction.look(endpoint .. " request"))
       end
     end
 
@@ -375,7 +376,7 @@ function _M.log_request()
     if res_raw and not ngx.ctx.apiglimpse_res_skip then
       local decoded = try_parse_json_body(res_raw, res_ct, cfg.max_body_bytes)
       if decoded ~= nil then
-        res_shape = redaction.shape_body(decoded, 0)
+        res_shape = redaction.shape_body(decoded, redaction.look(endpoint .. (status >= 400 and " error" or " response")))
         response_body_captured = true
       end
     end

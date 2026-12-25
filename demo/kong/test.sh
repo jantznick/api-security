@@ -39,7 +39,7 @@ curl -sf -X POST "$ADMIN/plugins" \
   --data "config.sample_rate=1" >/dev/null
 
 echo "Proxy GET /"
-curl -sf "$PROXY/" >/dev/null
+curl -sf --retry 20 --retry-delay 1 --retry-all-errors "$PROXY/" >/dev/null # a new route needs a few seconds
 curl -sf -X POST "$PROXY/api/users" \
   -H 'content-type: application/json' \
   -d '{"email":"ada@example.com","password":"secret"}' >/dev/null || true
