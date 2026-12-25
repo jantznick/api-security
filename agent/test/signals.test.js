@@ -11,17 +11,117 @@ const seen = (...samples) => {
   return agg.drain().endpoints[0];
 };
 
+const ofType = (ep, type) => ep.signals.filter((s) => s.type === type).map((s) => s.category);
+
 test('being refused without a sign-in does not count as open', () => {
-  const ep = seen(['bearer', 200], ['none', 401], ['none', 403]);
+  const ep = seen(['bearer', 200], ['none', 401], ['none', 403], ['none', 404], ['none', 302]);
   assert.deepEqual(ep.authModes, ['bearer']);
-  assert.equal(ep.hitCount, 3);
-  assert.ok(!ep.signals.some((s) => s.category === 'none'));
+  assert.equal(ep.hitCount, 5);
+  assert.deepEqual(ofType(ep, 'auth_observed'), ['bearer']);
   assert.deepEqual(seen(['bearer', 200], ['none', 200]).authModes, ['bearer', 'none']);
+  assert.deepEqual(seen(['none', 401]).authModes, []);
 });
 
-test('a yes/no field about a password is not a password', () => {
-  const found = (type) =>
-    detectSensitiveFields({ type: 'object', properties: { hasPassword: { type } } }).length;
-  assert.equal(found('boolean'), 0);
-  assert.equal(found('string'), 1);
+test('answers are counted per kind of sign-in and result', () => {
+  assert.deepEqual(
+    seen(['bearer', 200], ['bearer', 201], ['none', 401], ['none', 403], ['none', 500], ['none', 302], ['api_key', 200], ['smoke-signal', 200], [undefined, 200]).answers,
+    [
+      { signIn: 'bearer', ok: 2, errors: 0 },
+      { signIn: 'none', refused: 2, other: 2, errors: 3 },
+      { signIn: 'api_key', ok: 1, errors: 0 },
+      { signIn: 'unsure', ok: 2, errors: 0 },
+    ],
+  );
+});
+
+const text = (format) => ({ type: 'string', ...(format ? { format } : {}) });
+const object = (properties) => ({ type: 'object', properties });
+const answer = (authObserved, statusCode, response, request) => ({
+  method: 'GET',
+  path: '/api/customers/1',
+  authObserved,
+  statusCode,
+  request: { bodyShape: request ?? null },
+  response: { bodyShape: response },
+});
+const fieldsOf = (...samples) => {
+  const agg = new InventoryAggregator();
+  for (const sample of samples) agg.ingestSample(sample);
+  return agg.drain().endpoints[0].fields;
+};
+
+test('sensitive fields are counted once per answer, by who got it', () => {
+  const people = object({ people: { type: 'array', items: [object({ email: text('email') }), object({ email: text('email') })] } });
+  assert.deepEqual(
+    fieldsOf(answer('none', 200, people), answer('cookie', 200, people), answer('user', 200, people), answer('unsure', 200, people), answer('none', 401, people)),
+    [{ fieldPath: 'response.body.people[].email', category: 'email', byValue: true, notSignedIn: 1, signedIn: 2, unsure: 1 }],
+  );
+});
+
+test('what a caller sends is not something the endpoint gives out', () => {
+  assert.deepEqual(fieldsOf(answer('none', 200, object({ status: text() }), object({ cardPan: text('card'), password: text() }))), []);
+});
+
+test('error answers that show code are counted, trace ids are not', () => {
+  const crash = object({ error: object({ stack: text(), traceId: text(), trace: text() }) });
+  assert.deepEqual(fieldsOf(answer('none', 500, crash), answer('bearer', 500, crash), answer('none', 200, crash)), [
+    { fieldPath: 'response.body.error.stack', category: 'error_detail', byValue: false, inErrors: 2 },
+  ]);
+});
+
+test('counts stay small whatever an app sends', () => {
+  const keys = Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`k${i}`, text('email')]));
+  assert.equal(fieldsOf(answer('none', 200, object(keys))).length, 100);
+});
+
+test('a batch that could not be delivered is counted once, together with newer ones', () => {
+  const agg = new InventoryAggregator();
+  const one = answer('none', 200, object({ email: text('email') }));
+  agg.ingestSample(one);
+  const undelivered = agg.drain();
+  agg.ingestSample(one);
+  agg.ingestSample(answer('bearer', 500, object({ stack: text() })));
+  agg.requeue(undelivered);
+  const { endpoints, edges } = agg.drain();
+  assert.equal(edges.length, 0);
+  assert.equal(endpoints.length, 1);
+  assert.deepEqual([endpoints[0].hitCount, endpoints[0].statusCodes], [3, { 200: 2, 500: 1 }]);
+  assert.deepEqual(endpoints[0].answers, [{ signIn: 'none', ok: 2, errors: 0 }, { signIn: 'bearer', other: 1, errors: 1 }]);
+  assert.deepEqual(endpoints[0].fields.map((f) => [f.fieldPath, f.notSignedIn ?? 0, f.inErrors ?? 0]), [
+    ['response.body.email', 2, 0],
+    ['response.body.stack', 0, 1],
+  ]);
+});
+
+const categories = (name, type = 'string', format) =>
+  detectSensitiveFields(object({ [name]: { type, ...(format ? { format } : {}) } })).map((s) => s.category);
+
+test('field names: what counts and what only sounds like it', () => {
+  for (const [want, ...names] of [
+    ['password', 'password', 'userPassword', 'password_hash', 'pwd'],
+    ['secret', 'clientSecret', 'api_key', 'privateKey'],
+    ['ssn', 'ssn', 'social_security'],
+    ['card', 'cardNumber', 'cvv', 'cardPan', 'pan'],
+    ['phone', 'phone', 'driverPhone', 'mobile'],
+    ['token', 'token', 'accessToken', 'resetToken'],
+    ['pii', 'dateOfBirth', 'dob', 'street', 'address', 'shipping_address', 'postalCode'],
+  ]) {
+    for (const name of names) assert.deepEqual(categories(name), [want], name);
+  }
+  for (const name of ['nextPageToken', 'csrfToken', 'tokenType', 'timespan', 'hotel', 'ipAddress', 'emailTemplate', 'secretary', 'passwordUpdatedAt', 'email']) {
+    assert.deepEqual(categories(name), [], name);
+  }
+  assert.deepEqual(categories('hasPassword', 'boolean'), []);
+  assert.deepEqual(categories('tokenCount', 'integer'), []);
+  assert.deepEqual(categories('token', 'integer'), []);
+  assert.deepEqual(categories('address', 'null'), []);
+  assert.deepEqual(categories('password', 'string', 'masked'), []);
+  assert.deepEqual(categories('password', 'string', 'empty'), []);
+});
+
+test('ten digits are a phone, but not in a bank account number', () => {
+  assert.deepEqual(categories('contact', 'string', 'phone'), ['phone']);
+  assert.deepEqual(categories('phoneNumber', 'string', 'phone'), ['phone']);
+  assert.deepEqual(categories('bankAccountNumber', 'string', 'phone'), []);
+  assert.deepEqual(categories('orderId', 'string', 'phone'), []);
 });

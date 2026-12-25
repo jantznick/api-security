@@ -1,17 +1,36 @@
 /**
- * Sensitive-field heuristics on body shapes and header names.
+ * What the fields in a body are, from their names and the formats the connector recognized.
  */
 
+/** Words in a field name: "driverPhone" -> "driver phone", "card_number" -> "card number". */
+const spaced = (name) =>
+  name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[^a-zA-Z0-9]+/g, ' ').trim().toLowerCase();
+
+/**
+ * By name: only for a field that holds text or a number. `not` keeps out names that only sound like it.
+ * There is no rule for email: connectors recognize one by its value, so a field called email
+ * without that format is empty or something else.
+ */
 const NAME_RULES = [
-  { re: /password|passwd|pwd/i, category: 'password', severity: 'high' },
-  { re: /secret|api[_-]?key|private[_-]?key/i, category: 'secret', severity: 'high' },
-  { re: /ssn|social[_-]?security/i, category: 'ssn', severity: 'high' },
-  { re: /cvv|cvc|card[_-]?number|credit[_-]?card|pan\b/i, category: 'card', severity: 'high' },
-  { re: /email|e[_-]?mail/i, category: 'email', severity: 'medium' },
-  { re: /phone|mobile|tel\b/i, category: 'phone', severity: 'medium' },
-  { re: /token|jwt|access[_-]?token|refresh[_-]?token/i, category: 'token', severity: 'medium' },
-  { re: /dob|date[_-]?of[_-]?birth|birth[_-]?date/i, category: 'pii', severity: 'medium' },
-  { re: /address|street|zipcode|postal/i, category: 'pii', severity: 'low' },
+  { re: /\bpass ?(word|wd)( hash)?$|\bpwd$/, category: 'password', severity: 'high', text: true },
+  { re: /\bsecret\b|\bapi ?key\b|\bprivate ?key\b/, category: 'secret', severity: 'high', text: true },
+  { re: /\bssn\b|\bsocial security\b/, category: 'ssn', severity: 'high' },
+  { re: /\bcvv\b|\bcvc\b|\bcard number\b|\bcredit card$|\bpan$/, category: 'card', severity: 'high' },
+  { re: /\bphone\b|\bmobile$|\btel\b/, category: 'phone', severity: 'medium' },
+  {
+    re: /\btoken$|\bjwt\b/,
+    not: /\b(page|next|prev|cursor|continuation|sync|csrf|xsrf|cancel|push|device)\b/,
+    category: 'token',
+    severity: 'medium',
+    text: true,
+  },
+  { re: /\bdob\b|\bdate of birth\b|\bbirth ?date\b|\bbirthday\b/, category: 'pii', severity: 'medium' },
+  {
+    re: /\baddress( line)?( ?[12])?$|\bstreet\b|\bzip ?code$|\bpostal ?code$/,
+    not: /\b(ip|mac|web|email|wallet|contract|bind|listen)\b/,
+    category: 'pii',
+    severity: 'low',
+  },
 ];
 
 /** Connectors that decide locally send `format` instead of a value. */
@@ -22,6 +41,9 @@ const FORMAT_RULES = {
   jwt: { category: 'jwt', severity: 'medium' },
   card: { category: 'card', severity: 'high' },
 };
+
+/** Ten digits in a row are a phone, unless the name says they are some other number. */
+const OTHER_NUMBER = /\b(account|acct|bank|iban|routing|order|invoice|tracking|serial|tax|vat|number|no|id|ref|reference|code|sku|ean|upc|isbn)\b/;
 
 /** Older envelopes: a short sample value, checked here and dropped. */
 const VALUE_RULES = [
@@ -54,9 +76,12 @@ const VALUE_RULES = [
   },
 ];
 
+/** The connector looked at the value: nothing in it to protect. */
+const NOTHING_IN_IT = new Set(['masked', 'empty']);
+
 /**
  * Walk a body shape and emit signal descriptors.
- * @returns {Array<{ type: string, fieldPath: string, category: string, severity: string }>}
+ * @returns {Array<{ type: string, fieldPath: string, category: string, severity: string, byValue: boolean }>}
  */
 export function detectSensitiveFields(shape, prefix = 'body') {
   const signals = [];
@@ -65,33 +90,25 @@ export function detectSensitiveFields(shape, prefix = 'body') {
   if (shape.type === 'object' && shape.properties) {
     for (const [key, child] of Object.entries(shape.properties)) {
       const path = `${prefix}.${key}`;
-      for (const rule of NAME_RULES) {
-        // hasPassword: true says something about a password, but isn't one.
-        if (child?.type !== 'boolean' && rule.re.test(key)) {
-          signals.push({
-            type: 'sensitive_field',
-            fieldPath: path,
-            category: rule.category,
-            severity: rule.severity,
-          });
-          break;
-        }
-      }
-      const known = Object.hasOwn(FORMAT_RULES, child?.format ?? '') && FORMAT_RULES[child.format];
-      if (known) {
-        signals.push({ type: 'sensitive_field', fieldPath: path, ...known });
-      } else if (child?.sample !== undefined) {
-        for (const rule of VALUE_RULES) {
-          if (rule.test(child.sample)) {
-            signals.push({
-              type: 'sensitive_field',
-              fieldPath: path,
-              category: rule.category,
-              severity: rule.severity,
-            });
-            break;
-          }
-        }
+      const add = ({ category, severity }, byValue) =>
+        signals.push({ type: 'sensitive_field', fieldPath: path, category, severity, byValue });
+      const name = spaced(key);
+      const format = child?.format;
+      if (!NOTHING_IN_IT.has(format)) {
+        const byValue =
+          (Object.hasOwn(FORMAT_RULES, format ?? '') && FORMAT_RULES[format]) ||
+          (child?.sample !== undefined && VALUE_RULES.find((rule) => rule.test(child.sample)));
+        const byName = NAME_RULES.find(
+          (rule) =>
+            rule.re.test(name) &&
+            !rule.not?.test(name) &&
+            // hasPassword: true says something about a password, tokenCount: 3 about tokens.
+            (rule.text ? child?.type === 'string' : ['string', 'integer', 'number'].includes(child?.type)),
+        );
+        const otherNumber =
+          byValue?.category === 'phone' && byName?.category !== 'phone' && OTHER_NUMBER.test(name);
+        if (byValue && !otherNumber) add(byValue, true);
+        if (byName && byName.category !== byValue?.category) add(byName, false);
       }
       signals.push(...detectSensitiveFields(child, path));
     }
@@ -103,48 +120,19 @@ export function detectSensitiveFields(shape, prefix = 'body') {
     });
   }
 
-  return dedupeSignals(signals);
-}
-
-export function detectAuthSignals(sample) {
-  const signals = [];
-  const mode = sample.authObserved || 'none';
-  signals.push({
-    type: 'auth_observed',
-    fieldPath: 'request',
-    category: mode,
-    severity: mode === 'none' ? 'low' : 'info',
-    metadata: { mode },
-  });
-
-  const headerNames = sample.request?.headerNames || [];
-  if (headerNames.includes('authorization')) {
-    signals.push({
-      type: 'sensitive_field',
-      fieldPath: 'header.authorization',
-      category: 'token',
-      severity: 'medium',
-    });
-  }
-  if (headerNames.includes('cookie')) {
-    signals.push({
-      type: 'sensitive_field',
-      fieldPath: 'header.cookie',
-      category: 'token',
-      severity: 'medium',
-    });
-  }
   return signals;
 }
 
-function dedupeSignals(signals) {
-  const seen = new Set();
-  const out = [];
-  for (const s of signals) {
-    const key = `${s.type}|${s.fieldPath}|${s.category}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(s);
-  }
-  return out;
+const ERROR_DETAIL = /^(stack|stack_?trace|traceback|sql_?message|exception)$/i;
+
+/** Names of fields that show the app's own code in an error answer, such as "stack". */
+export function detectErrorDetails(shape, prefix = 'body') {
+  if (shape?.type === 'array') return (shape.items || []).flatMap((item, i) => detectErrorDetails(item, `${prefix}[${i}]`));
+  if (shape?.type !== 'object') return [];
+  return Object.entries(shape.properties || {}).flatMap(([key, child]) => {
+    const path = `${prefix}.${key}`;
+    const text = child?.type === 'string' && child.format !== 'empty';
+    const shows = (ERROR_DETAIL.test(key) && (text || child?.type === 'array')) || (key === 'trace' && child?.type === 'array');
+    return shows ? [path] : detectErrorDetails(child, path);
+  });
 }

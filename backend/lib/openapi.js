@@ -82,6 +82,17 @@ function buildSecuritySchemes(endpoints) {
       description: 'Observed cookie-based auth (cookie name may vary)',
     };
   }
+  if (modes.has('basic')) {
+    schemes.basicAuth = { type: 'http', scheme: 'basic', description: 'Observed Basic auth on one or more endpoints' };
+  }
+  if (modes.has('api_key')) {
+    schemes.apiKeyAuth = {
+      type: 'apiKey',
+      in: 'header',
+      name: 'X-API-Key',
+      description: 'Observed an API key on one or more endpoints (its name and place may vary)',
+    };
+  }
   return schemes;
 }
 
@@ -94,8 +105,14 @@ function securityForEndpoint(authModes, schemes) {
   if (modes.includes('cookie') && schemes.cookieAuth) {
     out.push({ cookieAuth: [] });
   }
+  if (modes.includes('basic') && schemes.basicAuth) {
+    out.push({ basicAuth: [] });
+  }
+  if (modes.includes('api_key') && schemes.apiKeyAuth) {
+    out.push({ apiKeyAuth: [] });
+  }
   // Explicitly unauthenticated when only "none" was observed
-  if (modes.includes('none') && out.length === 0) {
+  if (modes.length > 0 && modes.every((m) => m === 'none')) {
     return [];
   }
   return out.length ? out : undefined;

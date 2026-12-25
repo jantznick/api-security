@@ -330,7 +330,7 @@ Demo: [`demo/aspnet-app`](../demo/aspnet-app). README: [`connectors/dotnet/READM
 
 ### What gets captured
 
-- Method, path, status, latency, content-types, auth mode hints
+- Method, path, status, latency, content-types, the kind of sign-in (never the sign-in itself)
 - Truncated / redacted body field names and types (not long-lived storage)
 - Sensitive headers (`authorization`, cookies) are removed before data leaves your app
 

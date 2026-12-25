@@ -4,12 +4,15 @@ import { requireAuth } from '../middleware/auth.js';
 import { buildEvidencePack } from '../lib/evidence.js';
 import { buildOpenApiDocument } from '../lib/openapi.js';
 import { serviceFor } from '../lib/access.js';
-import { scoreServicePosture } from '../lib/risk.js';
+import { findingRows, scoreServicePosture } from '../lib/risk.js';
 import { buildPolicySuggestions } from '../lib/policySuggestions.js';
 
 const router = express.Router();
 
 router.use(requireAuth);
+
+/** Older versions also stored "has an Authorization header" as a sensitive field. It is not one. */
+const BODY_SIGNALS = { type: 'sensitive_field', NOT: { fieldPath: { startsWith: 'header.' } } };
 
 function safeFilenameBase(name) {
   return (
@@ -30,12 +33,7 @@ router.get('/:serviceId/posture', async (req, res) => {
     const endpoints = await prisma.endpoint.findMany({
       where: { serviceId: service.id },
       orderBy: [{ pathTemplate: 'asc' }, { method: 'asc' }],
-      include: {
-        signals: {
-          where: { type: 'sensitive_field' },
-          select: { type: true, category: true, fieldPath: true, severity: true },
-        },
-      },
+      include: findingRows(),
     });
     res.json(scoreServicePosture(endpoints));
   } catch (error) {
@@ -53,9 +51,7 @@ router.get('/:serviceId/policy-suggestions', async (req, res) => {
 
     const endpoints = await prisma.endpoint.findMany({
       where: { serviceId: service.id },
-      include: {
-        signals: { where: { type: 'sensitive_field' } },
-      },
+      include: findingRows(),
     });
     res.json(buildPolicySuggestions(endpoints));
   } catch (error) {
@@ -200,7 +196,8 @@ router.get('/:serviceId/evidence', async (req, res) => {
       where: { serviceId: service.id },
       orderBy: [{ pathTemplate: 'asc' }, { method: 'asc' }],
       include: {
-        signals: { orderBy: [{ severity: 'asc' }, { fieldPath: 'asc' }] },
+        ...findingRows(),
+        signals: { where: BODY_SIGNALS, orderBy: [{ severity: 'asc' }, { fieldPath: 'asc' }] },
       },
     });
 
@@ -230,7 +227,7 @@ router.get('/:serviceId/endpoints', async (req, res) => {
       where: { serviceId: service.id },
       orderBy: { lastSeenAt: 'desc' },
       include: {
-        _count: { select: { signals: true } },
+        _count: { select: { signals: { where: BODY_SIGNALS } } },
       },
     });
 
@@ -250,7 +247,7 @@ router.get('/:serviceId/endpoints/:endpointId', async (req, res) => {
     const endpoint = await prisma.endpoint.findFirst({
       where: { id: req.params.endpointId, serviceId: service.id },
       include: {
-        signals: { orderBy: [{ severity: 'asc' }, { fieldPath: 'asc' }] },
+        signals: { where: BODY_SIGNALS, orderBy: [{ severity: 'asc' }, { fieldPath: 'asc' }] },
       },
     });
 

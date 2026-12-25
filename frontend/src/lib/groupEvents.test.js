@@ -29,7 +29,7 @@ describe('groupEvents', () => {
   it('keeps later changes to the same endpoint as their own row', () => {
     const groups = groupEvents([ev(3, 'a', 'auth.regressed'), ev(2, 'b', 'endpoint.discovered'), ev(1, 'a', 'endpoint.discovered')]);
     assert.equal(groups.length, 3);
-    assert.equal(describeGroup(groups[0]), 'Auth dropped to none');
+    assert.equal(describeGroup(groups[0]), 'Started to answer without sign-in');
     assert.equal(groups[0].severity, 'high');
   });
   it('handles empty input', () => {

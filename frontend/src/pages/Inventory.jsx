@@ -18,10 +18,8 @@ function severityClass(severity) {
   return 'bg-ink-100 text-ink-700';
 }
 
-function hasNoAuthObserved(ep) {
-  const modes = Array.isArray(ep.authModes) ? ep.authModes : [];
-  if (modes.length === 0) return true;
-  return modes.every((m) => m === 'none');
+function answersWithoutSignIn(ep) {
+  return Array.isArray(ep.authModes) && ep.authModes.includes('none');
 }
 
 function signalCount(ep) {
@@ -162,7 +160,7 @@ export default function Inventory() {
     return endpoints.filter((ep) => {
       if (methodFilter !== 'all' && ep.method !== methodFilter) return false;
       if (hasSensitiveSignals && signalCount(ep) < 1) return false;
-      if (noAuthObserved && !hasNoAuthObserved(ep)) return false;
+      if (noAuthObserved && !answersWithoutSignIn(ep)) return false;
       if (highRiskOnly && riskByEndpointId.get(ep.id)?.severity !== 'high') return false;
       return true;
     });
@@ -329,7 +327,7 @@ export default function Inventory() {
               {' · '}
               <span className="text-warn-700">{posture.mediumCount} medium</span>
               {' · '}
-              <span className="text-ink-700">{posture.lowCount} low</span>
+              <span className="text-ink-700">{posture.lowCount} with nothing found</span>
             </span>
           </div>
           <label className="inline-flex cursor-pointer items-center gap-2 text-ink-700">
@@ -350,8 +348,8 @@ export default function Inventory() {
             <div>
               <h2 className="text-sm font-semibold text-ink-900">Worth a look</h2>
               <p className="mt-1 text-xs text-ink-500">
-                Endpoints that look sensitive and were called without a login. API Glimpse only
-                reports them; nothing is blocked.
+                From answers seen in the last 7 days. API Glimpse only reports them; nothing is
+                blocked.
               </p>
             </div>
             {PROTECT_BETA ? (
@@ -377,6 +375,10 @@ export default function Inventory() {
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-ink-600">{s.reason}</p>
+                <p className="mt-1 text-xs text-ink-600">{s.proof}</p>
+                <p className="mt-1 text-xs text-ink-600">
+                  <span className="font-medium">To fix it:</span> {s.fix}
+                </p>
                 {PROTECT_BETA && s.rule?.match ? (
                   <p className="mt-1 font-mono text-xs text-ink-500">
                     {s.rule.action} · {s.rule.match.method} {s.rule.match.pathTemplate}
@@ -387,7 +389,7 @@ export default function Inventory() {
           </ul>
           {policySuggestions.length > 8 ? (
             <p className="mt-3 text-xs text-ink-500">
-              +{policySuggestions.length - 8} more suggestions
+              +{policySuggestions.length - 8} more
             </p>
           ) : null}
         </Card>
@@ -501,7 +503,7 @@ export default function Inventory() {
               checked={noAuthObserved}
               onChange={(e) => setNoAuthObserved(e.target.checked)}
             />
-            No auth observed
+            Answered without sign-in
           </label>
           {filtersActive ? (
             <button
@@ -599,8 +601,8 @@ export default function Inventory() {
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap gap-1">
                       {(Array.isArray(ep.authModes) ? ep.authModes : []).length === 0 ? (
-                        <span className={`rounded px-1.5 py-0.5 text-xs ${severityClass('low')}`}>
-                          none
+                        <span className="text-xs text-ink-400" title="No successful answer seen yet">
+                          no answers yet
                         </span>
                       ) : (
                         (Array.isArray(ep.authModes) ? ep.authModes : []).map((m) => (

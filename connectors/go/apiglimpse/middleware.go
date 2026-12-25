@@ -257,7 +257,7 @@ func (s *sensor) enqueue(r *http.Request, rw *captureWriter, reqBody []byte, sta
 		HasResponseBody:      hasRes,
 		ResponseBodyCaptured: &captured,
 		Caller:               ResolveCaller(reqHeaders, s.cfg.ServiceName),
-		AuthObserved:         ObserveAuth(reqHeaders),
+		AuthObserved:         ObserveSignIn(reqHeaders, r.URL.RawQuery),
 	})
 	s.buffer = append(s.buffer, sample)
 	if len(s.buffer) >= s.cfg.MaxBatchSize {

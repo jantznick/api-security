@@ -125,7 +125,7 @@ Connectors send to `https://collect.apiglimpse.com`, so there is no address to s
 
 ### What gets captured
 
-- Method, path, status, latency, content-types, auth mode hints
+- Method, path, status, latency, content-types, the kind of sign-in (never the sign-in itself)
 - Body field names and types. A value that looks like an email, phone, card, SSN or JWT is sent as that word, never as the value
 - Sensitive headers (`authorization`, cookies) are removed before data leaves your app
 

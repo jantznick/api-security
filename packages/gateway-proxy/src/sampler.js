@@ -1,4 +1,4 @@
-import { createEnvelope, createSample, resolveConnection } from '@apiglimpse/shared';
+import { createEnvelope, createSample, observeSignIn, resolveConnection } from '@apiglimpse/shared';
 
 export const DEFAULTS = {
   sampleRate: 1.0,
@@ -58,17 +58,6 @@ export function createSampler(options = {}) {
     circuitOpenUntil = 0;
   }
 
-  function observeAuth(headers) {
-    try {
-      const auth = headers?.authorization || headers?.Authorization;
-      if (auth && /^Bearer\s+/i.test(String(auth))) return 'bearer';
-      if (headers?.cookie || headers?.Cookie) return 'cookie';
-      return 'none';
-    } catch {
-      return 'none';
-    }
-  }
-
   async function flush() {
     if (flushing || buffer.length === 0) return;
     if (circuitOpen()) return;
@@ -105,7 +94,8 @@ export function createSampler(options = {}) {
     }
   }
 
-  function enqueue(sampleFields) {
+  /** url: the address with its query. Only read here for the kind of sign-in, never sent. */
+  function enqueue({ url, ...sampleFields }) {
     try {
       if (!shouldSample()) return;
 
@@ -115,7 +105,7 @@ export function createSampler(options = {}) {
 
       const sample = createSample({
         ...sampleFields,
-        authObserved: sampleFields.authObserved ?? observeAuth(sampleFields.requestHeaders),
+        authObserved: sampleFields.authObserved ?? observeSignIn({ headers: sampleFields.requestHeaders, url }),
       });
       buffer.push(sample);
 

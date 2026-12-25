@@ -20,7 +20,7 @@ export function createSample({
   responseBody,
   responseBodyCaptured,
   caller,
-  authObserved = 'none',
+  authObserved = 'unsure',
   timestamp = new Date().toISOString(),
 }) {
   const reqCt =

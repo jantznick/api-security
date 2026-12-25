@@ -59,10 +59,12 @@ end
 assert_eq(redaction.shape_body(4111111111111111).format, "card", "card as a number")
 assert_eq(redaction.shape_body(5550104477).format, nil, "a bare number is never a phone")
 
--- auth observe
-assert_eq(redaction.observe_auth({ authorization = "Bearer x" }), "bearer", "auth bearer")
-assert_eq(redaction.observe_auth({ cookie = "a=b" }), "cookie", "auth cookie")
-assert_eq(redaction.observe_auth({}), "none", "auth none")
+-- sign-in: the same words as every other connector
+local words = assert(io.open(here .. "../../../packages/shared/fixtures/sign-in.json", "r"))
+for i, c in ipairs(cjson.decode(words:read("*a")).cases) do
+  assert_eq(redaction.observe_sign_in(c.headers, c.query, c.user), c.word, "sign-in case " .. i .. " " .. cjson.encode(c))
+end
+words:close()
 
 -- caller
 local c1 = redaction.resolve_caller({ ["user-agent"] = "curl/8.0" }, "nginx-gateway")

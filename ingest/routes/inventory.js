@@ -1,6 +1,8 @@
 import express from 'express';
 import prisma from '../lib/prisma.js';
 import { requireApiKey } from '../middleware/apiKey.js';
+import { signInWentMissing } from '@apiglimpse/shared';
+import { addDailyCounts, dropOldCounts } from '../lib/dailyCounts.js';
 import { assertPublicDestination } from '../lib/outboundUrl.js';
 
 const router = express.Router();
@@ -22,17 +24,6 @@ function resolveEndpointLimit(service) {
   if (raw === undefined || raw === null || raw === '') return 0;
   const n = Number(raw);
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
-}
-
-function hadStrongAuth(modes) {
-  const list = Array.isArray(modes) ? modes : [];
-  return list.some((m) => m === 'bearer' || m === 'cookie');
-}
-
-function onlyNoneAuth(modes) {
-  const list = Array.isArray(modes) ? modes : [];
-  if (list.length === 0) return true;
-  return list.every((m) => m === 'none');
 }
 
 /** Fire-and-forget generic webhook (SF2). Never throws. */
@@ -79,17 +70,27 @@ async function recordEvent(service, endpointId, type, payload) {
   return event;
 }
 
-/** An endpoint with mixed traffic would otherwise add an event (and a webhook call) on every batch. */
-async function regressionReportedToday(endpointId) {
-  const recent = await prisma.inventoryEvent.findFirst({
-    where: {
-      endpointId,
-      type: 'auth.regressed',
-      createdAt: { gt: new Date(Date.now() - 24 * 60 * 60 * 1000) },
-    },
+/**
+ * Tell once when an endpoint that always had a sign-in starts to answer without one. A catalog that
+ * both visitors and members use is not that. While it lasts it is the same news, not new news.
+ */
+async function reportMissingSignIn(service, endpoint, delta) {
+  if (!(delta.answers || []).some((a) => a?.signIn === 'none' && a.ok > 0)) return;
+  const answers = await prisma.endpointAnswerDay.findMany({ where: { endpointId: endpoint.id } });
+  const since = signInWentMissing(answers);
+  if (!since) return;
+  const told = await prisma.inventoryEvent.findFirst({
+    where: { endpointId: endpoint.id, type: 'auth.regressed', createdAt: { gte: since } },
     select: { id: true },
   });
-  return Boolean(recent);
+  if (told) return;
+  await recordEvent(service, endpoint.id, 'auth.regressed', {
+    method: endpoint.method,
+    pathTemplate: endpoint.pathTemplate,
+    since: since.toISOString(),
+    previousAuthModes: [...new Set(answers.filter((a) => a.signIn !== 'none' && a.ok > 0).map((a) => a.signIn))],
+    observedAuthModes: ['none'],
+  });
 }
 
 /**
@@ -124,6 +125,8 @@ router.post('/upsert', async (req, res) => {
       res.json({ upserted: 0, skippedNew: 0, edgesUpserted: 0 });
       return;
     }
+
+    await dropOldCounts();
 
     let upserted = 0;
     let skippedNew = 0;
@@ -220,23 +223,10 @@ router.post('/upsert', async (req, res) => {
           method,
           pathTemplate,
         });
-      } else if (
-        existing.hitCount > 0 &&
-        hadStrongAuth(prevAuth) &&
-        // Empty: only calls that were refused, so nothing got in without a sign-in.
-        deltaAuth.length > 0 &&
-        onlyNoneAuth(deltaAuth) &&
-        !onlyNoneAuth(prevAuth) &&
-        !(await regressionReportedToday(endpoint.id))
-      ) {
-        // Auth regression: previously had bearer/cookie; this batch only reports none
-        await recordEvent(serviceWithProject, endpoint.id, 'auth.regressed', {
-          method,
-          pathTemplate,
-          previousAuthModes: prevAuth,
-          observedAuthModes: deltaAuth,
-        });
       }
+
+      await addDailyCounts(endpoint.id, delta);
+      await reportMissingSignIn(serviceWithProject, endpoint, delta);
 
       const existingSignalKeys = new Set(
         (existing?.signals || []).map((s) => `${s.type}|${s.fieldPath}|${s.category}`),

@@ -197,18 +197,115 @@ function _M.content_type_base(ct)
   return (s:match("^%s*(.-)%s*$")) or s
 end
 
-function _M.observe_auth(headers)
-  if type(headers) ~= "table" then
-    return "none"
+-- How the caller of one request signed in, as one word. Only the word is ever sent.
+-- Mirrors packages/shared/src/signIn.js, where the words are explained; both are tested against
+-- fixtures/sign-in.json.
+local API_KEY_HEADERS = { "x-api-key", "x-apikey", "api-key", "apikey", "x-auth-token", "x-access-token" }
+local API_KEY_SCHEMES = { apikey = true, ["api-key"] = true, token = true }
+local API_KEY_QUERY = { api_key = true, ["api-key"] = true, apikey = true, access_token = true }
+local UNSURE_QUERY = { key = true, token = true, auth = true, jwt = true, sig = true, signature = true }
+local MAYBE_HEADER = { "sign", "token", "key", "auth", "jwt" }
+-- Sent by browsers and libraries whether or not anyone is signed in.
+local NOT_A_SIGN_IN = { "csrf", "xsrf", "antiforgery", "idempotency", "websocket", "authority", "callback-url" }
+local EVERYDAY_COOKIES = {
+  "_ga", "_gid", "_gcl", "_fb", "_hj", "_pk_", "_ym", "__utm", "__cf", "_cf", "cf_", "__stripe", "ajs_",
+  "mp_", "amp_", "ph_", "intercom", "optanon", "cookie", "consent", "theme", "lang", "locale", "i18n",
+}
+local SESSION_COOKIE = { "sess", "auth", "token", "jwt", "identity", "remember", "aspnetcore.cookies" }
+local VISITOR_COOKIE = { "anon", "guest", "visitor" }
+
+local function has(text, parts)
+  for _, part in ipairs(parts) do
+    if text:find(part, 1, true) then
+      return true
+    end
   end
-  local authorization = headers["authorization"] or headers["Authorization"]
-  if authorization and tostring(authorization):match("^[Bb]earer%s+") then
-    return "bearer"
+  return false
+end
+
+local function starts(text, parts)
+  for _, part in ipairs(parts) do
+    if text:sub(1, #part) == part then
+      return true
+    end
   end
-  if headers["cookie"] or headers["Cookie"] then
-    return "cookie"
+  return false
+end
+
+local function cookie_word(header)
+  local word = "none"
+  for pair in header:gmatch("[^;,]+") do
+    local name, value = pair:match("^%s*([^=]-)%s*=%s*(.-)%s*$")
+    name = (name or ""):lower()
+    if name ~= "" and value ~= "" and not has(name, NOT_A_SIGN_IN) and not starts(name, EVERYDAY_COOKIES) then
+      local session = has(name, SESSION_COOKIE) or name == "sid" or name:match("[._-]sid$")
+      if session and not has(name, VISITOR_COOKIE) then
+        return "cookie"
+      end
+      word = "unsure"
+    end
   end
-  return "none"
+  return word
+end
+
+local function query_word(query)
+  local word = "none"
+  for pair in query:gmatch("[^&]+") do
+    local name = (pair:match("^([^=]+)=.") or ""):lower()
+    if name ~= "" and not has(name, NOT_A_SIGN_IN) then
+      if API_KEY_QUERY[name] then
+        return "api_key"
+      end
+      if UNSURE_QUERY[name] or name:match("signature$") or name:match("token$") then
+        word = "unsure"
+      end
+    end
+  end
+  return word
+end
+
+--- query: the part of the address after "?". user: the gateway itself signed someone in.
+function _M.observe_sign_in(headers, query, user)
+  local sent = {}
+  for name, value in pairs(headers or {}) do
+    if type(value) == "table" then
+      value = table.concat(value, "; ")
+    end
+    value = tostring(value)
+    if value:match("%S") then
+      sent[tostring(name):lower()] = value
+    end
+  end
+
+  local scheme = (sent.authorization or ""):lower():match("^%s*(%S+)%s+%S")
+  if scheme == "bearer" or scheme == "basic" then
+    return scheme
+  end
+  if scheme and API_KEY_SCHEMES[scheme] then
+    return "api_key"
+  end
+  for _, name in ipairs(API_KEY_HEADERS) do
+    if sent[name] then
+      return "api_key"
+    end
+  end
+  local by_query = query_word(tostring(query or ""))
+  if by_query == "api_key" then
+    return by_query
+  end
+  local by_cookie = cookie_word(sent.cookie or "")
+  if by_cookie == "cookie" then
+    return by_cookie
+  end
+  if user then
+    return "user"
+  end
+  for name in pairs(sent) do
+    if has(name, MAYBE_HEADER) and not has(name, NOT_A_SIGN_IN) then
+      return "unsure"
+    end
+  end
+  return (by_query == "unsure" or by_cookie == "unsure") and "unsure" or "none"
 end
 
 function _M.classify_user_agent(ua)

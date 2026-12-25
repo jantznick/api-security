@@ -337,7 +337,7 @@ function _M.log_request()
     local path = ngx.var.uri or "/"
     local status = tonumber(ngx.status) or 0
     local req_headers = ngx.req.get_headers() or {}
-    local auth = redaction.observe_auth(req_headers)
+    local auth = redaction.observe_sign_in(req_headers, ngx.var.args)
 
     local req_ct = req_headers["content-type"] or req_headers["Content-Type"]
     local req_raw = ngx.ctx.apiglimpse_req_body

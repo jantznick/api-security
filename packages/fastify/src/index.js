@@ -1,4 +1,4 @@
-import { createEnvelope, createSample, resolveCallerHints, resolveConnection } from '@apiglimpse/shared';
+import { createEnvelope, createSample, observeSignIn, resolveCallerHints, resolveConnection } from '@apiglimpse/shared';
 
 const DEFAULTS = {
   sampleRate: 1.0,
@@ -79,17 +79,6 @@ export function apiSensor(options = {}) {
   function recordSuccess() {
     consecutiveFailures = 0;
     circuitOpenUntil = 0;
-  }
-
-  function observeAuth(request) {
-    try {
-      const auth = request.headers?.authorization || request.headers?.Authorization;
-      if (auth && /^Bearer\s+/i.test(String(auth))) return 'bearer';
-      if (request.headers?.cookie) return 'cookie';
-      return 'none';
-    } catch {
-      return 'none';
-    }
   }
 
   function parseResponsePayload(payload, contentType) {
@@ -229,7 +218,7 @@ export function apiSensor(options = {}) {
             headers: request.headers || {},
             serviceName: cfg.serviceName || null,
           }),
-          authObserved: observeAuth(request),
+          authObserved: observeSignIn({ headers: request.headers, url: request.originalUrl || request.url, user: request.user }),
         });
         buffer.push(sample);
 

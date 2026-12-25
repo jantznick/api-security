@@ -1,4 +1,4 @@
-import { createEnvelope, createSample, resolveCallerHints, resolveConnection } from '@apiglimpse/shared';
+import { createEnvelope, createSample, observeSignIn, resolveCallerHints, resolveConnection } from '@apiglimpse/shared';
 
 const DEFAULTS = {
   sampleRate: 1.0,
@@ -96,17 +96,6 @@ function contentLengthBytes(headers) {
     return Number.isFinite(n) ? n : null;
   } catch {
     return null;
-  }
-}
-
-function observeAuth(headersObj) {
-  try {
-    const auth = headersObj?.authorization || headersObj?.Authorization;
-    if (auth && /^Bearer\s+/i.test(String(auth))) return 'bearer';
-    if (headersObj?.cookie) return 'cookie';
-    return 'none';
-  } catch {
-    return 'none';
   }
 }
 
@@ -336,7 +325,7 @@ export function createApiSensor(options = {}) {
           headers: reqHeaders,
           serviceName: cfg.serviceName || null,
         }),
-        authObserved: observeAuth(reqHeaders),
+        authObserved: observeSignIn({ headers: reqHeaders, url: request?.url }),
       });
       enqueue(sample);
     } catch {

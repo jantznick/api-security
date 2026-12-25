@@ -15,13 +15,13 @@ from starlette.types import ASGIApp
 from ._common import (
     MAX_RESPONSE_CAPTURE_BYTES,
     headers_dict,
-    observe_auth,
     parse_json_bytes,
     resolve_caller,
     resolve_sensor_config,
     should_sample,
 )
 from .envelope import create_envelope, create_sample
+from .sign_in import observe_sign_in
 
 # Re-export for tests / callers that historically patched middleware.DEFAULTS
 from ._common import DEFAULTS  # noqa: F401
@@ -248,6 +248,8 @@ class ApiGlimpseMiddleware(BaseHTTPMiddleware):
             latency_ms = (time.time() - start) * 1000.0
             path = request.url.path or "/"
             req_headers = headers_dict(request.headers)
+            # Starlette's own sign-in, when the app uses it.
+            user = request.scope.get("user")
             sample = create_sample(
                 method=request.method,
                 path=path,
@@ -259,7 +261,7 @@ class ApiGlimpseMiddleware(BaseHTTPMiddleware):
                 response_body=response_body if response_body_captured else ...,
                 response_body_captured=response_body_captured,
                 caller=resolve_caller(req_headers, self.service_name or None),
-                auth_observed=observe_auth(req_headers),
+                auth_observed=observe_sign_in(req_headers, request.url.query, user),
             )
             self._enqueue(sample)
         except Exception:

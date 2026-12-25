@@ -1,4 +1,4 @@
-import { createEnvelope, createSample, resolveCallerHints, resolveConnection } from '@apiglimpse/shared';
+import { createEnvelope, createSample, observeSignIn, resolveCallerHints, resolveConnection } from '@apiglimpse/shared';
 
 const DEFAULTS = {
   sampleRate: 1.0,
@@ -129,17 +129,6 @@ export function apiSensor(options = {}) {
     circuitOpenUntil = 0;
   }
 
-  function observeAuth(req) {
-    try {
-      const auth = req.headers?.authorization || req.headers?.Authorization;
-      if (auth && /^Bearer\s+/i.test(String(auth))) return 'bearer';
-      if (req.headers?.cookie) return 'cookie';
-      return 'none';
-    } catch {
-      return 'none';
-    }
-  }
-
   async function refreshPolicy() {
     try {
       const controller = new AbortController();
@@ -171,7 +160,7 @@ export function apiSensor(options = {}) {
     try {
       if (!policy.enabled) return 'allow';
       const path = req.originalUrl?.split('?')[0] || req.path || '/';
-      const auth = observeAuth(req);
+      const auth = observeSignIn({ headers: req.headers, url: req.originalUrl || req.url, user: req.user });
       if (policy.rule === 'deny_unauth_sensitive' || policy.rules.some((r) => r.id === 'deny_unauth_sensitive')) {
         if (auth === 'none' && SENSITIVE_PATH_RE.test(path)) {
           return 'deny';
@@ -344,7 +333,7 @@ export function apiSensor(options = {}) {
             responseBody,
             responseBodyCaptured,
             caller,
-            authObserved: observeAuth(req),
+            authObserved: observeSignIn({ headers: req.headers, url: req.originalUrl || req.url, user: req.user }),
           });
           buffer.push(sample);
 

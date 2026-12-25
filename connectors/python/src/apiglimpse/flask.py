@@ -8,7 +8,6 @@ from typing import Any
 from ._common import (
     MAX_RESPONSE_CAPTURE_BYTES,
     headers_dict,
-    observe_auth,
     parse_json_bytes,
     resolve_caller,
     resolve_sensor_config,
@@ -16,6 +15,7 @@ from ._common import (
 )
 from .envelope import create_sample
 from .flush import SyncSampleFlusher
+from .sign_in import observe_sign_in
 
 
 def _flask_config_overrides(app: Any) -> dict[str, Any]:
@@ -145,6 +145,8 @@ class ApiGlimpse:
                 res_headers = headers_dict(response.headers)
                 request_body = getattr(g, "_apiglimpse_request_body", None)
 
+                # Flask-Login keeps the user here once the app has asked for it.
+                user = getattr(g, "_login_user", None)
                 sample = create_sample(
                     method=request.method or "GET",
                     path=request.path or "/",
@@ -156,7 +158,7 @@ class ApiGlimpse:
                     response_body=response_body if captured else ...,
                     response_body_captured=captured,
                     caller=resolve_caller(req_headers, self.service_name or None),
-                    auth_observed=observe_auth(req_headers),
+                    auth_observed=observe_sign_in(req_headers, request.query_string.decode("latin-1"), user),
                 )
                 self._flusher.enqueue(sample)
             except Exception:

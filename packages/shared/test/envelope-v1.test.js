@@ -116,7 +116,7 @@ describe('createSample + redaction stable shapes', () => {
       'dotnet/ApiGlimpse.AspNetCore.Tests/Fixtures',
     ]) {
       const copies = join(__dirname, '..', '..', '..', 'connectors', dir);
-      for (const name of ['connection.json', 'no-values.json', 'sample-shaped.json', 'envelope-v1-minimal.json', 'envelope-v1-sample.json']) {
+      for (const name of ['connection.json', 'no-values.json', 'sign-in.json', 'sample-shaped.json', 'envelope-v1-minimal.json', 'envelope-v1-sample.json']) {
         assert.deepEqual(JSON.parse(readFileSync(join(copies, name), 'utf8')), loadFixture(name), `${dir}/${name}`);
       }
     }
