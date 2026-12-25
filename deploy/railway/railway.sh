@@ -116,6 +116,9 @@ setup() {
   echo "$target is set up"
 }
 
+# One command on the database's machine. BACKUP_SSH_KEY names a key file without a passphrase.
+on_db() { railway ssh "${on[@]}" --service "$DB" ${BACKUP_SSH_KEY:+-i "$BACKUP_SSH_KEY"} -- "$@"; }
+
 # Dumps hold customer accounts, so they are encrypted on disk. Restore: README.
 backup() {
   if ! railway ssh keys list 2>/dev/null | grep -qi sha256; then
@@ -128,11 +131,16 @@ backup() {
   local key=$HOME/.config/apiglimpse-backup.env db out list
   [ -f "$key" ] || ( umask 077; echo "BACKUP_PASSPHRASE=$(openssl rand -hex 32)" >"$key" )
   mkdir -p "$BACKUPS"
-  list=$(railway ssh "${on[@]}" --service "$DB" -- psql -U postgres -Atc "'select datname from pg_database where not datistemplate'" | tr -d '\r' | grep -E '^[a-z_]+$')
+  # An answer that isn't a list of databases is Railway's reason for refusing: show it.
+  if ! out=$(on_db psql -U postgres -Atc "'select datname from pg_database where not datistemplate'") \
+    || ! list=$(tr -d '\r' <<<"$out" | grep -E '^[a-z_]+$'); then
+    echo "no backup: can't reach $DB over SSH: $out"
+    echo "The key must be on the Railway account and work without a passphrase (README, Backups)."; return 1
+  fi
   for db in $list; do
     out="$BACKUPS/$target-$db-$(date +%Y%m%d-%H%M%S).dump.enc"
     ( set -a; . "$key"; set +a
-      railway ssh "${on[@]}" --service "$DB" -- sh -c "'pg_dump -U postgres -Fc $db | base64'" | base64 -di \
+      on_db sh -c "'pg_dump -U postgres -Fc $db | base64'" | base64 -di \
         | openssl enc -aes-256-cbc -pbkdf2 -pass env:BACKUP_PASSPHRASE -out "$out"
       openssl enc -d -aes-256-cbc -pbkdf2 -pass env:BACKUP_PASSPHRASE -in "$out" \
         | docker run --rm -i postgres:18-alpine pg_restore -l >/dev/null
