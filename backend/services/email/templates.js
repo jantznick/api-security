@@ -35,7 +35,7 @@ function emailButton(href, label) {
   `;
 }
 
-function emailLayout({ title, preheader, bodyHtml, footer = "If you didn't request this email, you can safely ignore it." }) {
+function emailLayout({ title, preheader, bodyHtml, footer = "If you didn't request this email, you can safely ignore it.", footerLinks = [] }) {
   const safeTitle = escapeHtml(title);
   const safePreheader = escapeHtml(preheader || title);
 
@@ -67,6 +67,7 @@ function emailLayout({ title, preheader, bodyHtml, footer = "If you didn't reque
             <td style="padding:24px 8px 0;text-align:center;font-size:12px;line-height:1.6;color:#5c7268;">
               <p style="margin:0;">${escapeHtml(APP_NAME)} · ${escapeHtml(APP_DOMAIN)}</p>
               <p style="margin:8px 0 0;">${escapeHtml(footer)}</p>
+              ${footerLinks.length ? `<p style="margin:8px 0 0;">${footerLinks.map(([label, href]) => `<a href="${escapeHtml(href)}" style="color:#5c7268;">${escapeHtml(label)}</a>`).join(' · ')}</p>` : ''}
             </td>
           </tr>
         </table>
@@ -192,4 +193,53 @@ export function leadEmail({ name, email, company, message, planSlug, source, url
   });
   const quoted = rows.map(([k, v]) => `${k}: ${v}`).join('\n').replace(/^/gm, '> ');
   return { html, text: `Open in API Glimpse: ${url}\n${limit ? `${limit}\n` : ''}\nWhat they typed:\n${quoted}` };
+}
+
+/**
+ * New findings of one service: what gives out what, how often, and a link. Never a value.
+ * @param {{ service: string, headline: string, findings: { title: string, seen: string, url: string }[], more: number,
+ *   why: string, listUrl: string, offUrl: string, settingsUrl: string }} alert
+ */
+export function alertEmail({ service, headline, findings, more, why, listUrl, offUrl, settingsUrl }) {
+  const name = noLinks(service);
+  const subject = `${name}: ${findings.length + more === 1 ? findings[0].title : headline}`.replace(/\s+/g, ' ').slice(0, 200);
+  const one = ({ title, seen, url }) => `
+      <div style="margin:0 0 20px;padding:0 0 0 14px;border-left:3px solid #b42318;">
+        <p style="margin:0;font-size:16px;line-height:1.5;font-weight:600;color:${BRAND.pine900};word-break:break-word;">${escapeHtml(noLinks(title))}</p>
+        <p style="margin:4px 0 0;font-size:14px;line-height:1.6;color:#3d5248;">${escapeHtml(seen)}
+          <a href="${escapeHtml(url)}" style="color:${BRAND.pine600};">See the proof and the fix</a></p>
+      </div>`;
+  const rest = more ? `And ${more} more.` : '';
+  const html = emailLayout({
+    title: headline,
+    preheader: findings[0].title,
+    footer: why,
+    footerLinks: [['Stop these emails', offUrl], ['Change alerts', settingsUrl]],
+    bodyHtml: `
+      <h1 style="margin:0 0 20px;font-size:20px;font-weight:600;color:${BRAND.pine900};">${escapeHtml(name)}: ${escapeHtml(headline)}</h1>
+      ${findings.map(one).join('')}
+      ${rest ? `<p style="margin:0;font-size:14px;color:#3d5248;">${rest}</p>` : ''}
+      ${emailButton(listUrl, 'Open the findings')}
+    `,
+  });
+  const text = [
+    `${name}: ${headline}`,
+    ...findings.map(({ title, seen, url }) => `${noLinks(title)}\n${seen}\nThe proof and the fix: ${url}`),
+    ...(rest ? [`${rest} ${listUrl}`] : []),
+    `${why}\nStop these emails: ${offUrl}\nChange alerts: ${settingsUrl}`,
+  ].join('\n\n');
+  return { subject, html, text };
+}
+
+export function noticeEmail({ title, message, url }) {
+  const html = emailLayout({
+    title,
+    footer: 'You get this because you get the alert emails too.',
+    bodyHtml: `
+      <h1 style="margin:0 0 12px;font-size:20px;font-weight:600;color:${BRAND.pine900};">${escapeHtml(noLinks(title))}</h1>
+      <p style="margin:0;font-size:15px;line-height:1.6;color:#3d5248;">${escapeHtml(message)}</p>
+      ${emailButton(url, 'Open API Glimpse')}
+    `,
+  });
+  return { html, text: `${noLinks(title)}\n\n${message}\n\n${url}` };
 }

@@ -1,4 +1,5 @@
-import { leadEmail, magicLinkEmail, orgInviteEmail } from './templates.js';
+import { countTotal } from '../../lib/totals.js';
+import { alertEmail, leadEmail, magicLinkEmail, noticeEmail, orgInviteEmail } from './templates.js';
 
 const RESEND_API_URL = 'https://api.resend.com/emails';
 
@@ -6,7 +7,7 @@ export function isResendConfigured() {
   return Boolean(process.env.RESEND_API_KEY && process.env.RESEND_FROM_EMAIL);
 }
 
-async function sendResendEmail({ to, subject, html, text, replyTo }) {
+async function sendResendEmail({ to, subject, html, text, replyTo, headers }) {
   const response = await fetch(RESEND_API_URL, {
     method: 'POST',
     headers: {
@@ -20,13 +21,16 @@ async function sendResendEmail({ to, subject, html, text, replyTo }) {
       html,
       text,
       ...(replyTo ? { reply_to: replyTo } : {}),
+      ...(headers ? { headers } : {}),
     }),
+    signal: AbortSignal.timeout(15_000),
   });
 
   if (!response.ok) {
     const body = await response.text();
-    throw new Error(`Resend error: ${body}`);
+    throw Object.assign(new Error(`Resend error: ${body}`), { status: response.status });
   }
+  await countTotal('email'); // alerts leave room for sign-in codes (lib/alerts.js)
 
   return response.json();
 }
@@ -87,4 +91,24 @@ export async function sendLeadEmail({ to, lead, url, last }) {
     text,
     replyTo: lead.email,
   });
+}
+
+/** New findings. offApi: where mail programs post to for their own "unsubscribe" button. */
+export async function sendAlertEmail({ to, offApi, ...alert }) {
+  const { subject, html, text } = alertEmail(alert);
+  return sendResendEmail({
+    to,
+    subject,
+    html,
+    text,
+    ...(offApi
+      ? { headers: { 'List-Unsubscribe': `<${offApi}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } }
+      : {}),
+  });
+}
+
+/** A short word from us about alerts themselves: Slack stopped, or the day's limit is reached. */
+export async function sendAlertNotice({ to, title, message, url }) {
+  const { html, text } = noticeEmail({ title, message, url });
+  return sendResendEmail({ to, subject: title, html, text });
 }

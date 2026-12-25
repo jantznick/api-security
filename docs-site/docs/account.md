@@ -43,6 +43,8 @@ After signing in you land where your services are running. The menu at the top l
 | Accept a finding or reopen it | | yes | yes | yes |
 | Create, rename and delete projects and services | | yes | yes | yes |
 | Create and revoke API keys | | yes | yes | yes |
+| Switch their own alert emails on and off | yes | yes | yes | yes |
+| Set up alerts to Slack, add people from the team to the emails | | yes | yes | yes |
 | Set a webhook address, upload the architecture the map is compared with | | yes | yes | yes |
 | Invite people, change roles, remove people | | | yes | yes |
 | Rename the team, make your own roles | | | yes | yes |
@@ -54,7 +56,7 @@ After signing in you land where your services are running. The menu at the top l
 
 ## When someone leaves
 
-Under **Team**, choose **Remove**. Their access ends at once, and so do invites they sent that nobody has used yet. An old invite link doesn't let them back in.
+Under **Team**, choose **Remove**. Their access ends at once, and so do their alert emails and the invites they sent that nobody has used yet. An old invite link doesn't let them back in.
 
 **The API keys they made keep working**, so no app stops sending. You see them before you remove the person, with the service and when each was last used. Afterwards they are on the same page under **Keys made by people who left**, until you decide:
 

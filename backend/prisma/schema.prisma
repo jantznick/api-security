@@ -57,6 +57,8 @@ model Plan {
   endpointLimit     Int?
   /// Max org members including owner. null = unlimited. Free = 3 (D11).
   seatLimit         Int?
+  /// Alerts to Slack. Email alerts are in every plan.
+  slackAlerts       Boolean  @default(false)
   priceCentsMonthly Int      @default(0)
   /// Stripe Price id (price_…) for Checkout; null for free / unpaid / contact-sales plans
   stripePriceId     String?
@@ -197,6 +199,8 @@ model Organization {
   endpointLimit        Int?
   /// Snapshotted seat cap including owner. null = unlimited.
   seatLimit            Int?
+  /// Snapshot of Plan.slackAlerts. null: as the plan says now
+  slackAlerts          Boolean?
   /// When planSlug + limits were last applied to this org
   planAssignedAt       DateTime?
   createdAt            DateTime            @default(now())
@@ -556,8 +560,9 @@ model Finding {
   acceptUntil   DateTime?
   acceptedKinds Json      @default("[]")
 
-  /// Ticket 588: when this one was last in an alert. Not used yet.
+  /// Not used: AlertTold says it per person and channel
   alertedAt DateTime?
+  told      AlertTold[]
   changes   FindingChange[]
 
   @@unique([endpointId, check])
@@ -581,40 +586,68 @@ model FindingChange {
   @@index([findingId, at])
 }
 
-/// Where alerts go (ticket 588). Not used yet.
+/// Where alerts about a service go (backend/lib/alerts.js): one per person for email, one for Slack.
 model AlertTarget {
   id        String    @id @default(uuid())
   serviceId String
   service   Service   @relation(fields: [serviceId], references: [id], onDelete: Cascade)
-  /// email | slack
+  /// email | slack. The id of the Slack one is "slack:" and the service, so there is only one
   kind      String
   /// email: whose. The address itself stays in User.
   userId    String?
   user      User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  /// slack: the incoming webhook address
+  /// slack: the webhook address, encrypted (lib/secretBox.js). It is a secret: who has it can post.
   address   String?
+  /// slack: its last 4 characters, to recognize it
+  hint      String?
   on        Boolean   @default(true)
-  /// In a row; too many and it stops
+  /// Only findings that opened after this
+  since     DateTime  @default(now())
+  /// In a row
   failures  Int       @default(0)
+  /// What went wrong last: a status like "404", or timeout | unreachable | address | held
+  lastError String?
+  /// After a failure: not before this
+  retryAt   DateTime?
+  /// slack: too many failures. email: the person switched it off, so nobody else switches it on
   stoppedAt DateTime?
+  /// Someone is sending; so two copies of the server don't both do it
+  busyUntil DateTime?
   createdAt DateTime  @default(now())
+  told      AlertTold[]
 
   @@unique([serviceId, kind, userId])
   @@index([userId])
 }
 
-/// One message with one or more findings (ticket 588). Not used yet.
+/// One message with one or more findings.
 model AlertSent {
   id         String   @id @default(uuid())
   serviceId  String
   service    Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  /// AlertTarget. No relation: it still counts for the day when the target is gone
+  targetId   String?
   sentAt     DateTime @default(now())
   /// email | slack
   kind       String
   findingIds Json     @default("[]")
 
   @@index([serviceId, sentAt])
+  @@index([targetId, sentAt])
   @@index([sentAt])
+}
+
+/// When a finding was last in a message to someone, and the time before that.
+model AlertTold {
+  targetId  String
+  target    AlertTarget @relation(fields: [targetId], references: [id], onDelete: Cascade)
+  findingId String
+  finding   Finding     @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  at        DateTime
+  before    DateTime?
+
+  @@id([targetId, findingId])
+  @@index([findingId])
 }
 
 /// Drift / change alerts from inventory upserts (SF2).

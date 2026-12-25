@@ -41,10 +41,10 @@ export const inOrder = (findings) =>
 /** Open findings, worst first. */
 export const openFindings = (findings) => inOrder(findings).filter(isOpen);
 
-/** An accepted finding opens again when its end date has passed. */
-async function reopenExpired(serviceId, now = new Date()) {
+/** An accepted finding opens again when its end date has passed. Without a service: all of them. */
+export async function reopenExpired(serviceId, now = new Date()) {
   const expired = await prisma.finding.findMany({
-    where: { serviceId, status: 'accepted', acceptUntil: { lte: now } },
+    where: { ...(serviceId ? { serviceId } : {}), status: 'accepted', acceptUntil: { lte: now } },
     select: { id: true },
   });
   for (const { id } of expired) await change(id, 'accepted', { status: 'open', openedAt: now, timesOpened: { increment: 1 } }, { at: now });

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { projectsAPI, servicesAPI } from '../api/api';
+import AlertSettings from '../components/AlertSettings';
 import Button from '../components/Button';
 import Card from '../components/Card';
 import EmptyState from '../components/EmptyState';
@@ -311,6 +312,8 @@ export default function ProjectSettings() {
         </Link>
       </Card>
 
+      <AlertSettings serviceId={serviceId} />
+
       <Card className="mt-8 p-6">
         <h2 className="font-display text-lg font-semibold text-ink-900">
           Webhook
@@ -367,6 +370,7 @@ export default function ProjectSettings() {
             description="Create a key to connect middleware and start discovering endpoints."
           />
         ) : (
+          <div className="relative overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-ink-200 bg-ink-50 text-ink-700">
               <tr>
@@ -427,6 +431,7 @@ export default function ProjectSettings() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </Card>
 
@@ -435,6 +440,7 @@ export default function ProjectSettings() {
           <div className="border-b border-ink-100 px-4 py-3">
             <h2 className="text-sm font-semibold text-ink-500">Revoked keys</h2>
           </div>
+          <div className="relative overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-ink-200 bg-ink-50 text-ink-500">
               <tr>
@@ -455,6 +461,7 @@ export default function ProjectSettings() {
               ))}
             </tbody>
           </table>
+          </div>
         </Card>
       ) : null}
 

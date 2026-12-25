@@ -27,6 +27,7 @@ import Admin from './pages/Admin';
 import LeadDetail from './pages/LeadDetail';
 import OrgMembers from './pages/OrgMembers';
 import OrgSettings from './pages/OrgSettings';
+import AlertsOff from './pages/AlertsOff';
 import AcceptInvite from './pages/AcceptInvite';
 import NotFound from './pages/NotFound';
 import ProjectManage from './pages/ProjectManage';
@@ -180,6 +181,7 @@ export default function App() {
           }
         />
         <Route path="/invites/:token" element={<AcceptInvite />} />
+        <Route path="/alerts/off" element={<AlertsOff />} />
         <Route
           path="/billing"
           element={

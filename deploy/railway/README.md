@@ -45,6 +45,10 @@ Values come from `~/.config/apiglimpse-prod.env` (mode 600). `setup` writes them
 Made by `setup`: `SESSION_SECRET` and `PREVIEW_TOKEN` (once, then kept), `DATABASE_URL`, the host
 names, `CLIENT_IP_HEADER`, and `NOINDEX` on demo.
 
+A new `SESSION_SECRET` signs everyone out, and customers have to paste their Slack address for alerts again: it is
+encrypted with a key made from this secret. The off links in old alert emails stop working too; the switch in the
+settings still does.
+
 ## Trying it before DNS
 
 Railway gives the service one address, but the app answers by host name. A request with the

@@ -373,9 +373,12 @@ export function visibleFindings(findings) {
   return findings.filter((f) => !HIDDEN_BY_DATA.has(f.check) || !data.has(f.endpointId));
 }
 
+/** A social security or card number was in the answer. */
+export const hasNumbers = (kinds) => (kinds || []).some((kind) => [KINDS[2], KINDS[3], 'a full card number'].includes(kind));
+
 /** Social security and card numbers, then passwords and tokens, then other data of people, then the rest. */
 function harmOf({ check, kinds = [] }) {
-  if (kinds.some((kind) => [KINDS[2], KINDS[3], 'a full card number'].includes(kind))) return 3;
+  if (hasNumbers(kinds)) return 3;
   if (check === 'secret_in_answer' || kinds.includes(KINDS[6])) return 2;
   return check === 'data_without_sign_in' ? 1 : 0;
 }

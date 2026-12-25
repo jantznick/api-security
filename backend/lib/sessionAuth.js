@@ -162,8 +162,11 @@ export async function findOrCreateUser(email) {
   return user;
 }
 
-/** The user proved they own the email (emailed code or link; an invite link is no proof). */
-export async function markEmailVerified(userId) {
+/**
+ * The user proved they own the email (emailed code or link; an invite link is no proof).
+ * keepPassword: they signed in with it just now, so it is theirs.
+ */
+export async function markEmailVerified(userId, { keepPassword = false } = {}) {
   const current = await prisma.user.findUnique({
     where: { id: userId },
     select: { ...userSelect, password: true },
@@ -177,7 +180,7 @@ export async function markEmailVerified(userId) {
   await prisma.$executeRaw`DELETE FROM "session" WHERE (sess::jsonb ->> 'userId') = ${userId}`;
   return prisma.user.update({
     where: { id: userId },
-    data: { emailVerifiedAt: new Date(), ...(password ? { password: null } : {}) },
+    data: { emailVerifiedAt: new Date(), ...(password && !keepPassword ? { password: null } : {}) },
     select: userSelect,
   });
 }

@@ -71,6 +71,7 @@ No raw traffic to disk or DB. Debug ring only when `NODE_ENV !== production` and
 - Sessions in Postgres
 - Projects + API key minting (raw key shown once)
 - Inventory reads under `requireAuth`
+- Alerts to email and Slack (`lib/alerts.js`): once a minute this process looks what is new and who has to hear it
 
 ### 5. Dashboard (`frontend/`, port 5173)
 

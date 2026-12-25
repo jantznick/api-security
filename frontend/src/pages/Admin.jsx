@@ -42,6 +42,7 @@ function emptyDraft(plan) {
         : String(plan.seatLimit),
     priceCentsMonthly: String(plan.priceCentsMonthly ?? 0),
     stripePriceId: plan.stripePriceId ?? '',
+    slackAlerts: Boolean(plan.slackAlerts),
     contactSales: Boolean(plan.contactSales),
     contactUrl: plan.contactUrl ?? '',
     active: plan.active !== false,
@@ -60,6 +61,7 @@ function newPlanDraft({ slug, name, contactSales = false, ...rest } = {}) {
     description: rest.description ?? '',
     endpointLimit: rest.endpointLimit ?? '',
     seatLimit: rest.seatLimit ?? '',
+    slackAlerts: false,
     priceCentsMonthly: rest.priceCentsMonthly ?? 0,
     stripePriceId: '',
     contactSales,
@@ -329,6 +331,7 @@ export default function Admin() {
         seatLimit: d.seatLimit === '' ? null : Number(d.seatLimit),
         priceCentsMonthly: Number(d.priceCentsMonthly || 0),
         stripePriceId: d.contactSales ? null : d.stripePriceId.trim() || null,
+        slackAlerts: Boolean(d.slackAlerts),
         contactSales: Boolean(d.contactSales),
         contactUrl: d.contactUrl.trim() || null,
         active: Boolean(d.active),
@@ -763,6 +766,7 @@ export default function Admin() {
                         <th className="py-2 pr-3 font-medium">Description</th>
                         <th className="py-2 pr-3 font-medium">Endpoint limit</th>
                         <th className="py-2 pr-3 font-medium">Seat limit</th>
+                        <th className="py-2 pr-3 font-medium">Slack alerts</th>
                         <th className="py-2 pr-3 font-medium">Price (¢/mo)</th>
                         <th className="py-2 pr-3 font-medium">Contact sales</th>
                         <th className="py-2 pr-3 font-medium">Contact URL</th>
@@ -836,6 +840,14 @@ export default function Admin() {
                                 updateDraft(index, { seatLimit: e.target.value })
                               }
                               aria-label={`Seat limit for ${row.slug}`}
+                            />
+                          </td>
+                          <td className="py-2 pr-3">
+                            <input
+                              type="checkbox"
+                              checked={row.slackAlerts}
+                              onChange={(e) => updateDraft(index, { slackAlerts: e.target.checked })}
+                              aria-label={`Slack alerts in ${row.slug}`}
                             />
                           </td>
                           <td className="py-2 pr-3">
