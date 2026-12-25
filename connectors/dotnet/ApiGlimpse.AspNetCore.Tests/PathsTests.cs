@@ -96,7 +96,7 @@ public class PathsTests
         }
         Check("methodCases", value => EnvelopeFactory.CreateSample(new SampleInput { Method = value }).Method);
         string? Caller(string value, string? callers) => (string?)EnvelopeFactory.ResolveCaller(
-            new Dictionary<string, string> { ["X-Service-Name"] = value, ["X-Client-Name"] = "checkout" }, null, callers)["serviceName"];
+            new Dictionary<string, string> { ["X-Service-Name"] = value, ["X-Client-Name"] = "checkout" }, callers)["serviceName"];
         Check("serviceNames", value => Caller(value, labels.GetProperty("callers").GetString()));
         Assert.Null(Caller("checkout", null));
         Check("contentTypes", value => Request("Content-Type", value).ContentType);

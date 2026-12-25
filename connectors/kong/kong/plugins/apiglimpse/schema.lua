@@ -26,13 +26,6 @@ return {
             },
           },
           {
-            service_name = {
-              type = "string",
-              required = false,
-              default = "kong-gateway",
-            },
-          },
-          {
             callers = {
               type = "string",
               required = false,

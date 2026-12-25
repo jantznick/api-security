@@ -180,15 +180,12 @@ func headerNames(headers map[string]string) []string {
 }
 
 // ResolveCaller builds SF3 caller hints. The name in X-Service-Name counts when it is one of callers ("web,billing-api").
-func ResolveCaller(headers map[string]string, serviceName, callers string) map[string]any {
+func ResolveCaller(headers map[string]string, callers string) map[string]any {
 	lower := map[string]string{}
 	for k, v := range headers {
 		lower[strings.ToLower(k)] = v
 	}
-	explicit := firstNonEmpty(callerNameToSend(lower["x-service-name"], callers), serviceName)
-	if len(explicit) > 64 {
-		explicit = strings.ToValidUTF8(explicit[:64], "")
-	}
+	explicit := callerNameToSend(lower["x-service-name"], callers)
 	ua := strings.ToLower(lower["user-agent"])
 	family := "unknown"
 	switch {
@@ -213,13 +210,4 @@ func ResolveCaller(headers map[string]string, serviceName, callers string) map[s
 		"serviceName":     nil,
 		"userAgentFamily": family,
 	}
-}
-
-func firstNonEmpty(vals ...string) string {
-	for _, v := range vals {
-		if strings.TrimSpace(v) != "" {
-			return strings.TrimSpace(v)
-		}
-	}
-	return ""
 }

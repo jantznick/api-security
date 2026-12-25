@@ -14,7 +14,7 @@ from apiglimpse import ApiGlimpseMiddleware
 
 load_dotenv()
 
-SERVICE = os.environ.get("API_SENSOR_SERVICE_NAME", "commerce-api")
+SERVICE = os.environ.get("SERVICE_NAME", "commerce-api")
 FULFILLMENT_URL = os.environ.get("FULFILLMENT_URL", "http://fulfillment-api:4013")
 
 app = FastAPI(title="acme-commerce-api")
@@ -23,7 +23,6 @@ app.add_middleware(
     agent_url=os.environ.get("API_SENSOR_AGENT_URL", "http://localhost:8080"),
     api_key=os.environ.get("API_SENSOR_KEY", ""),
     sample_rate=float(os.environ.get("API_SENSOR_SAMPLE_RATE", "1")),
-    service_name=SERVICE,
 )
 
 MAX_USERS = 50

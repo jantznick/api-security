@@ -41,7 +41,6 @@ MIDDLEWARE = [
 APIGLIMPSE = {
     "API_KEY": "ask_…",
     "SAMPLE_RATE": 1.0,
-    "SERVICE_NAME": "my-django-api",
 }
 ```
 
@@ -62,7 +61,6 @@ ApiGlimpse(app)  # reads API_SENSOR_KEY
 | `API_SENSOR_AGENT_URL` | Only for testing: another collector. Default `https://collect.apiglimpse.com` |
 | `API_SENSOR_KEY` | Service API key (`X-API-Key` + envelope `apiKey`) |
 | `API_SENSOR_SAMPLE_RATE` | Optional 0–1 sample rate (default `1`) |
-| `API_SENSOR_SERVICE_NAME` | Optional caller service name for topology |
 | `API_SENSOR_CALLERS` | Names your other services send in `X-Service-Name`, such as `web,billing-api`. A name that isn't listed is not sent |
 
 Target: `POST {agentUrl}/v1/samples` → expect `202`.

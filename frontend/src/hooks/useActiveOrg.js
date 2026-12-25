@@ -44,6 +44,10 @@ export function useSyncActiveOrg(orgId) {
   }, [orgId, setActiveOrgId]);
 }
 
+/** Before you chose one: your team if it has services, not an empty workspace of your own. */
+const firstOrg = (orgs) =>
+  orgs.find((o) => !o.isPersonal && o.hasServices) || orgs.find((o) => o.isPersonal) || orgs[0] || null;
+
 /**
  * Light S6 org context: active org in localStorage + Zustand (shared) + header switcher.
  */
@@ -57,13 +61,12 @@ export function useActiveOrg() {
     if (!orgs.length) return;
     const stillValid = orgs.some((o) => o.id === activeOrgId);
     if (!stillValid) {
-      const personal = orgs.find((o) => o.isPersonal) || orgs[0];
-      setActiveOrgId(personal.id);
+      setActiveOrgId(firstOrg(orgs).id);
     }
   }, [orgs, activeOrgId, setActiveOrgId]);
 
   const activeOrg = useMemo(
-    () => orgs.find((o) => o.id === activeOrgId) || orgs.find((o) => o.isPersonal) || orgs[0] || null,
+    () => orgs.find((o) => o.id === activeOrgId) || firstOrg(orgs),
     [orgs, activeOrgId],
   );
 

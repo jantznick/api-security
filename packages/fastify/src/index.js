@@ -31,7 +31,6 @@ export function apiSensor(options = {}) {
     agentUrl: process.env.API_SENSOR_AGENT_URL,
     apiKey: process.env.API_SENSOR_KEY,
     sampleRate: process.env.API_SENSOR_SAMPLE_RATE,
-    serviceName: process.env.API_SENSOR_SERVICE_NAME,
     callers: process.env.API_SENSOR_CALLERS,
   });
   if (!cfg.enabled) return async () => {};
@@ -128,7 +127,6 @@ export function apiSensor(options = {}) {
           responseBodyCaptured,
           caller: resolveCallerHints({
             headers: request.headers || {},
-            serviceName: cfg.serviceName || null,
             callers: cfg.callers,
           }),
           authObserved: observeSignIn({ headers: request.headers, url: request.originalUrl || request.url, user: request.user }),

@@ -13,7 +13,6 @@ local NO_KEY_MESSAGE = "API Glimpse is off: API_SENSOR_KEY is not set. Your app 
 local cfg = {
   agent_url = DEFAULT_AGENT_URL,
   api_key = "",
-  service_name = "nginx-gateway",
   sample_rate = 1.0,
   flush_interval_ms = 1000,
   max_batch = 50,
@@ -219,10 +218,6 @@ local function text(v)
 end
 
 local function read_env_defaults()
-  local svc = os.getenv("API_SENSOR_SERVICE_NAME")
-  if svc and svc ~= "" then
-    cfg.service_name = svc
-  end
   cfg.callers = text(os.getenv("API_SENSOR_CALLERS")) or cfg.callers
   cfg.sample_rate = getenv_num("API_SENSOR_SAMPLE_RATE", cfg.sample_rate)
   cfg.max_body_bytes = getenv_num("API_SENSOR_MAX_BODY_BYTES", cfg.max_body_bytes)
@@ -242,9 +237,6 @@ function _M.init(opts)
   cfg.agent_url = text(opts.agentUrl) or text(opts.agent_url)
     or text(os.getenv("API_SENSOR_AGENT_URL")) or DEFAULT_AGENT_URL
   cfg.api_key = text(opts.apiKey) or text(opts.api_key) or text(os.getenv("API_SENSOR_KEY")) or ""
-  if opts.serviceName then
-    cfg.service_name = opts.serviceName
-  end
   if opts.sampleRate ~= nil then
     cfg.sample_rate = tonumber(opts.sampleRate) or cfg.sample_rate
   end
@@ -383,7 +375,7 @@ function _M.log_request()
       end
     end
 
-    local caller = redaction.resolve_caller(req_headers, cfg.service_name, cfg.callers)
+    local caller = redaction.resolve_caller(req_headers, cfg.callers)
 
     local sample = {
       method = redaction.method(method),

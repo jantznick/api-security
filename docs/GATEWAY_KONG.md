@@ -21,8 +21,7 @@ Kong Gateway with Lua plugins enabled (OSS or Enterprise). The plugin uses
 ```bash
 curl -s -X POST http://localhost:8001/plugins \
   --data "name=apiglimpse" \
-  --data "config.api_key=ask_YOUR_KEY" \
-  --data "config.service_name=kong-gateway"
+  --data "config.api_key=ask_YOUR_KEY"
 ```
 
 4. Proxy traffic through Kong. Endpoints appear in the dashboard within a few seconds.

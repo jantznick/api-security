@@ -20,13 +20,10 @@ describe('caller hints (SF3)', () => {
     assert.equal(caller.userAgentFamily, 'curl');
   });
 
-  it('uses API_SENSOR_SERVICE_NAME / serviceName config when headers absent', () => {
-    const caller = resolveCallerHints({
-      headers: { 'user-agent': 'Mozilla/5.0' },
-      serviceName: 'billing-api',
-    });
-    assert.equal(caller.key, 'svc:billing-api');
-    assert.equal(caller.label, 'billing-api');
+  it('never says the app called itself: without a name the caller is unknown', () => {
+    const caller = resolveCallerHints({ headers: { 'user-agent': 'Mozilla/5.0' }, serviceName: 'billing-api' });
+    assert.equal(caller.serviceName, null);
+    assert.equal(caller.key, 'ua:browser');
   });
 
   it('falls back to ua family without inventing a service edge key', () => {

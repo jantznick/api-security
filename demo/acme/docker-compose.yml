@@ -9,7 +9,7 @@ services:
       PORT: "4010"
       API_SENSOR_AGENT_URL: ${API_SENSOR_AGENT_URL:?say which collector gets the demo traffic}
       API_SENSOR_KEY: ${API_SENSOR_KEY_WEB:-ask_web_storefront_replace_me}
-      API_SENSOR_SERVICE_NAME: web-storefront
+      SERVICE_NAME: web-storefront
       API_SENSOR_CALLERS: web-storefront,storefront-api,commerce-api,fulfillment-api,mobile-app,partner-billing,reporting-job,fulfillment-handheld
       STOREFRONT_API_URL: http://storefront-api:4011
     networks:
@@ -27,7 +27,7 @@ services:
       PORT: "4011"
       API_SENSOR_AGENT_URL: ${API_SENSOR_AGENT_URL:?say which collector gets the demo traffic}
       API_SENSOR_KEY: ${API_SENSOR_KEY_STOREFRONT:-ask_storefront_replace_me}
-      API_SENSOR_SERVICE_NAME: storefront-api
+      SERVICE_NAME: storefront-api
       API_SENSOR_CALLERS: web-storefront,storefront-api,commerce-api,fulfillment-api,mobile-app,partner-billing,reporting-job,fulfillment-handheld
       COMMERCE_URL: http://commerce-api:4012
     networks:
@@ -43,7 +43,7 @@ services:
       PORT: "4012"
       API_SENSOR_AGENT_URL: ${API_SENSOR_AGENT_URL:?say which collector gets the demo traffic}
       API_SENSOR_KEY: ${API_SENSOR_KEY_COMMERCE:-ask_commerce_replace_me}
-      API_SENSOR_SERVICE_NAME: commerce-api
+      SERVICE_NAME: commerce-api
       API_SENSOR_CALLERS: web-storefront,storefront-api,commerce-api,fulfillment-api,mobile-app,partner-billing,reporting-job,fulfillment-handheld
       FULFILLMENT_URL: http://fulfillment-api:4013
     networks:
@@ -59,7 +59,7 @@ services:
       PORT: "4013"
       API_SENSOR_AGENT_URL: ${API_SENSOR_AGENT_URL:?say which collector gets the demo traffic}
       API_SENSOR_KEY: ${API_SENSOR_KEY_FULFILLMENT:-ask_fulfillment_replace_me}
-      API_SENSOR_SERVICE_NAME: fulfillment-api
+      SERVICE_NAME: fulfillment-api
       API_SENSOR_CALLERS: web-storefront,storefront-api,commerce-api,fulfillment-api,mobile-app,partner-billing,reporting-job,fulfillment-handheld
       LEDGER_URL: http://ledger-api:4014
     networks:
@@ -75,7 +75,7 @@ services:
       PORT: "4014"
       API_SENSOR_AGENT_URL: ${API_SENSOR_AGENT_URL:?say which collector gets the demo traffic}
       API_SENSOR_KEY: ${API_SENSOR_KEY_LEDGER:-ask_ledger_replace_me}
-      API_SENSOR_SERVICE_NAME: ledger-api
+      SERVICE_NAME: ledger-api
       API_SENSOR_CALLERS: web-storefront,storefront-api,commerce-api,fulfillment-api,mobile-app,partner-billing,reporting-job,fulfillment-handheld
     networks:
       - acme-internal

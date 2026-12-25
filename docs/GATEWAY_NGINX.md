@@ -20,7 +20,6 @@ Stock Nginx **without Lua is not supported**.
 
 ```bash
 API_SENSOR_KEY=ask_YOUR_SERVICE_KEY_HERE
-API_SENSOR_SERVICE_NAME=nginx-gateway
 API_SENSOR_SAMPLE_RATE=1
 ```
 

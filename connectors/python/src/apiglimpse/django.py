@@ -31,7 +31,6 @@ def _django_settings_overrides() -> dict[str, Any]:
             "AGENT_URL": "agent_url",
             "API_KEY": "api_key",
             "SAMPLE_RATE": "sample_rate",
-            "SERVICE_NAME": "service_name",
             "CALLERS": "callers",
             "FLUSH_INTERVAL_MS": "flush_interval_ms",
             "MAX_BATCH_SIZE": "max_batch_size",
@@ -120,7 +119,6 @@ class ApiGlimpseDjangoMiddleware:
         overrides = _django_settings_overrides()
         cfg = resolve_sensor_config(**overrides)
         self.sample_rate = cfg["sample_rate"]
-        self.service_name = cfg["service_name"]
         self.callers = cfg["callers"]
         self._flusher = SyncSampleFlusher(
             agent_url=cfg["agent_url"],
@@ -180,7 +178,7 @@ class ApiGlimpseDjangoMiddleware:
                 request_body=request_body if request_body is not None else ...,
                 response_body=response_body if captured else ...,
                 response_body_captured=captured,
-                caller=resolve_caller(req_headers, self.service_name or None, self.callers),
+                caller=resolve_caller(req_headers, self.callers),
                 auth_observed=observe_sign_in(req_headers, request.META.get("QUERY_STRING", ""), user),
             )
             self._flusher.enqueue(sample)

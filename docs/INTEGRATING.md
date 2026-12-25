@@ -360,7 +360,6 @@ Full guide: **[GATEWAY_NGINX.md](./GATEWAY_NGINX.md)** · Demo: `demo/nginx-open
 
 ```bash
 API_SENSOR_KEY=ask_YOUR_SERVICE_KEY_HERE
-API_SENSOR_SERVICE_NAME=nginx-gateway
 API_SENSOR_SAMPLE_RATE=1
 ```
 
@@ -375,8 +374,7 @@ Kong Lua plugin — same envelope as Nginx. Full guide: **[GATEWAY_KONG.md](./GA
 ```bash
 curl -s -X POST http://localhost:8001/plugins \
   --data "name=apiglimpse" \
-  --data "config.api_key=ask_…" \
-  --data "config.service_name=kong-gateway"
+  --data "config.api_key=ask_…"
 ```
 
 ---

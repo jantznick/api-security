@@ -226,8 +226,8 @@ export default function ProjectSettings() {
       <Card className="mt-6 p-6">
         <h2 className="font-display text-lg font-semibold text-ink-900">Service name</h2>
         <p className="mt-1 text-sm text-ink-500">
-          Display name in the dashboard. Topology matching uses{' '}
-          <code className="font-mono">API_SENSOR_SERVICE_NAME</code> in your app.
+          The name here and on the traffic map. When this service calls another one, it should send the same
+          name in an <code className="font-mono">X-Service-Name</code> header.
         </p>
         <form onSubmit={saveServiceName} className="mt-4 flex flex-wrap items-end gap-3">
           <FormField id="service-display-name" label="Name" className="min-w-[12rem] flex-1">

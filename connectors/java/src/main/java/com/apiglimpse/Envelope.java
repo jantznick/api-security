@@ -136,7 +136,7 @@ public final class Envelope {
 
   /** Build SF3 caller hints. The name in X-Service-Name counts when it is one of callers. */
   public static Map<String, Object> resolveCaller(
-      Map<String, String> headers, String serviceName, String callers) {
+      Map<String, String> headers, String callers) {
     Map<String, String> lower = new LinkedHashMap<>();
     if (headers != null) {
       for (Map.Entry<String, String> e : headers.entrySet()) {
@@ -145,10 +145,7 @@ public final class Envelope {
         }
       }
     }
-    String explicit = firstNonEmpty(
-        Labels.callerName(lower.get("x-service-name"), callers),
-        serviceName);
-    explicit = explicit == null ? null : explicit.substring(0, Math.min(explicit.length(), 64));
+    String explicit = Labels.callerName(lower.get("x-service-name"), callers);
     String ua = String.valueOf(lower.getOrDefault("user-agent", "")).toLowerCase(Locale.ROOT);
     String family;
     if (ua.contains("curl/") || "curl".equals(ua)) {
@@ -190,18 +187,6 @@ public final class Envelope {
     for (Map.Entry<String, String> e : headers.entrySet()) {
       if (e.getKey() != null && e.getKey().equalsIgnoreCase("content-type")) {
         return Labels.contentType(e.getValue());
-      }
-    }
-    return null;
-  }
-
-  private static String firstNonEmpty(String... vals) {
-    if (vals == null) {
-      return null;
-    }
-    for (String v : vals) {
-      if (v != null && !v.isBlank()) {
-        return v.trim();
       }
     }
     return null;

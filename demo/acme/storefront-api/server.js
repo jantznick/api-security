@@ -4,7 +4,7 @@ import { apiSensor } from '@apiglimpse/middleware';
 
 const app = express();
 const PORT = Number(process.env.PORT || 4011);
-const SERVICE = process.env.API_SENSOR_SERVICE_NAME || 'storefront-api';
+const SERVICE = process.env.SERVICE_NAME || 'storefront-api';
 const COMMERCE_URL = (process.env.COMMERCE_URL || 'http://commerce-api:4012').replace(/\/$/, '');
 
 app.use(express.json());
@@ -14,7 +14,6 @@ app.use(
     agentUrl: process.env.API_SENSOR_AGENT_URL || 'http://localhost:8080',
     apiKey: process.env.API_SENSOR_KEY || '',
     sampleRate: Number(process.env.API_SENSOR_SAMPLE_RATE || 1),
-    serviceName: SERVICE,
   }),
 );
 

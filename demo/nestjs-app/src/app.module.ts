@@ -11,7 +11,6 @@ import { AuthController } from './auth.controller.js';
       agentUrl: process.env.API_SENSOR_AGENT_URL || 'http://localhost:8080',
       apiKey: process.env.API_SENSOR_KEY || '',
       sampleRate: Number(process.env.API_SENSOR_SAMPLE_RATE || 1),
-      serviceName: process.env.API_SENSOR_SERVICE_NAME || 'demo-nestjs-app',
     }),
   ],
   controllers: [AppController, UsersController, AuthController, OrdersController],

@@ -117,8 +117,8 @@ class PathsTest {
     }
     for (JsonNode c : labels.get("serviceNames")) {
       Map<String, String> headers = Map.of("X-Service-Name", c.get("value").asText(), "X-Client-Name", "checkout");
-      assertNull(Envelope.resolveCaller(headers, null, "").get("serviceName"), c.toString());
-      Object name = Envelope.resolveCaller(headers, null, labels.get("callers").asText()).get("serviceName");
+      assertNull(Envelope.resolveCaller(headers, "").get("serviceName"), c.toString());
+      Object name = Envelope.resolveCaller(headers, labels.get("callers").asText()).get("serviceName");
       assertEquals(c.get("sent"), JSON.valueToTree(name), c.toString());
     }
     for (JsonNode c : labels.get("contentTypes")) {

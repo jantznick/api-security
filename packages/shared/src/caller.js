@@ -36,21 +36,17 @@ export function classifyUserAgent(ua) {
 }
 
 /**
- * Who called: the name in its X-Service-Name header, if the customer listed it, else the app's own
- * setting, else the kind of client.
- * @param {{ headers?: Record<string, string>, serviceName?: string|null, callers?: string|string[]|null }} input
+ * Who called: the name in its X-Service-Name header, if the customer listed it, else the kind of client.
+ * @param {{ headers?: Record<string, string>, callers?: string|string[]|null }} input
  */
-export function resolveCallerHints({ headers = {}, serviceName = null, callers = null } = {}) {
+export function resolveCallerHints({ headers = {}, callers = null } = {}) {
   const h = headers || {};
   const lower = {};
   for (const [k, v] of Object.entries(h)) {
     lower[String(k).toLowerCase()] = v;
   }
 
-  const explicit =
-    callerNameToSend(lower['x-service-name'], callers) ||
-    String(serviceName || '').trim().slice(0, 64) ||
-    null;
+  const explicit = callerNameToSend(lower['x-service-name'], callers) || null;
   const ua = lower['user-agent'] || '';
   const uaFamily = classifyUserAgent(ua);
 

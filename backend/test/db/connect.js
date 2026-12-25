@@ -106,6 +106,25 @@ it('opens the team that has services, not an empty workspace of your own', async
   assert.equal((await start(organization.id)).several, true);
 });
 
+it('opens the running team, not the service we made for you before you were invited', async () => {
+  const { call, user } = await signUp('invited');
+  const personal = user.orgs.find((org) => org.isPersonal).id;
+  const made = await call('POST', '/projects/start', {});
+  const { organization, project } = await createTeamOrganization(user, { name: `Running ${run}` });
+  const flags = async () => (await call('GET', '/auth/me')).user.orgs.map((org) => [org.isPersonal, org.hasServices]);
+  assert.deepEqual(await flags(), [[true, true], [false, false]]);
+  assert.equal((await call('POST', '/projects/start', { organizationId: personal })).serviceId, made.serviceId, 'nothing runs in the team yet');
+
+  await prisma.service.create({ data: { name: 'shop', projectId: project.id, firstRequestAt: new Date(), createdAt: new Date('2026-01-01') } });
+  assert.deepEqual(await flags(), [[true, true], [false, true]]);
+  for (const last of [undefined, personal, 'gone']) {
+    assert.equal((await call('POST', '/projects/start', { organizationId: last })).organizationId, organization.id, `last: ${last}`);
+  }
+  // Once your own app has said hello, your workspace counts when you looked at it last.
+  await prisma.service.update({ where: { id: made.serviceId }, data: { helloAt: new Date() } });
+  assert.equal((await call('POST', '/projects/start', { organizationId: personal })).serviceId, made.serviceId);
+});
+
 it('the status box: waiting, help, connected, first request, first result', async () => {
   const { call } = await signUp('status');
   const { projectId, serviceId } = await call('POST', '/projects/start', {});

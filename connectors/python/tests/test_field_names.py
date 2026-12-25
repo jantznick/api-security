@@ -42,8 +42,8 @@ def test_of_what_a_caller_can_write_in_headers_only_labels_on_a_list_are_sent():
         assert create_sample(method=case["value"])["method"] == case["sent"], case
     for case in LABELS["serviceNames"]:
         headers = {"X-Service-Name": case["value"], "X-Client-Name": "checkout"}
-        assert resolve_caller(headers, None, LABELS["callers"])["serviceName"] == case["sent"], case
-        assert resolve_caller(headers, None)["serviceName"] is None, case
+        assert resolve_caller(headers, LABELS["callers"])["serviceName"] == case["sent"], case
+        assert resolve_caller(headers)["serviceName"] is None, case
     for case in LABELS["contentTypes"]:
         request = create_sample(request_headers={"Content-Type": case["value"]})["request"]
         assert request["contentType"] == request["headers"].get("content-type") == case["sent"], case

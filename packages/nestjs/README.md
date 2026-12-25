@@ -43,7 +43,6 @@ Environment (optional — also used as defaults):
 ```bash
 API_SENSOR_KEY=ask_...
 API_SENSOR_SAMPLE_RATE=1
-API_SENSOR_SERVICE_NAME=my-nest-service
 ```
 
 ## Fastify adapter

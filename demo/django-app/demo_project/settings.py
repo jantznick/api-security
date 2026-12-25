@@ -49,5 +49,4 @@ APIGLIMPSE = {
     "AGENT_URL": os.environ.get("API_SENSOR_AGENT_URL", "http://localhost:8080"),
     "API_KEY": os.environ.get("API_SENSOR_KEY", ""),
     "SAMPLE_RATE": float(os.environ.get("API_SENSOR_SAMPLE_RATE", "1")),
-    "SERVICE_NAME": os.environ.get("API_SENSOR_SERVICE_NAME", "demo-django-app"),
 }

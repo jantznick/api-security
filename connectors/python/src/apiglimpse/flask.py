@@ -28,7 +28,6 @@ def _flask_config_overrides(app: Any) -> dict[str, Any]:
         "APIGLIMPSE_AGENT_URL": "agent_url",
         "APIGLIMPSE_API_KEY": "api_key",
         "APIGLIMPSE_SAMPLE_RATE": "sample_rate",
-        "APIGLIMPSE_SERVICE_NAME": "service_name",
         "APIGLIMPSE_CALLERS": "callers",
         "APIGLIMPSE_FLUSH_INTERVAL_MS": "flush_interval_ms",
         "APIGLIMPSE_MAX_BATCH_SIZE": "max_batch_size",
@@ -40,7 +39,6 @@ def _flask_config_overrides(app: Any) -> dict[str, Any]:
         "API_SENSOR_AGENT_URL": "agent_url",
         "API_SENSOR_KEY": "api_key",
         "API_SENSOR_SAMPLE_RATE": "sample_rate",
-        "API_SENSOR_SERVICE_NAME": "service_name",
         "API_SENSOR_CALLERS": "callers",
     }
     out: dict[str, Any] = {}
@@ -67,7 +65,6 @@ class ApiGlimpse:
         self._kwargs = kwargs
         self._flusher: SyncSampleFlusher | None = None
         self.sample_rate = 1.0
-        self.service_name = ""
         self.callers = ""
         if app is not None:
             self.init_app(app, **kwargs)
@@ -81,7 +78,6 @@ class ApiGlimpse:
                 overrides[key] = value
         cfg = resolve_sensor_config(**overrides)
         self.sample_rate = cfg["sample_rate"]
-        self.service_name = cfg["service_name"]
         self.callers = cfg["callers"]
         self._flusher = SyncSampleFlusher(
             agent_url=cfg["agent_url"],
@@ -163,7 +159,7 @@ class ApiGlimpse:
                     request_body=request_body if request_body is not None else ...,
                     response_body=response_body if captured else ...,
                     response_body_captured=captured,
-                    caller=resolve_caller(req_headers, self.service_name or None, self.callers),
+                    caller=resolve_caller(req_headers, self.callers),
                     auth_observed=observe_sign_in(req_headers, request.query_string.decode("latin-1"), user),
                 )
                 self._flusher.enqueue(sample)

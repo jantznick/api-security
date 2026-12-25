@@ -12,7 +12,8 @@ const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function resolveAppRedirect(redirectParam) {
-  if (!redirectParam) return '/start';
+  // The plain list is what someone gets who only opened the app: /start knows better where to go.
+  if (!redirectParam || redirectParam === '/projects') return '/start';
   if (redirectParam.startsWith('/')) return redirectParam;
   try {
     const target = new URL(redirectParam);

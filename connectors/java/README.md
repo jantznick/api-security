@@ -39,7 +39,6 @@ Auto-configuration registers an `OncePerRequestFilter` when the app is a Servlet
 apiglimpse.api-key=ask_…
 # optional
 apiglimpse.sample-rate=1.0
-apiglimpse.service-name=orders-api
 ```
 
 Or environment variables (preferred in deploy):
@@ -49,7 +48,6 @@ Or environment variables (preferred in deploy):
 | `API_SENSOR_AGENT_URL` | Only for testing: another collector. Default `https://collect.apiglimpse.com` |
 | `API_SENSOR_KEY` | Service API key (`X-API-Key` + envelope `apiKey`) |
 | `API_SENSOR_SAMPLE_RATE` | Optional `0`–`1` (default `1`) |
-| `API_SENSOR_SERVICE_NAME` | Optional topology caller label |
 | `API_SENSOR_CALLERS` | Names your other services send in `X-Service-Name`, such as `web,billing-api`. A name that isn't listed is not sent |
 
 Target: `POST {agentUrl}/v1/samples` with header `X-API-Key` → expect `202`.

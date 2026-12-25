@@ -7,7 +7,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * Configuration for the API Glimpse Spring Boot starter.
  *
  * <p>Only {@code API_SENSOR_KEY} is needed; without it nothing is sent. Optional:
- * {@code API_SENSOR_SAMPLE_RATE}, {@code API_SENSOR_SERVICE_NAME}, {@code API_SENSOR_CALLERS},
+ * {@code API_SENSOR_SAMPLE_RATE}, {@code API_SENSOR_CALLERS},
  * and for testing {@code API_SENSOR_AGENT_URL}.
  *
  * <p>Also bindable via {@code apiglimpse.*} properties.
@@ -28,9 +28,6 @@ public class ApiGlimpseProperties {
 
   /** 0–1 sample rate. */
   private double sampleRate = envDouble("API_SENSOR_SAMPLE_RATE", 1.0);
-
-  /** Optional topology service name. */
-  private String serviceName = envOr("API_SENSOR_SERVICE_NAME", "");
 
   /** Names your other services send in X-Service-Name, "web,billing-api". Others are not sent. */
   private String callers = envOr("API_SENSOR_CALLERS", "");
@@ -82,14 +79,6 @@ public class ApiGlimpseProperties {
 
   public void setSampleRate(double sampleRate) {
     this.sampleRate = sampleRate;
-  }
-
-  public String getServiceName() {
-    return serviceName;
-  }
-
-  public void setServiceName(String serviceName) {
-    this.serviceName = serviceName;
   }
 
   public String getCallers() {

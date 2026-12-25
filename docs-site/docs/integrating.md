@@ -57,8 +57,6 @@ npm install @apiglimpse/middleware
 
 ```bash
 API_SENSOR_KEY=ask_YOUR_SERVICE_KEY_HERE
-# Optional: the name of this app in the topology view
-API_SENSOR_SERVICE_NAME=my-service
 # Optional: services of yours that call this one and say so in an X-Service-Name header
 API_SENSOR_CALLERS=web,billing-api
 ```
