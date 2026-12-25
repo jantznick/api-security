@@ -36,7 +36,6 @@ Maintainer publish (Sonatype / Maven Central): **[docs/CONNECTOR_PUBLISH.md](../
 Auto-configuration registers an `OncePerRequestFilter` when the app is a Servlet web application. No code required beyond the dependency + env/props:
 
 ```properties
-apiglimpse.agent-url=https://collect.apiglimpse.com
 apiglimpse.api-key=ask_…
 # optional
 apiglimpse.sample-rate=1.0
@@ -47,7 +46,7 @@ Or environment variables (preferred in deploy):
 
 | Variable | Purpose |
 | --- | --- |
-| `API_SENSOR_AGENT_URL` | Collector base URL (default `http://localhost:8080`) |
+| `API_SENSOR_AGENT_URL` | Only for testing: another collector. Default `https://collect.apiglimpse.com` |
 | `API_SENSOR_KEY` | Project API key (`X-API-Key` + envelope `apiKey`) |
 | `API_SENSOR_SAMPLE_RATE` | Optional `0`–`1` (default `1`) |
 | `API_SENSOR_SERVICE_NAME` | Optional topology caller label |

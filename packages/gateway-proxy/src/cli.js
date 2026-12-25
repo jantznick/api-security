@@ -7,9 +7,9 @@ async function main() {
   console.log(
     `[apiglimpse-gateway-proxy] listening on http://${info.host}:${info.port} → ${info.upstream}`,
   );
-  console.log(
-    `[apiglimpse-gateway-proxy] sampling → ${info.agentUrl}/v1/samples (fail-open)`,
-  );
+  if (info.sampling) {
+    console.log(`[apiglimpse-gateway-proxy] sampling → ${info.agentUrl}/v1/samples (fail-open)`);
+  }
 
   const shutdown = async (signal) => {
     console.log(`[apiglimpse-gateway-proxy] ${signal}, shutting down…`);

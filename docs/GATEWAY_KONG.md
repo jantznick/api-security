@@ -21,7 +21,6 @@ Kong Gateway with Lua plugins enabled (OSS or Enterprise). The plugin uses
 ```bash
 curl -s -X POST http://localhost:8001/plugins \
   --data "name=apiglimpse" \
-  --data "config.agent_url=https://collect.apiglimpse.com" \
   --data "config.api_key=ask_YOUR_KEY" \
   --data "config.service_name=kong-gateway"
 ```

@@ -13,6 +13,8 @@ export {
   callerDisplayName,
 } from './caller.js';
 
+export { DEFAULT_AGENT_URL, NO_KEY_MESSAGE, resolveConnection } from './connection.js';
+
 export { createSample, createEnvelope, validateEnvelope } from './envelope.js';
 
 export {

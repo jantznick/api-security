@@ -9,7 +9,7 @@ import EmptyState from '../components/EmptyState';
 import FormField, { inputClassName } from '../components/FormField';
 import PageHeader from '../components/PageHeader';
 import { useActiveOrg } from '../hooks/useActiveOrg';
-import { COLLECT_URL, integratingDocsUrl } from '../lib/urls';
+import { COLLECT_URL, SHOW_COLLECT_URL, integratingDocsUrl } from '../lib/urls';
 
 const VIEW_ALL = 'all';
 
@@ -68,6 +68,7 @@ function KeyBanner({ apiKey, projectId, serviceId, onDismiss }) {
           </div>
         </div>
 
+        {SHOW_COLLECT_URL ? (
         <div>
           <p className="text-xs font-medium uppercase tracking-wide text-signal-800/70">
             Collect URL
@@ -86,11 +87,18 @@ function KeyBanner({ apiKey, projectId, serviceId, onDismiss }) {
             </Button>
           </div>
         </div>
+        ) : null}
       </div>
 
       <p className="mt-4 text-xs text-signal-800">
-        Set <code className="font-mono">API_SENSOR_KEY</code> and{' '}
-        <code className="font-mono">API_SENSOR_AGENT_URL</code> in your app.{' '}
+        Set <code className="font-mono">API_SENSOR_KEY</code>
+        {SHOW_COLLECT_URL ? (
+          <>
+            {' '}
+            and <code className="font-mono">API_SENSOR_AGENT_URL</code>
+          </>
+        ) : null}{' '}
+        in your app.{' '}
         {settingsPath ? (
           <>
             Full install snippet in{' '}

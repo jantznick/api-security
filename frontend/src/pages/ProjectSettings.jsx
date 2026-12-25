@@ -11,7 +11,7 @@ import PageHeader from '../components/PageHeader';
 import { useConfirm } from '../context/ConfirmContext';
 import { buildInstallSnippet, INSTALL_STACKS } from '../lib/installSnippets';
 import { PROTECT_BETA } from '../lib/features';
-import { COLLECT_URL, integratingDocsUrl } from '../lib/urls';
+import { COLLECT_URL, SHOW_COLLECT_URL, integratingDocsUrl } from '../lib/urls';
 
 /** Name for the replacement key created during rotate. */
 function rotatedKeyName(name) {
@@ -414,16 +414,18 @@ export default function ProjectSettings() {
         </pre>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-500">
           <p>
-            Collector URL:{' '}
-            <code className="font-mono text-ink-700">{COLLECT_URL}</code>
+            {SHOW_COLLECT_URL ? (
+              <>
+                Collector URL: <code className="font-mono text-ink-700">{COLLECT_URL}</code> ·{' '}
+              </>
+            ) : null}
+            Endpoint cap:{' '}
             {service?.endpointLimit ? (
               <>
-                {' '}
-                · Endpoint cap:{' '}
                 <span className="text-ink-700">{service.endpointLimit}</span> (billing)
               </>
             ) : (
-              <> · Endpoint cap: unlimited</>
+              'unlimited'
             )}
           </p>
           <a

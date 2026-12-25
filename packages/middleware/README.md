@@ -19,19 +19,12 @@ import { apiSensor } from '@apiglimpse/middleware';
 const app = express();
 app.use(express.json());
 
-app.use(
-  apiSensor({
-    agentUrl: process.env.API_SENSOR_AGENT_URL || 'https://collect.apiglimpse.com',
-    apiKey: process.env.API_SENSOR_KEY,
-    sampleRate: Number(process.env.API_SENSOR_SAMPLE_RATE || 1),
-  }),
-);
+app.use(apiSensor()); // reads API_SENSOR_KEY
 ```
 
 Environment:
 
 ```bash
-API_SENSOR_AGENT_URL=https://collect.apiglimpse.com
 API_SENSOR_KEY=ask_...
 ```
 

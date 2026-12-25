@@ -32,12 +32,7 @@ import { ApiGlimpseModule } from '@apiglimpse/nestjs';
 
 @Module({
   imports: [
-    ApiGlimpseModule.forRoot({
-      agentUrl: process.env.API_SENSOR_AGENT_URL || 'https://collect.apiglimpse.com',
-      apiKey: process.env.API_SENSOR_KEY,
-      sampleRate: Number(process.env.API_SENSOR_SAMPLE_RATE || 1),
-      serviceName: process.env.API_SENSOR_SERVICE_NAME,
-    }),
+    ApiGlimpseModule.forRoot(),
   ],
 })
 export class AppModule {}
@@ -46,7 +41,6 @@ export class AppModule {}
 Environment (optional — also used as defaults):
 
 ```bash
-API_SENSOR_AGENT_URL=https://collect.apiglimpse.com
 API_SENSOR_KEY=ask_...
 API_SENSOR_SAMPLE_RATE=1
 API_SENSOR_SERVICE_NAME=my-nest-service
@@ -71,10 +65,7 @@ async function bootstrap() {
     new FastifyAdapter(),
   );
 
-  await registerApiGlimpse(app, {
-    agentUrl: process.env.API_SENSOR_AGENT_URL,
-    apiKey: process.env.API_SENSOR_KEY,
-  });
+  await registerApiGlimpse(app);
 
   await app.listen(3000, '0.0.0.0');
 }

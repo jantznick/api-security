@@ -1,8 +1,6 @@
-import { createEnvelope, createSample, resolveCallerHints } from '@apiglimpse/shared';
+import { createEnvelope, createSample, resolveCallerHints, resolveConnection } from '@apiglimpse/shared';
 
 const DEFAULTS = {
-  agentUrl: 'http://localhost:8080',
-  apiKey: '',
   sampleRate: 1.0,
   flushIntervalMs: 1000,
   maxBatchSize: 50,
@@ -62,12 +60,27 @@ function tryParseJsonChunk(chunk) {
 /**
  * Express middleware for API Glimpse.
  *
- * @param {object} options
+ * Needs only API_SENSOR_KEY. Without it nothing is sent and requests pass straight through.
+ *
+ * @param {object} [options]
+ * @param {string} [options.apiKey] Default: API_SENSOR_KEY
+ * @param {string} [options.agentUrl] Only for testing. Default: API_SENSOR_AGENT_URL, then the hosted collector
+ * @param {number} [options.sampleRate] 0–1. Default: API_SENSOR_SAMPLE_RATE, then 1
  * @param {string} [options.serviceName] Set API_SENSOR_SERVICE_NAME for topology
  * @param {object} [options.protect] Optional static protect override (tests)
  */
 export function apiSensor(options = {}) {
-  const cfg = { ...DEFAULTS, ...options };
+  const cfg = {
+    ...DEFAULTS,
+    ...(process.env.API_SENSOR_SAMPLE_RATE ? { sampleRate: Number(process.env.API_SENSOR_SAMPLE_RATE) } : {}),
+    ...options,
+    ...resolveConnection(options, {
+      agentUrl: process.env.API_SENSOR_AGENT_URL,
+      apiKey: process.env.API_SENSOR_KEY,
+    }),
+  };
+  if (!cfg.enabled) return (_req, _res, next) => next();
+
   const buffer = [];
   let flushing = false;
   let consecutiveFailures = 0;
@@ -128,11 +141,10 @@ export function apiSensor(options = {}) {
   }
 
   async function refreshPolicy() {
-    if (!cfg.apiKey || !cfg.agentUrl) return;
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), cfg.requestTimeoutMs);
-      const res = await fetch(`${cfg.agentUrl.replace(/\/$/, '')}/v1/policy`, {
+      const res = await fetch(`${cfg.agentUrl}/v1/policy`, {
         method: 'GET',
         headers: { 'X-API-Key': cfg.apiKey },
         signal: controller.signal,
@@ -201,11 +213,11 @@ export function apiSensor(options = {}) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), cfg.requestTimeoutMs);
 
-      const res = await fetch(`${cfg.agentUrl.replace(/\/$/, '')}/v1/samples`, {
+      const res = await fetch(`${cfg.agentUrl}/v1/samples`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-API-Key': cfg.apiKey || '',
+          'X-API-Key': cfg.apiKey,
         },
         body: JSON.stringify(envelope),
         signal: controller.signal,

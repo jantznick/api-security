@@ -48,7 +48,7 @@ public class ApiGlimpseFilter extends OncePerRequestFilter {
       HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
       throws ServletException, IOException {
 
-    if (!props.isEnabled() || !shouldSample()) {
+    if (!props.isEnabled() || !props.hasApiKey() || !shouldSample()) {
       filterChain.doFilter(request, response);
       return;
     }

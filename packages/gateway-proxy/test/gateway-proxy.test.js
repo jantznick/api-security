@@ -44,7 +44,7 @@ describe('createSampler circuit breaker', () => {
   });
 
   it('enqueue builds envelope-compatible samples via createSample', () => {
-    const s = createSampler({ sampleRate: 1, apiKey: 'ask_x' });
+    const s = createSampler({ sampleRate: 1, apiKey: 'ask_x', agentUrl: 'http://127.0.0.1:9' });
     s.enqueue({
       method: 'GET',
       path: '/health',

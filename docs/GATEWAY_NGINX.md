@@ -19,7 +19,6 @@ Stock Nginx **without Lua is not supported**.
 3. Set env vars (and `env …;` directives in `nginx.conf`):
 
 ```bash
-API_SENSOR_AGENT_URL=https://collect.apiglimpse.com
 API_SENSOR_KEY=ask_YOUR_PROJECT_KEY_HERE
 API_SENSOR_SERVICE_NAME=nginx-gateway
 API_SENSOR_SAMPLE_RATE=1

@@ -31,11 +31,7 @@ flowchart LR
 ### 1. Middleware (`packages/middleware`)
 
 ```js
-app.use(apiSensor({
-  agentUrl: process.env.API_SENSOR_AGENT_URL,
-  apiKey: process.env.API_SENSOR_KEY,
-  sampleRate: 1.0,
-}))
+app.use(apiSensor()) // reads API_SENSOR_KEY
 ```
 
 - Captures method, path, status, latency, content-types, header names, truncated body **shapes**

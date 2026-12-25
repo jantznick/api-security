@@ -3,9 +3,9 @@
  * Passed through to `@apiglimpse/middleware` (Express) or `@apiglimpse/fastify`.
  */
 export interface ApiGlimpseOptions {
-  /** Collector base URL (default: API_SENSOR_AGENT_URL or http://localhost:8080). */
+  /** Collector base URL only for testing (default: API_SENSOR_AGENT_URL, then the hosted collector). */
   agentUrl?: string;
-  /** Ingest API key (default: API_SENSOR_KEY). */
+  /** Service API key (default: API_SENSOR_KEY). Without one nothing is sent. */
   apiKey?: string;
   /** 0–1 sample rate (default: API_SENSOR_SAMPLE_RATE or 1). */
   sampleRate?: number;
@@ -32,8 +32,6 @@ export const API_GLIMPSE_OPTIONS = 'API_GLIMPSE_OPTIONS';
 
 export function resolveOptions(options: ApiGlimpseOptions = {}): ApiGlimpseOptions {
   const {
-    agentUrl = process.env.API_SENSOR_AGENT_URL || 'http://localhost:8080',
-    apiKey = process.env.API_SENSOR_KEY || '',
     sampleRate = process.env.API_SENSOR_SAMPLE_RATE != null
       ? Number(process.env.API_SENSOR_SAMPLE_RATE)
       : 1,
@@ -43,8 +41,6 @@ export function resolveOptions(options: ApiGlimpseOptions = {}): ApiGlimpseOptio
 
   return {
     ...rest,
-    agentUrl,
-    apiKey,
     sampleRate,
     serviceName,
   };

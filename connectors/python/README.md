@@ -25,11 +25,7 @@ from fastapi import FastAPI
 from apiglimpse import ApiGlimpseMiddleware
 
 app = FastAPI()
-app.add_middleware(
-    ApiGlimpseMiddleware,
-    agent_url="http://localhost:8080",
-    api_key="ask_…",
-)
+app.add_middleware(ApiGlimpseMiddleware)  # reads API_SENSOR_KEY
 ```
 
 ## Django
@@ -43,7 +39,6 @@ MIDDLEWARE = [
 
 # Optional overrides (env API_SENSOR_* still wins when these are omitted):
 APIGLIMPSE = {
-    "AGENT_URL": "http://localhost:8080",
     "API_KEY": "ask_…",
     "SAMPLE_RATE": 1.0,
     "SERVICE_NAME": "my-django-api",
@@ -57,19 +52,14 @@ from flask import Flask
 from apiglimpse.flask import ApiGlimpse
 
 app = Flask(__name__)
-ApiGlimpse(
-    app,
-    agent_url="http://localhost:8080",
-    api_key="ask_…",
-    service_name="my-flask-api",
-)
+ApiGlimpse(app)  # reads API_SENSOR_KEY
 ```
 
 ## Environment
 
 | Variable | Purpose |
 | --- | --- |
-| `API_SENSOR_AGENT_URL` | Collector base URL (default `http://localhost:8080`) |
+| `API_SENSOR_AGENT_URL` | Only for testing: another collector. Default `https://collect.apiglimpse.com` |
 | `API_SENSOR_KEY` | Project API key (`X-API-Key` + envelope `apiKey`) |
 | `API_SENSOR_SAMPLE_RATE` | Optional 0–1 sample rate (default `1`) |
 | `API_SENSOR_SERVICE_NAME` | Optional caller service name for topology |

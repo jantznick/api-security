@@ -22,6 +22,9 @@ public final class ApiGlimpseClient implements AutoCloseable {
 
   private static final Logger log = LoggerFactory.getLogger(ApiGlimpseClient.class);
 
+  static final String NO_KEY_MESSAGE =
+      "API Glimpse is off: API_SENSOR_KEY is not set. Your app is not affected.";
+
   private final ApiGlimpseProperties props;
   private final SampleTransport transport;
   private final Deque<Map<String, Object>> buffer = new ArrayDeque<>();
@@ -55,6 +58,10 @@ public final class ApiGlimpseClient implements AutoCloseable {
     if (!started.compareAndSet(false, true)) {
       return;
     }
+    if (!props.hasApiKey()) {
+      log.warn(NO_KEY_MESSAGE);
+      return;
+    }
     long interval = Math.max(props.getFlushIntervalMs(), 50L);
     scheduler.scheduleAtFixedRate(
         () -> {
@@ -70,7 +77,7 @@ public final class ApiGlimpseClient implements AutoCloseable {
   }
 
   public void enqueue(Map<String, Object> sample) {
-    if (sample == null || closed.get()) {
+    if (sample == null || closed.get() || !props.hasApiKey()) {
       return;
     }
     synchronized (lock) {
@@ -181,10 +188,13 @@ public final class ApiGlimpseClient implements AutoCloseable {
       this.props = props;
     }
 
+    String samplesUrl() {
+      return props.getAgentUrl().replaceAll("/+$", "") + "/v1/samples";
+    }
+
     @Override
     public int postSamples(Map<String, Object> envelope) throws Exception {
-      String base = props.getAgentUrl() == null ? "" : props.getAgentUrl().replaceAll("/+$", "");
-      String url = base + "/v1/samples";
+      String url = samplesUrl();
       byte[] body = mapper.writeValueAsBytes(envelope);
 
       java.net.http.HttpClient client = java.net.http.HttpClient.newBuilder()
@@ -194,7 +204,7 @@ public final class ApiGlimpseClient implements AutoCloseable {
           .uri(java.net.URI.create(url))
           .timeout(java.time.Duration.ofMillis(props.getRequestTimeoutMs()))
           .header("Content-Type", "application/json")
-          .header("X-API-Key", props.getApiKey() == null ? "" : props.getApiKey())
+          .header("X-API-Key", props.getApiKey())
           .POST(java.net.http.HttpRequest.BodyPublishers.ofByteArray(body))
           .build();
       java.net.http.HttpResponse<Void> res =

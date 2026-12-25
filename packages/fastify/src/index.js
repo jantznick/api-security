@@ -1,8 +1,6 @@
-import { createEnvelope, createSample, resolveCallerHints } from '@apiglimpse/shared';
+import { createEnvelope, createSample, resolveCallerHints, resolveConnection } from '@apiglimpse/shared';
 
 const DEFAULTS = {
-  agentUrl: 'http://localhost:8080',
-  apiKey: '',
   sampleRate: 1.0,
   flushIntervalMs: 1000,
   maxBatchSize: 50,
@@ -42,15 +40,18 @@ function isJsonContentType(contentType) {
 export function apiSensor(options = {}) {
   const cfg = {
     ...DEFAULTS,
-    agentUrl: process.env.API_SENSOR_AGENT_URL || DEFAULTS.agentUrl,
-    apiKey: process.env.API_SENSOR_KEY || DEFAULTS.apiKey,
     sampleRate:
       process.env.API_SENSOR_SAMPLE_RATE != null
         ? Number(process.env.API_SENSOR_SAMPLE_RATE)
         : DEFAULTS.sampleRate,
     serviceName: process.env.API_SENSOR_SERVICE_NAME || DEFAULTS.serviceName,
     ...options,
+    ...resolveConnection(options, {
+      agentUrl: process.env.API_SENSOR_AGENT_URL,
+      apiKey: process.env.API_SENSOR_KEY,
+    }),
   };
+  if (!cfg.enabled) return async () => {};
 
   const buffer = [];
   let flushing = false;
@@ -138,11 +139,11 @@ export function apiSensor(options = {}) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), cfg.requestTimeoutMs);
 
-      const res = await fetch(`${cfg.agentUrl.replace(/\/$/, '')}/v1/samples`, {
+      const res = await fetch(`${cfg.agentUrl}/v1/samples`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-API-Key': cfg.apiKey || '',
+          'X-API-Key': cfg.apiKey,
         },
         body: JSON.stringify(envelope),
         signal: controller.signal,

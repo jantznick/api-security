@@ -33,19 +33,14 @@ Or share one sensor instance:
 ```js
 import { createApiSensor } from '@apiglimpse/next';
 
-const sensor = createApiSensor({
-  agentUrl: process.env.API_SENSOR_AGENT_URL || 'https://collect.apiglimpse.com',
-  apiKey: process.env.API_SENSOR_KEY,
-  sampleRate: Number(process.env.API_SENSOR_SAMPLE_RATE || 1),
-});
+const sensor = createApiSensor(); // reads API_SENSOR_KEY
 
 export const GET = sensor.wrap(async () => Response.json({ ok: true }));
 ```
 
-Environment (also read as defaults):
+Environment:
 
 ```bash
-API_SENSOR_AGENT_URL=https://collect.apiglimpse.com
 API_SENSOR_KEY=ask_...
 API_SENSOR_SAMPLE_RATE=1
 ```

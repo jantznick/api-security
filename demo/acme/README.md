@@ -81,7 +81,7 @@ Env: `STOREFRONT_URL` (default `http://localhost:4011`).
 1. Create project **Acme Demo** with five Services named exactly:
    - `web-storefront`, `storefront-api`, `commerce-api`, `fulfillment-api`, `ledger-api`
 2. Paste each service's `ask_…` key into compose env (`API_SENSOR_KEY_*`) or Railway variables.
-3. Set `API_SENSOR_AGENT_URL=https://collect.apiglimpse.com` (or local collector).
+3. Set `API_SENSOR_AGENT_URL=https://collect.apiglimpse.com` (or another collector). There is no default here, so demo traffic never goes to the public one by accident.
 4. Upload `baseline-topology.json` on **Projects → Acme Demo → Topology**.
 
 ## AE runbook (~12 min)

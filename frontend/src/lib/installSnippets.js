@@ -23,94 +23,66 @@ export const UNPUBLISHED_STACKS = [
   { id: 'gateway-proxy', label: 'Node gateway sidecar', packageName: '@apiglimpse/gateway-proxy' },
 ];
 
+/** The connectors already know this address, so customers are only asked for a key. */
+export const DEFAULT_COLLECT_URL = 'https://collect.apiglimpse.com';
+
 /**
  * @param {string} stackId
- * @param {{ collectUrl: string, apiKey?: string | null, serviceName?: string | null }} opts
+ * @param {{ collectUrl?: string, apiKey?: string | null }} opts collectUrl is only shown when it
+ *   isn't the built-in one (a home or test copy of API Glimpse)
  */
-export function buildInstallSnippet(stackId, { collectUrl, apiKey, serviceName }) {
+export function buildInstallSnippet(stackId, { collectUrl, apiKey } = {}) {
   const key = apiKey || 'ask_your_key_here';
-  const agent = collectUrl || 'https://collect.apiglimpse.com';
-  const svc = serviceName || 'my-service';
+  const address = collectUrl && collectUrl !== DEFAULT_COLLECT_URL ? collectUrl : null;
+  const env = `API_SENSOR_KEY=${key}${address ? `\nAPI_SENSOR_AGENT_URL=${address}` : ''}`;
 
   switch (stackId) {
     case 'fastify':
-      return `# .env
-API_SENSOR_AGENT_URL=${agent}
-API_SENSOR_KEY=${key}
-API_SENSOR_SERVICE_NAME=${svc}
+      return `npm install @apiglimpse/fastify
+
+# environment
+${env}
 
 # server.js
-import Fastify from 'fastify';
 import { apiSensor } from '@apiglimpse/fastify';
 
-const app = Fastify();
-await app.register(
-  apiSensor({
-    agentUrl: process.env.API_SENSOR_AGENT_URL,
-    apiKey: process.env.API_SENSOR_KEY,
-    serviceName: process.env.API_SENSOR_SERVICE_NAME,
-  }),
-);`;
+await app.register(apiSensor());`;
 
     case 'nestjs':
-      return `# .env
-API_SENSOR_AGENT_URL=${agent}
-API_SENSOR_KEY=${key}
-API_SENSOR_SERVICE_NAME=${svc}
+      return `npm install @apiglimpse/nestjs
+
+# environment
+${env}
 
 # app.module.ts
-import { Module } from '@nestjs/common';
 import { ApiGlimpseModule } from '@apiglimpse/nestjs';
 
-@Module({
-  imports: [
-    ApiGlimpseModule.forRoot({
-      agentUrl: process.env.API_SENSOR_AGENT_URL,
-      apiKey: process.env.API_SENSOR_KEY,
-      serviceName: process.env.API_SENSOR_SERVICE_NAME,
-    }),
-  ],
-})
+@Module({ imports: [ApiGlimpseModule.forRoot()] })
 export class AppModule {}`;
 
     case 'next':
-      return `# .env.local
-API_SENSOR_AGENT_URL=${agent}
-API_SENSOR_KEY=${key}
-API_SENSOR_SERVICE_NAME=${svc}
+      return `npm install @apiglimpse/next
 
-# app/api/users/route.js
+# .env.local
+${env}
+
+# app/api/users/route.js (wrap each handler you want to see)
 import { withApiSensor } from '@apiglimpse/next';
 
-export const GET = withApiSensor(async () => Response.json({ users: [] }));
-export const POST = withApiSensor(async (request) => {
-  const body = await request.json();
-  return Response.json({ ok: true }, { status: 201 });
-});`;
+export const GET = withApiSensor(async () => Response.json({ users: [] }));`;
 
     case 'fastapi':
-      return `# .env
-API_SENSOR_AGENT_URL=${agent}
-API_SENSOR_KEY=${key}
-API_SENSOR_SERVICE_NAME=${svc}
+      return `# environment
+${env}
 
 # main.py
-from fastapi import FastAPI
 from apiglimpse import ApiGlimpseMiddleware
 
-app = FastAPI()
-app.add_middleware(
-    ApiGlimpseMiddleware,
-    agent_url="${agent}",
-    api_key="${key}",
-    service_name="${svc}",
-)`;
+app.add_middleware(ApiGlimpseMiddleware)`;
 
     case 'django':
-      return `# .env
-API_SENSOR_AGENT_URL=${agent}
-API_SENSOR_KEY=${key}
-API_SENSOR_SERVICE_NAME=${svc}
+      return `# environment
+${env}
 
 # settings.py
 MIDDLEWARE = [
@@ -119,98 +91,68 @@ MIDDLEWARE = [
 ]`;
 
     case 'flask':
-      return `# .env
-API_SENSOR_AGENT_URL=${agent}
-API_SENSOR_KEY=${key}
-API_SENSOR_SERVICE_NAME=${svc}
+      return `# environment
+${env}
 
 # app.py
-from flask import Flask
 from apiglimpse.flask import ApiGlimpse
 
-app = Flask(__name__)
 ApiGlimpse(app)`;
 
     case 'go':
-      return `# env
-API_SENSOR_AGENT_URL=${agent}
-API_SENSOR_KEY=${key}
-API_SENSOR_SERVICE_NAME=${svc}
+      return `# environment
+${env}
 
-# after: go get github.com/jantznick/api-security/connectors/go/apiglimpse@v0.1.0
-r := chi.NewRouter()
-r.Use(apiglimpse.Middleware(apiglimpse.Config{
-  AgentURL:    os.Getenv("API_SENSOR_AGENT_URL"),
-  APIKey:      os.Getenv("API_SENSOR_KEY"),
-  ServiceName: os.Getenv("API_SENSOR_SERVICE_NAME"),
-}))`;
+# main.go
+r.Use(apiglimpse.Middleware(apiglimpse.Config{}))`;
 
     case 'spring':
-      return `# application.properties
-apiglimpse.agent-url=${agent}
-apiglimpse.api-key=${key}
-apiglimpse.service-name=${svc}
+      return `# environment
+${env}
 
-# pom.xml dependency: com.apiglimpse:apiglimpse-spring-boot-starter:0.1.0
-# (./mvnw install from connectors/java until Maven Central publish)`;
+# pom.xml dependency: com.apiglimpse:apiglimpse-spring-boot-starter:0.1.0`;
 
     case 'aspnet':
-      return `// appsettings.json / env
-API_SENSOR_AGENT_URL=${agent}
-API_SENSOR_KEY=${key}
-API_SENSOR_SERVICE_NAME=${svc}
+      return `# environment
+${env}
 
 // Program.cs
 builder.Services.AddApiGlimpse(builder.Configuration);
 app.UseApiGlimpse();`;
 
     case 'nginx':
-      return `# env (OpenResty)
-API_SENSOR_AGENT_URL=${agent}
-API_SENSOR_KEY=${key}
-API_SENSOR_SERVICE_NAME=${svc}
+      return `# environment (OpenResty)
+${env}
 
-# See docs/GATEWAY_NGINX.md — copy connectors/nginx/*.lua
+# See docs/GATEWAY_NGINX.md: copy connectors/nginx/*.lua
 # init_worker_by_lua + log_by_lua`;
 
     case 'kong':
       return `# Kong Admin API
 curl -X POST http://localhost:8001/plugins \\
-  --data "name=apiglimpse" \\
-  --data "config.agent_url=${agent}" \\
-  --data "config.api_key=${key}" \\
-  --data "config.service_name=${svc}"
+  --data "name=apiglimpse" \\${address ? `\n  --data "config.agent_url=${address}" \\\\` : ''}
+  --data "config.api_key=${key}"
 
 # See docs/GATEWAY_KONG.md`;
 
     case 'gateway-proxy':
-      return `# Run in front of your app (no app SDK)
+      return `# Run in front of your app
 API_SENSOR_UPSTREAM=http://127.0.0.1:3000
-API_SENSOR_AGENT_URL=${agent}
-API_SENSOR_KEY=${key}
-API_SENSOR_SERVICE_NAME=${svc}
+${env}
 
 cd packages/gateway-proxy && npm start
 # Point clients at the proxy (default :9080)`;
 
     case 'express':
     default:
-      return `# .env
-API_SENSOR_AGENT_URL=${agent}
-API_SENSOR_KEY=${key}
-# Optional but recommended for caller topology:
-API_SENSOR_SERVICE_NAME=${svc}
+      return `npm install @apiglimpse/middleware
 
-# app.js
-import express from 'express';
+# environment
+${env}
+
+# app.js, after express.json()
 import { apiSensor } from '@apiglimpse/middleware';
 
-const app = express();
-app.use(express.json());
-app.use(apiSensor({
-  agentUrl: process.env.API_SENSOR_AGENT_URL,
-  apiKey: process.env.API_SENSOR_KEY,
-  serviceName: process.env.API_SENSOR_SERVICE_NAME,
-}));`;
+app.use(apiSensor());`;
   }
 }

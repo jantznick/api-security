@@ -23,7 +23,7 @@ const finds = [
 ];
 
 const steps = [
-  { t: 'Add one middleware', d: 'Express, Fastify, NestJS and Next.js. Two settings: your key and our address.' },
+  { t: 'Add one middleware', d: 'Express, Fastify, NestJS and Next.js. One line of code and one key.' },
   { t: 'Use your app', d: 'Click around, run your tests or let real traffic through. Nothing to crawl or schedule.' },
   { t: 'Open the inventory', d: 'Endpoints show up within seconds and keep updating as traffic comes in.' },
 ];
@@ -31,10 +31,7 @@ const steps = [
 const snippet = `import { apiSensor } from '@apiglimpse/middleware';
 
 app.use(express.json());
-app.use(apiSensor({
-  agentUrl: process.env.API_SENSOR_AGENT_URL,
-  apiKey: process.env.API_SENSOR_KEY,
-}));`;
+app.use(apiSensor()); // reads API_SENSOR_KEY`;
 
 const questions = [
   {
