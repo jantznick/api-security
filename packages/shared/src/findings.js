@@ -39,6 +39,8 @@ const words = (path) =>
     .flatMap((part) => part.split(/[-_.]/))
     .map((word) => word.toLowerCase());
 const hasWord = (path, set) => words(path).some((word) => set.has(word));
+/** A word was hidden here, so one route may have a sign-in and another not. */
+const mayBeSeveral = (path) => path.includes('{value}');
 const hasId = (path) => /\/[{:]/.test(path);
 
 /** Often public on purpose. */
@@ -180,7 +182,7 @@ export function checkEndpoint(endpoint, at = Date.now()) {
         proof: `Without sign-in: ${open.ok} answered, ${open.refused} refused. Signed in: ${sum.signedIn.ok} answered.`,
         fix: 'Look at what changed around that time: a new route placed before your sign-in check, or a condition that skips it.',
       });
-    } else if (!given.length && open.ok >= 3 && open.refused >= 3) {
+    } else if (!given.length && open.ok >= 3 && open.refused >= 3 && !mayBeSeveral(path)) {
       found.push({
         check: 'sign_in_sometimes_missing',
         severity: 'medium',

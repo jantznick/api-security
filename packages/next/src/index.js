@@ -102,12 +102,74 @@ function contentLengthBytes(headers) {
   }
 }
 
+/** "/api/(shop)/shops/[shop]" -> "/api/shops/{shop}" */
+const templateOf = (folder) =>
+  `/${folder
+    .split(/[\\/]/)
+    .filter((part) => part && !/^\(.*\)$/.test(part)) // (group) is not part of the address
+    .map((part) => part.replace(/^\[\[?\.\.\..*$/, '{rest}').replace(/^\[(.+)\]$/, '{$1}'))
+    .join('/')}`;
+
+const onNode = () => process.env.NEXT_RUNTIME !== 'edge' && typeof process.versions?.node === 'string';
+
+/** What Next.js keeps about the request it is working on, the route included. Not a promised API: may be missing. */
+let ownStorage;
+async function loadStorage() {
+  const name = Object.getOwnPropertySymbols(globalThis).find((s) => s.description?.startsWith('@next/work-async-storage'));
+  if (name) return globalThis[name];
+  if (!onNode()) return undefined;
+  // Not for the bundler: it must be the very module Next.js itself uses, or nothing.
+  const next = 'next/dist/server/app-render/work-async-storage.external.js';
+  return (await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ next)).workAsyncStorage;
+}
+
+/** @returns {Promise<string | undefined>} the route Next.js chose for this request */
+async function routeOfRequest() {
+  try {
+    ownStorage ??= loadStorage().catch(() => undefined);
+    const route = (await ownStorage)?.getStore?.()?.route;
+    return typeof route === 'string' && route.startsWith('/') ? templateOf(route) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The routes of the built app, as Next.js writes them down. Only read on a server with files. */
+let ownRoutes;
+async function loadRoutes() {
+  if (!onNode()) return [];
+  const { readFile } = await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ 'node:fs/promises');
+  const file = `${process.cwd()}/${process.env.__NEXT_DIST_DIR || '.next'}/app-path-routes-manifest.json`;
+  const routes = Object.values(JSON.parse(await readFile(file, 'utf8')));
+  const parts = (route) => templateOf(route).split('/').slice(1);
+  // Next.js prefers a fixed part over a variable one, and that over the rest.
+  const order = (route) => parts(route).map((part) => (part === '{rest}' ? '2' : part.startsWith('{') ? '1' : '0')).join('');
+  return routes.map(String).sort((a, b) => order(a).localeCompare(order(b))).map(parts);
+}
+
+async function routeOfPath(path) {
+  try {
+    ownRoutes ??= loadRoutes().catch(() => []);
+    const segments = path.split('/').filter(Boolean).map((part) => decodeURIComponent(part));
+    const fits = (route) =>
+      route.at(-1) === '{rest}'
+        ? route.slice(0, -1).every((part, i) => segments[i] !== undefined && (part === segments[i] || part.startsWith('{')))
+        : route.length === segments.length && route.every((part, i) => part === segments[i] || part.startsWith('{'));
+    const route = (await ownRoutes).find(fits);
+    return route && `/${route.join('/')}`;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
- * For when routeOfCaller finds nothing (Next.js 16 with Turbopack): a cleaned path, with the names of
- * the variable parts, which Next.js does give us. { shop: 'janes-bakery' } makes that part {shop}.
+ * For when nothing knows the route: a cleaned path, with the names of the variable parts, which
+ * Next.js does give us. { shop: 'janes-bakery' } makes that part {shop}.
  */
 async function cleanedPath(request, context) {
   const raw = String(request?.url || '/').replace(/^[a-z][a-z\d+.-]*:\/\/[^/?#]*/i, '');
+  const known = await routeOfPath(raw.split(/[?#]/)[0]);
+  if (known) return known;
   try {
     const params = Object.entries((await context?.params) || {});
     const names = new Set();
@@ -127,20 +189,15 @@ async function cleanedPath(request, context) {
 }
 
 /**
- * The route of the Route Handler that is being set up. Next.js has no way to ask for it, but it loads
- * every one from its own file, like .next/server/app/api/users/[id]/route.js.
+ * The route of the Route Handler that is being set up: Webpack loads every one from its own file, like
+ * .next/server/app/api/users/[id]/route.js. Turbopack doesn't.
  */
 function routeOfCaller() {
   const limit = Error.stackTraceLimit;
   try {
     Error.stackTraceLimit = 100;
     const folder = /.*[\\/]server[\\/]app([\\/].*?)?[\\/]route\.[jt]s/.exec(new Error().stack)?.[1];
-    if (folder === undefined) return undefined;
-    const segments = folder
-      .split(/[\\/]/)
-      .filter((part) => part && !/^\(.*\)$/.test(part)) // (group) is not part of the address
-      .map((part) => part.replace(/^\[\[?\.\.\..*$/, '{rest}').replace(/^\[(.+)\]$/, '{$1}'));
-    return `/${segments.join('/')}`;
+    return folder === undefined ? undefined : templateOf(folder);
   } catch {
     return undefined;
   } finally {
@@ -306,9 +363,10 @@ export function createApiSensor(options = {}) {
     }
     if (!cfg.enabled) return handler;
 
-    const route = routeOfCaller();
+    const folder = routeOfCaller();
     const wrapped = async function apiglimpseWrappedHandler(request, context) {
       const startMs = Date.now();
+      const route = folder ?? (await routeOfRequest());
 
       // Clone+peek BEFORE the handler runs — Request bodies are single-consume.
       let requestBody;
