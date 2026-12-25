@@ -27,3 +27,5 @@ jobs:
       - run: for d in shared middleware fastify nestjs; do (cd packages/$d && npm ci); done
       - run: node scripts/test-npm-install.mjs
       - run: node scripts/npm-packages.mjs publish
+      - name: Everything the docs call available is there
+        run: sleep 60 && node scripts/check-docs.mjs --npm

@@ -41,7 +41,17 @@ written to the app log: `docker logs --tail 30 ag-app`. Password sign-up works w
 
 ## Update
 
-`git pull && docker compose up -d --build` in this folder.
+```sh
+git pull
+deploy/home/update.sh
+```
+
+It runs the security check, writes a copy of the database to `/mnt/media/b/glimpse/data`, keeps the image
+that runs now under another name, builds, starts and waits until the app answers. At the end it prints the
+commands that go back.
+
+Going back to the older image is enough when only code changed. If the update also changed the tables,
+put the copy of the database back too: `update.sh` prints how.
 
 ## Undo
 

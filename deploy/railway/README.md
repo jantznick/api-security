@@ -61,8 +61,16 @@ Hobby allows two custom domains on a service, so the app has one wildcard, `*.ap
 railway domain "*.apiglimpse.com" --project "$PRODUCTION_PROJECT" --environment production --service app
 ```
 
-Specific records win over a wildcard, so old ones for www, app, docs, api and
-collect have to go first. Keep the `mail.` and `_dmarc` records: email needs them.
+Specific records win over a wildcard, so the old ones have to go first:
+
+1. At the registrar, delete the CNAME records www, app, docs, api and collect, the A record of the bare
+   domain, and the TXT records `_railway-verify.api` and `_railway-verify.collect`. While those two TXT
+   records exist, Railway keeps api and collect with the old services. Keep the `mail.` and `_dmarc`
+   records: email needs them.
+2. On Railway, take the domains api and collect off the old services `agent` and `core` in the production
+   project (Settings, Networking). The services and the old database stay.
+3. Add the records that the command above printed.
+4. `deploy/railway/railway.sh production smoke`, then open https://www.apiglimpse.com.
 
 ## Backups
 
@@ -95,12 +103,33 @@ what is checked out here.
 Production also has an older database service called `Postgres`, from September 2026. It is off,
 nothing uses it, and the script never touches it. The app's database is `app-db`.
 
-Restore into a new database, look at it, then point `DATABASE_URL` at it:
+### Restore
+
+Into a new database next to the live one, look at it, then point `DATABASE_URL` at it. The database has no
+public address, so this goes over Railway's SSH, like the backup:
+
+```sh
+ls /mnt/media/b/glimpse/data/backups
+deploy/railway/railway.sh production restore /mnt/media/b/glimpse/data/backups/FILE.dump.enc
+#   restored into apiglimpse_20261225_102437: 1 accounts, 1 services, 13 endpoints, newest change ...
+#   The app still uses apiglimpse.
+deploy/railway/railway.sh production use-database apiglimpse_20261225_102437
+```
+
+`restore` changes nothing that is live. `use-database` starts the app again with that database, brings its
+tables up to date and runs the smoke test. If that fails, the running copy keeps the old database. What
+came in after the backup is only in the old one, which stays: `use-database apiglimpse` goes back.
+`setup` keeps whatever database is in use.
+
+To only look inside a backup, on any machine with Docker (the server's own `pg_restore` is too old):
 
 ```sh
 . ~/.config/apiglimpse-backup.env; export BACKUP_PASSPHRASE
-openssl enc -d -aes-256-cbc -pbkdf2 -pass env:BACKUP_PASSPHRASE -in FILE.dump.enc > /tmp/ag.dump
-pg_restore --no-owner -d "$NEW_DATABASE_URL" /tmp/ag.dump && rm /tmp/ag.dump
+docker run -d --name look --network none -e POSTGRES_HOST_AUTH_METHOD=trust postgres:18-alpine; sleep 5
+openssl enc -d -aes-256-cbc -pbkdf2 -pass env:BACKUP_PASSPHRASE -in FILE.dump.enc \
+  | docker exec -i look pg_restore --no-owner -U postgres -d postgres
+docker exec -it look psql -U postgres
+docker rm -fv look
 ```
 
 ## Rollback

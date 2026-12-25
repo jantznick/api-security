@@ -45,7 +45,7 @@ It reads `API_SENSOR_KEY`. Fields set in `Config` win over the environment.
 | Variable | Purpose |
 | --- | --- |
 | `API_SENSOR_AGENT_URL` | Only for testing: another collector. Default `https://collect.apiglimpse.com` |
-| `API_SENSOR_KEY` | Project API key (`ask_…`) |
+| `API_SENSOR_KEY` | Service API key (`ask_…`) |
 | `API_SENSOR_SAMPLE_RATE` | Optional `0`–`1` (default `1`) |
 
 Auth: `X-API-Key` header and envelope `apiKey`. Target: `{agentUrl}/v1/samples` (expect `202`).

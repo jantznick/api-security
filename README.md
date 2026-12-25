@@ -68,6 +68,7 @@ Both marketing and the dashboard open a tabbed AuthModal (Sign in | Create accou
 **Internal / ops**
 
 - **[Deploy](docs/DEPLOY.md)** — production checklist (Railway, Render, DNS, npm, verify)
+- **[Settings](docs/SETTINGS.md)** — what the server can be told
 - **[npm publish](docs/NPM_PUBLISH.md)** — the first and every later version of the five packages
 - [Railway](deploy/railway/README.md) — the public host
 - [Home copy](deploy/home/README.md) — private staging

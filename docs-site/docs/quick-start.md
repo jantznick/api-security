@@ -8,8 +8,8 @@ This walkthrough uses the **Express** connector. Other connectors are listed on 
 
 1. Open the dashboard: [app.apiglimpse.com](https://app.apiglimpse.com)
 2. Sign up
-3. Create a **project**
-4. Create an API key and copy it (`ask_…`). It is shown once when you create it.
+3. Create a **project** and, in it, a **service**: one API that you want to watch
+4. Create an API key for the service and copy it (`ask_…`). It is shown once when you create it.
 
 ## 2. Install the connector (example: Express)
 
@@ -20,7 +20,7 @@ npm install @apiglimpse/middleware
 ## 3. Set your key
 
 ```bash
-API_SENSOR_KEY=ask_YOUR_PROJECT_KEY_HERE
+API_SENSOR_KEY=ask_YOUR_SERVICE_KEY_HERE
 ```
 
 ## 4. Mount the middleware
@@ -41,6 +41,6 @@ Mount **after** body parsers you care about, and early enough to cover the route
 
 1. Hit a few of your routes
 2. Open the dashboard → your project → endpoints (method + path within a few seconds)
-3. Nothing there? If your app logs "API Glimpse is off", the key isn't set where the app runs
+3. Nothing there? Your app's log says why, in a line that starts with "API Glimpse"
 
 Full options and CommonJS notes: [Connect your app — Express](/integrating#express).

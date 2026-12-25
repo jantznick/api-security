@@ -39,7 +39,7 @@ All connectors speak the same [wire protocol](./WIRE_PROTOCOL.md). There is one 
 3. Set `API_SENSOR_KEY` in your app. Without it a connector logs one line and sends nothing.
 
 ```bash
-API_SENSOR_KEY=ask_YOUR_PROJECT_KEY_HERE
+API_SENSOR_KEY=ask_YOUR_SERVICE_KEY_HERE
 ```
 
 **Another address.** Every connector sends to `https://collect.apiglimpse.com` by itself. For a collector in your own network, or a local or home copy, set `API_SENSOR_AGENT_URL`.
@@ -352,7 +352,7 @@ Instrument the edge without per-app SDKs. Requires **OpenResty** (stock Nginx wi
 Full guide: **[GATEWAY_NGINX.md](./GATEWAY_NGINX.md)** · Demo: `demo/nginx-openresty/`.
 
 ```bash
-API_SENSOR_KEY=ask_YOUR_PROJECT_KEY_HERE
+API_SENSOR_KEY=ask_YOUR_SERVICE_KEY_HERE
 API_SENSOR_SERVICE_NAME=nginx-gateway
 API_SENSOR_SAMPLE_RATE=1
 ```

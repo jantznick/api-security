@@ -47,7 +47,7 @@ Or environment variables (preferred in deploy):
 | Variable | Purpose |
 | --- | --- |
 | `API_SENSOR_AGENT_URL` | Only for testing: another collector. Default `https://collect.apiglimpse.com` |
-| `API_SENSOR_KEY` | Project API key (`X-API-Key` + envelope `apiKey`) |
+| `API_SENSOR_KEY` | Service API key (`X-API-Key` + envelope `apiKey`) |
 | `API_SENSOR_SAMPLE_RATE` | Optional `0`–`1` (default `1`) |
 | `API_SENSOR_SERVICE_NAME` | Optional topology caller label |
 

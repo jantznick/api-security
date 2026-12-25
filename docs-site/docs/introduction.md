@@ -2,7 +2,7 @@
 
 **API Glimpse** shows you the endpoints your API actually serves, plus schemas and field types, from real traffic.
 
-Add a connector, set your API key and API Glimpse URL, then open the dashboard.
+Add a connector, set your API key, then open the dashboard.
 
 ```
 Your app
@@ -31,13 +31,13 @@ See [Connect your app](/integrating) for install snippets.
 
 ## Signup
 
-Create an account on [app.apiglimpse.com](https://app.apiglimpse.com), then create a project and API key.
+Create an account on [app.apiglimpse.com](https://app.apiglimpse.com), then create a project, a service in it, and an API key for that service.
 
 For Express: `npm install @apiglimpse/middleware`. Other stacks: [Connect your app](/integrating).
 
 ## Next
 
-- [Quick start](/quick-start) — account → project → API key → connector
+- [Quick start](/quick-start) — account → service → API key → connector
 - [Connect your app](/integrating) — Express, Fastify, NestJS and Next.js today; others are coming
 - [Use cases](/use-cases) — shadow APIs, sensitive fields, OpenAPI export
 - [Architecture](/architecture) — how data moves

@@ -8,7 +8,7 @@ const steps = [
   {
     n: '01',
     title: 'Add a connector',
-    body: 'Install the middleware for Express, Fastify, NestJS or Next.js. Set your API key and the API Glimpse URL.',
+    body: 'Install the middleware for Express, Fastify, NestJS or Next.js. Set your API key.',
   },
   {
     n: '02',
@@ -311,7 +311,7 @@ export default function Home() {
               Get started
             </p>
             <p className="mt-4 text-[1.05rem] leading-relaxed text-canvas/80">
-              Create an account, add a project API key, and install a connector.
+              Create an account, add a service, create its API key, and install a connector.
               Endpoint inventory appears in the dashboard as traffic arrives.
             </p>
             <div className="mt-9 flex flex-wrap gap-3">

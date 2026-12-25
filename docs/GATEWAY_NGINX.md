@@ -14,12 +14,12 @@ Stock Nginx **without Lua is not supported**.
 
 ## Quick install
 
-1. Create a project API key (`ask_…`) in the [dashboard](https://app.apiglimpse.com).
+1. Create a service API key (`ask_…`) in the [dashboard](https://app.apiglimpse.com).
 2. Copy `connectors/nginx/apiglimpse.lua` and `redaction.lua` into your Lua package path.
 3. Set env vars (and `env …;` directives in `nginx.conf`):
 
 ```bash
-API_SENSOR_KEY=ask_YOUR_PROJECT_KEY_HERE
+API_SENSOR_KEY=ask_YOUR_SERVICE_KEY_HERE
 API_SENSOR_SERVICE_NAME=nginx-gateway
 API_SENSOR_SAMPLE_RATE=1
 ```

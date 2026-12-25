@@ -43,8 +43,8 @@ Your Express app
 
 ### Prerequisites
 
-1. An API Glimpse account and a **project** in the [dashboard](https://app.apiglimpse.com).
-2. A project API key (`ask_…`) — shown once when you create it.
+1. An API Glimpse account and a **service** in the [dashboard](https://app.apiglimpse.com).
+2. A service API key (`ask_…`) — shown once when you create it.
 3. `API_SENSOR_KEY` set in your app environment. Without it the connector logs one line and sends nothing.
 
 ### Install
@@ -56,7 +56,7 @@ npm install @apiglimpse/middleware
 ### Environment variables
 
 ```bash
-API_SENSOR_KEY=ask_YOUR_PROJECT_KEY_HERE
+API_SENSOR_KEY=ask_YOUR_SERVICE_KEY_HERE
 # Optional: the name of this app in the topology view
 API_SENSOR_SERVICE_NAME=my-service
 ```
@@ -117,7 +117,7 @@ main();
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `apiKey` | `API_SENSOR_KEY` | Project API key (`ask_…`) |
+| `apiKey` | `API_SENSOR_KEY` | Service API key (`ask_…`) |
 | `sampleRate` | `API_SENSOR_SAMPLE_RATE`, or `1` | Fraction of requests to capture (0–1) |
 | `flushIntervalMs` | `1000` | How often the buffer flushes |
 | `maxBatchSize` | `50` | Samples per flush |
@@ -152,13 +152,13 @@ app.use(apiSensor({ /* ... */ }));
 
 ### Production apps
 
-- Set `API_SENSOR_KEY` before you ship. Every batch needs a valid project API key.
+- Set `API_SENSOR_KEY` before you ship. Every batch needs a valid service API key.
 
 ### Troubleshooting
 
 **No endpoints after traffic**
 
-- Confirm `API_SENSOR_KEY` matches a key for the project you are viewing.
+- Confirm `API_SENSOR_KEY` matches a key for the service you are viewing.
 - Check that `API_SENSOR_AGENT_URL` isn't left over from a test, and that your app may call `https://collect.apiglimpse.com`.
 - Mount the middleware after `express.json()` (or other body parsers) and where the routes you care about are covered.
 
