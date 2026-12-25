@@ -4,7 +4,8 @@
 
 import prisma from './prisma.js';
 import { isAdminEmail } from './admin.js';
-import { isOrgRole, serializeMembershipRole } from './authz.js';
+import { canManageMembers, isOrgRole, serializeMembershipRole } from './authz.js';
+import { endMembership, revokeInvitesFrom } from './orgs.js';
 import { SYSTEM_ROLE_KEYS } from './permissions.js';
 
 function countServicesForUser(memberships) {
@@ -31,7 +32,7 @@ const membershipDetailSelect = {
   customRoleId: true,
   createdAt: true,
   customRole: {
-    select: { id: true, key: true, name: true },
+    select: { id: true, key: true, name: true, permissions: true },
   },
   organization: {
     select: {
@@ -234,6 +235,7 @@ export async function adminUpdateMembership(userId, organizationId, body = {}) {
       data: { role: 'member', customRoleId: custom.id },
       select: membershipDetailSelect,
     });
+    if (!canManageMembers(updated)) await revokeInvitesFrom(organizationId, userId);
     return serializeOrgMembership(updated);
   }
 
@@ -257,6 +259,7 @@ export async function adminUpdateMembership(userId, organizationId, body = {}) {
     data: { role, customRoleId: null },
     select: membershipDetailSelect,
   });
+  if (!canManageMembers(updated)) await revokeInvitesFrom(organizationId, userId);
   return serializeOrgMembership(updated);
 }
 
@@ -291,7 +294,7 @@ export async function adminRemoveMembership(userId, organizationId) {
     }
   }
 
-  await prisma.membership.delete({ where: { id: membership.id } });
+  await endMembership(membership);
   return { ok: true, organizationId, userId };
 }
 

@@ -278,6 +278,8 @@ export const orgsAPI = {
       method: 'PATCH',
       body: JSON.stringify(body),
     }),
+  /** Active API keys of all services, and who made them. Needs the key permission. */
+  listKeys: (orgId) => request(`/orgs/${orgId}/keys`),
   removeMember: (orgId, userId) =>
     request(`/orgs/${orgId}/members/${userId}`, { method: 'DELETE' }),
   listInvites: (orgId) => request(`/orgs/${orgId}/invites`),

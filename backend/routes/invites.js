@@ -134,6 +134,12 @@ async function ensureMembershipForInvite(invite, user) {
     return { membership: existing, alreadyMember: true, created: false };
   }
 
+  // Used once. Otherwise someone who was removed comes back with the link they joined with.
+  if (invite.acceptedAt) {
+    const error = 'This invite was already used. Ask for a new one.';
+    throw Object.assign(new Error(error), { status: 410, payload: { error } });
+  }
+
   const seats = await getOrgSeatStatus(invite.organizationId);
   const membersOnly = seats?.memberCount ?? 0;
   if (wouldExceedSeatLimit(membersOnly, seats?.limit, 1)) {
@@ -219,7 +225,7 @@ router.get('/:token', async (req, res) => {
  * (inside findOrCreateUser) → Membership → mark accepted → establish session.
  *
  * If already logged in as a different email: 403 (do not attach wrong user).
- * If already a member / already accepted: idempotent success + session for invite email.
+ * If already a member: idempotent success + session for invite email.
  */
 router.post('/:token/redeem', async (req, res) => {
   try {
@@ -271,7 +277,7 @@ router.post('/:token/redeem', async (req, res) => {
       }
     }
 
-    // Pending or already-accepted (idempotent): find/create the invitee and ensure membership.
+    // Fine twice for a member (idempotent); a used invite brings nobody back.
     const created = await findOrCreateUser(invite.email);
     let result;
     try {
@@ -354,7 +360,7 @@ router.post('/:token/accept', requireAuth, async (req, res) => {
       });
     }
 
-    // Idempotent: already accepted still succeeds if membership exists / is created.
+    // Fine twice for a member (idempotent); a used invite brings nobody back.
     let result;
     try {
       result = await ensureMembershipForInvite(invite, user);

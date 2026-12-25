@@ -292,6 +292,23 @@ export async function accessibleService(serviceId, userId) {
   });
 }
 
+/**
+ * Invites someone sent that nobody used yet stop working when they leave or may no longer invite:
+ * one could be to another address of their own.
+ */
+export const revokeInvitesFrom = (organizationId, userId) =>
+  prisma.orgInvite.updateMany({
+    where: { organizationId, invitedById: userId, acceptedAt: null, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
+
+/** Someone leaves or is removed. Keys they made stay: they belong to the service (activeKeys in access.js). */
+export const endMembership = ({ id, organizationId, userId }) =>
+  prisma.$transaction([
+    prisma.membership.delete({ where: { id } }),
+    revokeInvitesFrom(organizationId, userId),
+  ]);
+
 /** The user's memberships (with custom role), by organization id. */
 export async function membershipsByOrg(userId) {
   const rows = await prisma.membership.findMany({

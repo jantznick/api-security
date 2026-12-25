@@ -5,7 +5,7 @@
  */
 
 import { membershipHasPermission } from './authz.js';
-import { accessibleProject, accessibleService, getMembership } from './orgs.js';
+import { accessibleProject, accessibleService, apiKeySelect, getMembership } from './orgs.js';
 import prisma from './prisma.js';
 
 /** Any member of the organization, whatever their role. */
@@ -117,4 +117,30 @@ export async function withKeyMakers(service, membership) {
     ...service,
     apiKeys: service.apiKeys.map((k) => ({ ...k, createdBy: byKey.get(k.id) ?? null })),
   };
+}
+
+/**
+ * Active keys of all services of an organization, for people who manage keys. `maker` is null when we
+ * don't know: the account was deleted, or the key is from before 2026-12-24.
+ */
+export async function activeKeys(organizationId) {
+  const keys = await prisma.apiKey.findMany({
+    where: { revokedAt: null, service: { project: { organizationId } } },
+    orderBy: { createdAt: 'desc' },
+    select: {
+      ...apiKeySelect,
+      service: { select: { id: true, name: true, projectId: true } },
+      createdBy: {
+        select: { id: true, email: true, displayName: true, memberships: { where: { organizationId }, select: { id: true } } },
+      },
+    },
+  });
+  return keys.map(({ createdBy, revokedAt, ...key }) => ({
+    ...key,
+    maker: createdBy && {
+      userId: createdBy.id,
+      name: createdBy.displayName || createdBy.email,
+      inTeam: createdBy.memberships.length > 0,
+    },
+  }));
 }
