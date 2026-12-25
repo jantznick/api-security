@@ -76,6 +76,11 @@ node demo/acme/traffic.mjs --loop 30s
 
 Env: `STOREFRONT_URL` (default `http://localhost:4011`).
 
+### Steady traffic
+
+`live.mjs` makes varied visits at a gentle pace for as long as it runs, with occasional new
+endpoints and callers. The home server runs it with these services: [deploy/acme-home](../../deploy/acme-home/README.md).
+
 ## Dashboard setup (one-time)
 
 1. Create project **Acme Demo** with five Services named exactly:
@@ -113,7 +118,10 @@ Env: `STOREFRONT_URL` (default `http://localhost:4011`).
 - `POST /api/checkout` — fans out to commerce → fulfillment → ledger
 - `GET /api/catalog` — mobile profile
 - `POST /api/webhooks/billing` — partner profile
+- `GET /api/products/{id}`, `POST /api/cart/items`
+- `GET /api/account`, `PUT /api/account/address`, `GET /api/orders/{id}`, `POST /api/orders/{id}/refund` — signed in only
 - `GET /api/pricing/legacy` — shadow edge (not in baseline)
+- `GET /api/beta/account-export` — account data without a sign-in
 
 ### commerce-api (private)
 

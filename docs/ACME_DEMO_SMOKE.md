@@ -54,7 +54,7 @@ Wait **30–60 seconds** for agent flush → ingest → dashboard.
 
 ### D. Topology compare (project level)
 
-Open `/projects/<projectId>/topology` → **Refresh compare**
+Open `/projects/<projectId>/topology` → **Refresh**
 
 | Check | Expected | Pass? |
 | --- | --- | --- |

@@ -33,6 +33,14 @@ app.post('/api/ledger/entries', (req, res) => {
   });
 });
 
+app.get('/api/ledger/accounts/:id/balance', (req, res) => {
+  res.json({ accountId: req.params.id, balance: 1240.5, currency: 'USD' });
+});
+
+app.get('/api/ledger/payouts', (_req, res) => {
+  res.json({ payouts: [{ payoutId: 501, amount: 310.25, bankAccountNumber: '000123456789' }] });
+});
+
 /** Shadow route — no auth, bulk PII-shaped export for demo classification gaps. */
 app.post('/internal/debug/export', (req, res) => {
   const { format = 'json' } = req.body || {};

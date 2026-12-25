@@ -75,33 +75,35 @@ app.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: SERVICE });
 });
 
-app.post('/api/auth/login', async (_req, res) => {
-  try {
-    const resp = await fetch(`${STOREFRONT_API_URL}/api/auth/login`, {
-      method: 'POST',
-      headers: outboundHeaders(),
-      body: JSON.stringify({ email: 'alice@example.com', password: 'demo-password' }),
-    });
-    const data = await resp.json();
-    res.status(resp.status).json(data);
-  } catch (err) {
-    res.status(502).json({ error: 'storefront-api unavailable', detail: String(err) });
-  }
+app.get('/products/:id', (_req, res) => {
+  res.type('html').send(HTML);
 });
 
-app.post('/api/checkout', async (req, res) => {
-  try {
-    const resp = await fetch(`${STOREFRONT_API_URL}/api/checkout`, {
-      method: 'POST',
-      headers: outboundHeaders(),
-      body: JSON.stringify(req.body || {}),
-    });
-    const data = await resp.json();
-    res.status(resp.status).json(data);
-  } catch (err) {
-    res.status(502).json({ error: 'storefront-api unavailable', detail: String(err) });
-  }
-});
+/** Everything under /api goes to storefront-api, with the shopper's sign-in passed along. */
+function proxy(method, path, defaults) {
+  app[method](path, async (req, res) => {
+    try {
+      const resp = await fetch(`${STOREFRONT_API_URL}${req.originalUrl}`, {
+        method: method.toUpperCase(),
+        headers: {
+          ...outboundHeaders(),
+          ...(req.headers.authorization ? { Authorization: req.headers.authorization } : {}),
+        },
+        body: method === 'get' ? undefined : JSON.stringify({ ...defaults, ...(req.body || {}) }),
+      });
+      res.status(resp.status).json(await resp.json());
+    } catch (err) {
+      res.status(502).json({ error: 'storefront-api unavailable', detail: String(err) });
+    }
+  });
+}
+
+proxy('post', '/api/auth/login', { email: 'alice@example.com', password: 'demo-password' });
+proxy('get', '/api/catalog');
+proxy('get', '/api/products/:id');
+proxy('post', '/api/cart/items');
+proxy('post', '/api/checkout');
+proxy('get', '/api/orders/:id');
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`Acme web-storefront on :${PORT}`);

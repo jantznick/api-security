@@ -33,7 +33,7 @@ node demo/acme/scripts/smoke-test.mjs --once
 
 1. Create project **Acme Demo** with five services matching baseline node names
 2. Open **Topology** → upload `demo/acme/baseline-topology.json`
-3. Run traffic → **Refresh compare** for matched / missing / shadow edges
+3. Run traffic → **Refresh** for matched / missing / shadow edges
 
 ## Traffic profiles
 

@@ -59,6 +59,19 @@ func main() {
 		})
 	})
 
+	r.Get("/api/shipments/{id}", func(w http.ResponseWriter, req *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"shipmentId": chi.URLParam(req, "id"),
+			"carrier":    "Demo Post",
+			"status":     "in_transit",
+			"shipTo":     map[string]any{"name": "Alice", "street": "1 Demo Street", "postalCode": "00000"},
+		})
+	})
+
+	r.Post("/api/shipments/{id}/scans", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusAccepted, map[string]any{"accepted": true})
+	})
+
 	r.Post("/api/checkout", func(w http.ResponseWriter, req *http.Request) {
 		var body checkoutBody
 		_ = json.NewDecoder(req.Body).Decode(&body)
