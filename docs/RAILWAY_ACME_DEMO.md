@@ -113,7 +113,7 @@ Copy from [demo/acme/railway.env.example](../demo/acme/railway.env.example).
 | `API_SENSOR_AGENT_URL` | `https://collect.apiglimpse.com` |
 | `API_SENSOR_KEY` | `<ask_ key for ledger-api service>` |
 | `API_SENSOR_SERVICE_NAME` | `ledger-api` |
-| `API_SENSOR_CALLERS` | `web-storefront,storefront-api,commerce-api,fulfillment-api,mobile-app,partner-billing` |
+| `API_SENSOR_CALLERS` | `web-storefront,storefront-api,commerce-api,fulfillment-api,mobile-app,partner-billing,reporting-job,fulfillment-handheld` |
 
 **Networking:** do **not** generate a public domain.
 
@@ -125,7 +125,7 @@ Copy from [demo/acme/railway.env.example](../demo/acme/railway.env.example).
 | `API_SENSOR_AGENT_URL` | `https://collect.apiglimpse.com` |
 | `API_SENSOR_KEY` | `<ask_ fulfillment-api>` |
 | `API_SENSOR_SERVICE_NAME` | `fulfillment-api` |
-| `API_SENSOR_CALLERS` | `web-storefront,storefront-api,commerce-api,fulfillment-api,mobile-app,partner-billing` |
+| `API_SENSOR_CALLERS` | `web-storefront,storefront-api,commerce-api,fulfillment-api,mobile-app,partner-billing,reporting-job,fulfillment-handheld` |
 | `LEDGER_URL` | `http://ledger-api.railway.internal:4014` |
 
 No public domain.
@@ -138,7 +138,7 @@ No public domain.
 | `API_SENSOR_AGENT_URL` | `https://collect.apiglimpse.com` |
 | `API_SENSOR_KEY` | `<ask_ commerce-api>` |
 | `API_SENSOR_SERVICE_NAME` | `commerce-api` |
-| `API_SENSOR_CALLERS` | `web-storefront,storefront-api,commerce-api,fulfillment-api,mobile-app,partner-billing` |
+| `API_SENSOR_CALLERS` | `web-storefront,storefront-api,commerce-api,fulfillment-api,mobile-app,partner-billing,reporting-job,fulfillment-handheld` |
 | `FULFILLMENT_URL` | `http://fulfillment-api.railway.internal:4013` |
 
 No public domain.
@@ -151,7 +151,7 @@ No public domain.
 | `API_SENSOR_AGENT_URL` | `https://collect.apiglimpse.com` |
 | `API_SENSOR_KEY` | `<ask_ storefront-api>` |
 | `API_SENSOR_SERVICE_NAME` | `storefront-api` |
-| `API_SENSOR_CALLERS` | `web-storefront,storefront-api,commerce-api,fulfillment-api,mobile-app,partner-billing` |
+| `API_SENSOR_CALLERS` | `web-storefront,storefront-api,commerce-api,fulfillment-api,mobile-app,partner-billing,reporting-job,fulfillment-handheld` |
 | `COMMERCE_URL` | `http://commerce-api.railway.internal:4012` |
 
 Generate **public HTTPS domain** (e.g. `storefront-api-production-xxxx.up.railway.app`). Optional custom domain later.
@@ -164,7 +164,7 @@ Generate **public HTTPS domain** (e.g. `storefront-api-production-xxxx.up.railwa
 | `API_SENSOR_AGENT_URL` | `https://collect.apiglimpse.com` |
 | `API_SENSOR_KEY` | `<ask_ web-storefront>` |
 | `API_SENSOR_SERVICE_NAME` | `web-storefront` |
-| `API_SENSOR_CALLERS` | `web-storefront,storefront-api,commerce-api,fulfillment-api,mobile-app,partner-billing` |
+| `API_SENSOR_CALLERS` | `web-storefront,storefront-api,commerce-api,fulfillment-api,mobile-app,partner-billing,reporting-job,fulfillment-handheld` |
 | `STOREFRONT_API_URL` | `http://storefront-api.railway.internal:4011` |
 
 Generate public domain for browser demo UI.

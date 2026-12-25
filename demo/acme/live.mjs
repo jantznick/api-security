@@ -98,8 +98,8 @@ const RELEASES = [
     as: 'mobile-app', token: true, body: checkout({ triggerShadowExport: true }),
   })],
   [4, 0.4, () => send('GET', `${LEDGER}/api/ledger/payouts`, { as: 'reporting-job' })],
+  [6, 0.6, () => send('GET', `${STOREFRONT}/api/beta/account-export`, { as: 'mobile-app' })],
   [12, 0.6, () => send('POST', `${STOREFRONT}/api/newsletter`, { as: 'web-storefront', body: { email: pick(PEOPLE) } })],
-  [24, 0.3, () => send('GET', `${STOREFRONT}/api/beta/account-export`, { as: 'mobile-app' })],
   // Was always called with a sign-in; this job forgets it.
   [48, 0.1, () => send('GET', `${COMMERCE}/api/users/1`, { as: 'storefront-api' })],
   [72, 0.5, () => send('POST', `${STOREFRONT}/api/gift-cards/redeem`, {
