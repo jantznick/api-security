@@ -56,6 +56,17 @@ test('a refusal is final: the same message is not sent again and again', async (
   }
 });
 
+test('a connector that says hello is passed on, and not forgotten while ingest is down', async () => {
+  received = [];
+  answer = 500;
+  await call();
+  await wait(100);
+  answer = 200;
+  received = [];
+  await flushToIngest({ final: true });
+  assert.deepEqual(received.map(({ bytes, ...body }) => body), [{ hello: true }]);
+});
+
 test('while ingest is down it asks less and less often, and loses nothing', async () => {
   received = [];
   answer = 500;

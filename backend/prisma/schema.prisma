@@ -104,6 +104,16 @@ model FunnelDay {
   @@id([day, event, page, source, campaign])
 }
 
+/// What happened how often, per day (UTC): sign_up, first_hello, first_request, first_finding (the
+/// last three once per organization), uses:python and so on. Totals only, nothing about who.
+model DailyTotal {
+  day   DateTime @db.Date
+  event String
+  count Int      @default(0)
+
+  @@id([day, event])
+}
+
 model MagicToken {
   id        String   @id @default(uuid())
   /// SHA-256 hash, never the raw value. Codes are hashed together with the email.
@@ -268,6 +278,13 @@ model Service {
   protectMode   String    @default("observe")
   protectRule   String?
   protectVersion Int      @default(1)
+  /// express | fastify | nestjs | next, as picked on "Connect your app"
+  framework      String?
+  /// The connector said hello for the first time
+  helloAt        DateTime?
+  /// First and last request that was one of the app's endpoints; lastRequestAt also counts others
+  firstRequestAt DateTime?
+  lastRequestAt  DateTime?
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
   apiKeys       ApiKey[]

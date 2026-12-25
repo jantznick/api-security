@@ -4,7 +4,7 @@ import { authAPI } from '../api/api';
 import Button from './Button';
 import { useAuthModal } from '../context/AuthModalContext';
 import useAuthStore from '../store/authStore';
-import { APP_TAGLINE } from '../lib/brand';
+import { APP_TAGLINE, SIGN_UP_TAGLINE } from '../lib/brand';
 
 const urlTokensInFlight = new Set();
 
@@ -12,17 +12,17 @@ const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function resolveAppRedirect(redirectParam) {
-  if (!redirectParam) return '/projects';
+  if (!redirectParam) return '/start';
   if (redirectParam.startsWith('/')) return redirectParam;
   try {
     const target = new URL(redirectParam);
     if (typeof window !== 'undefined' && target.origin === window.location.origin) {
-      return `${target.pathname}${target.search}` || '/projects';
+      return `${target.pathname}${target.search}` || '/start';
     }
   } catch {
     /* ignore */
   }
-  return '/projects';
+  return '/start';
 }
 
 export default function AuthModal() {
@@ -37,6 +37,7 @@ export default function AuthModal() {
   const [email, setEmail] = useState(() => searchParams.get('email') || '');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [emailTaken, setEmailTaken] = useState(false);
   const [loading, setLoading] = useState(false);
   const [requestingToken, setRequestingToken] = useState(false);
   const [tokenRequested, setTokenRequested] = useState(false);
@@ -46,6 +47,7 @@ export default function AuthModal() {
     if (!open) return;
     setPassword('');
     setError('');
+    setEmailTaken(false);
     setTokenRequested(false);
     setCode('');
     setRequestingToken(false);
@@ -157,6 +159,7 @@ export default function AuthModal() {
     event.preventDefault();
     setLoading(true);
     setError('');
+    setEmailTaken(false);
     try {
       const data = isRegister
         ? await authAPI.register(email, password)
@@ -166,6 +169,7 @@ export default function AuthModal() {
       navigate(redirectTo);
     } catch (err) {
       setError(err.message);
+      setEmailTaken(err.code === 'EMAIL_TAKEN');
     } finally {
       setLoading(false);
     }
@@ -224,7 +228,7 @@ export default function AuthModal() {
             <h2 id={titleId} className="text-2xl font-semibold text-ink-900">
               {isRegister ? 'Create account' : 'Sign in'}
             </h2>
-            <p className="mt-1.5 text-sm text-ink-600">{APP_TAGLINE}</p>
+            <p className="mt-1.5 text-sm text-ink-600">{isRegister ? SIGN_UP_TAGLINE : APP_TAGLINE}</p>
           </div>
           <button
             type="button"
@@ -276,7 +280,18 @@ export default function AuthModal() {
           aria-labelledby={isRegister ? 'auth-tab-register' : 'auth-tab-login'}
         >
           {error ? (
-            <p className="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+            <p className="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+              {error}{' '}
+              {emailTaken ? (
+                <button
+                  type="button"
+                  onClick={() => setAuthTab('login')}
+                  className="cursor-pointer font-medium underline underline-offset-2"
+                >
+                  Sign in instead
+                </button>
+              ) : null}
+            </p>
           ) : null}
 
           {consumingToken ? (

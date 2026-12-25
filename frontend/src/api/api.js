@@ -15,10 +15,11 @@ const API_BASE = resolveApiBase();
 
 /** API failure with HTTP status (billing uses 404 / 503). */
 export class ApiError extends Error {
-  constructor(message, status) {
+  constructor(message, status, code) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -56,7 +57,7 @@ async function request(endpoint, options = {}, retried = false) {
       csrfToken = null;
       return request(endpoint, options, true);
     }
-    throw new ApiError(error.error || 'Request failed', response.status);
+    throw new ApiError(error.error || 'Request failed', response.status, error.code);
   }
   if (isWrite && endpoint.startsWith('/auth/')) csrfToken = null;
   if (response.status === 204) return null;
@@ -110,6 +111,9 @@ export const projectsAPI = {
         ...(projectId ? { projectId } : {}),
       }),
     }),
+  /** Where to go after signing in. Someone without a service gets one, with its key. */
+  start: (organizationId) => request('/projects/start', { method: 'POST', body: JSON.stringify({ organizationId }) }),
+  countLanguage: (language) => request('/projects/uses', { method: 'POST', body: JSON.stringify({ language }) }),
   get: (projectId) => request(`/projects/${projectId}`),
   update: (projectId, body) =>
     request(`/projects/${projectId}`, {
@@ -187,6 +191,7 @@ export const servicesAPI = {
 };
 
 export const inventoryAPI = {
+  getStatus: (serviceId) => request(`/inventory/${serviceId}/status`),
   listEndpoints: (serviceId) => request(`/inventory/${serviceId}/endpoints`),
   getEndpoint: (serviceId, endpointId) =>
     request(`/inventory/${serviceId}/endpoints/${endpointId}`),

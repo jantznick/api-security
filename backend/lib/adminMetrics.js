@@ -5,6 +5,7 @@
  */
 
 import prisma from './prisma.js';
+import { totalsSince } from './totals.js';
 import { ensureDefaultPlans, listPlans } from './plans.js';
 import { listMembershipIncludeForSummary, mapListedUser } from './adminUsers.js';
 
@@ -93,6 +94,7 @@ export async function getAdminOverview() {
     recentUsers,
     signupUsers,
     ownersWithServices,
+    firstSteps,
   ] = await Promise.all([
     prisma.user.count(),
     prisma.user.groupBy({
@@ -143,6 +145,7 @@ export async function getAdminOverview() {
       distinct: ['userId'],
       select: { userId: true },
     }),
+    totalsSince(since30Inclusive),
   ]);
 
   const usersWithProjects = ownersWithServices.length;
@@ -223,6 +226,8 @@ export async function getAdminOverview() {
     },
     plans: planBreakdown,
     signupsByDay,
+    /** Totals of the last 30 days: how far new accounts get. */
+    firstSteps,
     recentUsers: recentUsers.map((u) => ({
       id: u.id,
       email: u.email,

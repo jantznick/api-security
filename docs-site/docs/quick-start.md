@@ -8,8 +8,10 @@ This walkthrough uses the **Express** connector. Other connectors are listed on 
 
 1. Open the dashboard: [app.apiglimpse.com](https://app.apiglimpse.com)
 2. Sign up
-3. Create a **project** and, in it, a **service**: one API that you want to watch
-4. Create an API key for the service and copy it (`ask_…`). It is shown once when you create it.
+3. You land on **Connect your app**. We already made a **service** (one API that you want to watch) and its key
+4. Copy the key (`ask_…`). It is shown once; you can make a new one on the same page
+
+That page has the steps below for your framework, with your key in them, and says when your app is connected.
 
 ## 2. Install the connector (example: Express)
 
@@ -40,7 +42,7 @@ Mount **after** body parsers you care about, and early enough to cover the route
 ## 5. Check the dashboard
 
 1. Hit a few of your routes
-2. Open the dashboard → your project → endpoints (method + path within a few seconds)
+2. **Connect your app** shows the first request within a few seconds, and then the first result
 3. Nothing there? Your app's log says why, in a line that starts with "API Glimpse"
 
 Full options and CommonJS notes: [Connect your app — Express](/integrating#express).

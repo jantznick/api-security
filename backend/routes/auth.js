@@ -16,6 +16,7 @@ import { isResendConfigured, sendMagicLinkEmail } from '../services/email/resend
 import { rateLimit } from '../lib/rateLimit.js';
 import { issueCsrfToken } from '../lib/csrf.js';
 import { deleteUserAccount } from '../lib/adminUsers.js';
+import { countTotal } from '../lib/totals.js';
 import {
   MAGIC_CODE_MAX_ATTEMPTS,
   hashCode,
@@ -175,7 +176,7 @@ router.post('/register', limitRegister, async (req, res) => {
     });
 
     if (existingUser) {
-      return res.status(400).json({ error: 'Email already registered' });
+      return res.status(400).json({ error: 'You already have an account.', code: 'EMAIL_TAKEN' });
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -189,6 +190,7 @@ router.post('/register', limitRegister, async (req, res) => {
     });
 
     await ensurePersonalOrg(user);
+    await countTotal('sign_up');
 
     await saveSession(req, res, user);
   } catch (error) {

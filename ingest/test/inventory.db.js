@@ -34,10 +34,10 @@ after(async () => {
   await prisma.$disconnect();
 });
 
-async function upsert(body) {
+async function upsert(body, apiKey = key) {
   const res = await fetch(`http://127.0.0.1:${server.address().port}/v1/inventory/upsert`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-API-Key': key },
+    headers: { 'Content-Type': 'application/json', 'X-API-Key': apiKey },
     body: JSON.stringify(body),
   });
   assert.equal(res.status, 200);
@@ -218,4 +218,37 @@ it('counts that waited over midnight land on their own day', async () => {
   assert.deepEqual(days.map((d) => d.ok), [2, 1]);
   assert.equal(days[0].lastOkAt.getTime(), noon);
   assert.ok(days[0].day < days[1].day);
+});
+
+it('knows how far a service is, and counts first times once per organization', async () => {
+  const total = async (event) => (await prisma.dailyTotal.aggregate({ where: { event }, _sum: { count: true } }))._sum.count ?? 0;
+  const fresh = await prisma.organization.create({ data: { name: 'Fresh', slug: `fresh-${key.slice(4, 12)}` } });
+  const project = await prisma.project.create({ data: { name: 'Fresh', organizationId: fresh.id } });
+  const add = async (name) => {
+    const raw = `ask_${crypto.randomBytes(24).toString('hex')}`;
+    const { id } = await prisma.service.create({
+      data: { name, projectId: project.id, apiKeys: { create: { keyHash: crypto.createHash('sha256').update(raw).digest('hex'), keyPrefix: 'ask_' } } },
+    });
+    const at = async () => {
+      const row = await prisma.service.findUnique({ where: { id } });
+      return [row.helloAt, row.firstRequestAt, row.lastRequestAt].map(Boolean);
+    };
+    return { send: (body) => upsert(body, raw), at };
+  };
+  const [hellos, requests] = [await total('first_hello'), await total('first_request')];
+
+  const one = await add('One');
+  assert.deepEqual(await one.at(), [false, false, false]);
+  await Promise.all([one.send({ hello: true }), one.send({ hello: true })]);
+  assert.deepEqual(await one.at(), [true, false, false]);
+  await one.send({ unmatched: [{ status: '404', count: 1 }] });
+  await one.send({ endpoints: [{ method: 'GET', pathTemplate: '/.env', statusCodes: { 404: 1 } }] });
+  assert.deepEqual(await one.at(), [true, false, true], 'a page that does not exist is not a first request');
+  await one.send({ endpoints: [{ method: 'GET', pathTemplate: '/a', statusCodes: { 200: 1 } }] });
+  assert.deepEqual(await one.at(), [true, true, true]);
+  const two = await add('Two');
+  await two.send({ endpoints: [{ method: 'GET', pathTemplate: '/a', statusCodes: { 200: 1 } }] });
+  assert.deepEqual(await two.at(), [true, true, true]);
+  assert.deepEqual([await total('first_hello'), await total('first_request')], [hellos + 1, requests + 1]);
+  await prisma.organization.delete({ where: { id: fresh.id } });
 });

@@ -166,11 +166,14 @@ app.post('/v1/samples', async (req, res) => {
   }
 
   const serviceId = identity.serviceId;
+  // Every app that starts says hello once, so this is not one write per message.
+  const hello = req.body.samples.length === 0;
   res.status(202).json({ accepted: req.body.samples.length });
 
   setImmediate(() => {
     try {
       const bucket = getBucket(serviceId, apiKey);
+      if (hello) bucket.aggregator.hello = true;
       for (const sample of req.body.samples) {
         bucket.aggregator.ingestSample(sample);
         if (DEBUG_BUFFER) {

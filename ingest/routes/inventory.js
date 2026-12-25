@@ -4,6 +4,7 @@ import { requireApiKey } from '../middleware/apiKey.js';
 import { mergeSchemas, signInWentMissing } from '@apiglimpse/shared';
 import { addDailyCounts, dropOldCounts, happenedAt } from '../lib/dailyCounts.js';
 import { addUnchecked, addUnmatched, onlyNotFound } from '../lib/notEndpoints.js';
+import { noteProgress } from '../lib/progress.js';
 import { assertPublicDestination } from '../lib/outboundUrl.js';
 
 const router = express.Router();
@@ -99,7 +100,8 @@ async function reportMissingSignIn(service, endpoint, delta) {
  * Body: {
  *   endpoints: [...],
  *   edges?: [{ callerKey, callerLabel, method, pathTemplate, hitCount, lastSeenAt }],
- *   unmatched?: [{ status, count, lastSeenAt }]
+ *   unmatched?: [{ status, count, lastSeenAt }],
+ *   hello?: true    a connector started
  * }
  * Always 200 once it is handled. What the plan has no room for is counted in skippedNew; sending it
  * again would not help.
@@ -127,6 +129,7 @@ router.post('/upsert', async (req, res) => {
     }
 
     if (endpoints.length + edges.length + unmatched.length === 0) {
+      if (req.body?.hello) await noteProgress(service, {});
       res.json({ upserted: 0, skippedNew: 0, edgesUpserted: 0 });
       return;
     }
@@ -341,6 +344,10 @@ router.post('/upsert', async (req, res) => {
         },
       });
       edgesUpserted += 1;
+    }
+
+    if (endpoints.length + unmatched.length) {
+      await noteProgress(service, { endpoints: upserted + skippedNew > 0, anything: true });
     }
 
     res.json({

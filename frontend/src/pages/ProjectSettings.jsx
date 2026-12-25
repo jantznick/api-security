@@ -10,8 +10,8 @@ import FormField, { inputClassName } from '../components/FormField';
 import PageHeader from '../components/PageHeader';
 import { useSyncActiveOrg } from '../hooks/useActiveOrg';
 import { useConfirm } from '../context/ConfirmContext';
-import { buildInstallSnippet, INSTALL_STACKS } from '../lib/installSnippets';
-import { COLLECT_URL, SHOW_COLLECT_URL, integratingDocsUrl } from '../lib/urls';
+import { copyText } from '../components/CodeBlock';
+import { rememberKey } from '../lib/newKeys';
 
 /** Name for the replacement key created during rotate. */
 function rotatedKeyName(name) {
@@ -33,7 +33,6 @@ export default function ProjectSettings() {
   const [rotatingId, setRotatingId] = useState(null);
   const [rawKey, setRawKey] = useState(null);
   const [pendingRevokeAfterRotate, setPendingRevokeAfterRotate] = useState(null);
-  const [installStack, setInstallStack] = useState('express');
   const [webhookUrl, setWebhookUrl] = useState('');
   const [savingIntegrations, setSavingIntegrations] = useState(false);
   const [serviceName, setServiceName] = useState('');
@@ -138,6 +137,7 @@ export default function ProjectSettings() {
     try {
       const data = await projectsAPI.createApiKey(projectId, serviceId, keyName.trim() || 'default');
       setRawKey(data.rawKey);
+      rememberKey(serviceId, data.rawKey);
       toast.success('API key created — copy it now');
       setKeyName('default');
       await reload();
@@ -192,6 +192,7 @@ export default function ProjectSettings() {
     try {
       const data = await projectsAPI.createApiKey(projectId, serviceId, rotatedKeyName(key.name));
       setRawKey(data.rawKey);
+      rememberKey(serviceId, data.rawKey);
 
       try {
         await projectsAPI.revokeApiKey(projectId, serviceId, key.id);
@@ -211,20 +212,6 @@ export default function ProjectSettings() {
       setRotatingId(null);
     }
   };
-
-  const copyText = async (text, label) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast.success(`${label} copied`);
-    } catch {
-      toast.error('Could not copy');
-    }
-  };
-
-  const installSnippet = buildInstallSnippet(installStack, {
-    collectUrl: COLLECT_URL,
-    apiKey: rawKey,
-  });
 
   const activeKeys = (service?.apiKeys || []).filter((k) => !k.revokedAt);
   const revokedKeys = (service?.apiKeys || []).filter((k) => k.revokedAt);
@@ -320,16 +307,10 @@ export default function ProjectSettings() {
             </button>
           </div>
           <p className="mt-3 text-xs text-signal-800">
-            Set as <code className="font-mono">API_SENSOR_KEY</code>. See the{' '}
-            <a
-              href={integratingDocsUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="font-medium underline underline-offset-2"
-            >
-              connect guide
-            </a>
-            .
+            Set as <code className="font-mono">API_SENSOR_KEY</code>.{' '}
+            <Link to={`${basePath}/connect`} className="font-medium underline underline-offset-2">
+              Show the code with this key in it
+            </Link>
           </p>
           {pendingRevokeAfterRotate ? (
             <p className="mt-2 text-xs text-warn-700">
@@ -351,76 +332,17 @@ export default function ProjectSettings() {
         </div>
       ) : null}
 
-      <Card className="mt-8 p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="font-display text-lg font-semibold text-ink-900">Install</h2>
-            <p className="mt-1 text-sm text-ink-500">
-              Point a connector at the hosted collector. Replace the key after you create one.
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="secondary"
-            className="min-h-9 px-3 py-1.5 text-sm"
-            onClick={() => copyText(installSnippet, 'Install snippet')}
-          >
-            Copy snippet
-          </Button>
-        </div>
-        <div
-          className="mt-4 flex flex-wrap gap-2"
-          role="tablist"
-          aria-label="Connector stack"
-        >
-          {INSTALL_STACKS.map((stack) => {
-            const selected = installStack === stack.id;
-            return (
-              <button
-                key={stack.id}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                onClick={() => setInstallStack(stack.id)}
-                className={
-                  selected
-                    ? 'min-h-9 cursor-pointer rounded-md bg-ink-900 px-3 py-1.5 text-sm font-medium text-white'
-                    : 'min-h-9 cursor-pointer rounded-md border border-ink-200 bg-white px-3 py-1.5 text-sm font-medium text-ink-700 hover:border-ink-300'
-                }
-              >
-                {stack.label}
-              </button>
-            );
-          })}
-        </div>
-        <pre className="mt-4 overflow-x-auto rounded-lg bg-ink-950 p-4 text-xs leading-relaxed text-ink-50">
-          <code>{installSnippet}</code>
-        </pre>
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-500">
-          <p>
-            {SHOW_COLLECT_URL ? (
-              <>
-                Collector URL: <code className="font-mono text-ink-700">{COLLECT_URL}</code> ·{' '}
-              </>
-            ) : null}
-            Endpoint cap:{' '}
-            {service?.endpointLimit ? (
-              <>
-                <span className="text-ink-700">{service.endpointLimit}</span> (billing)
-              </>
-            ) : (
-              'unlimited'
-            )}
+      <Card className="mt-8 flex flex-wrap items-center justify-between gap-3 p-6">
+        <div>
+          <h2 className="font-display text-lg font-semibold text-ink-900">Connect your app</h2>
+          <p className="mt-1 text-sm text-ink-500">
+            The install steps with the code, and whether your app is connected.
+            {service?.endpointLimit ? ` This service holds up to ${service.endpointLimit} endpoints.` : ''}
           </p>
-          <a
-            href={integratingDocsUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="font-medium text-signal-600 hover:text-signal-800"
-          >
-            Integrating docs →
-          </a>
         </div>
+        <Link to={`${basePath}/connect`}>
+          <Button variant="secondary">Show the steps</Button>
+        </Link>
       </Card>
 
       <Card className="mt-8 p-6">

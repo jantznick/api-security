@@ -477,6 +477,18 @@ export default function Admin() {
                         {formatInt(accounts?.usersWithoutProjects)}
                       </dd>
                     </div>
+                    {[
+                      ['Connected', 'first_hello'],
+                      ['First request', 'first_request'],
+                      ['First finding', 'first_finding'],
+                    ].map(([label, event]) => (
+                      <div key={event}>
+                        <dt className="text-ink-500">{label}, 30 days</dt>
+                        <dd className="mt-0.5 font-medium tabular-nums text-ink-900">
+                          {formatInt(overview?.firstSteps?.[event])}
+                        </dd>
+                      </div>
+                    ))}
                   </dl>
                 </Section>
 

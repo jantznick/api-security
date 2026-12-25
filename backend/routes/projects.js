@@ -7,6 +7,8 @@ import {
 } from '../lib/access.js';
 import prisma from '../lib/prisma.js';
 import { generateApiKey } from '../lib/apiKeys.js';
+import { whereToStart } from '../lib/connect.js';
+import { LANGUAGES, countTotal } from '../lib/totals.js';
 import { requireAuth } from '../middleware/auth.js';
 import { membershipHasPermission } from '../lib/authz.js';
 import { resolveOrgEndpointLimit } from '../lib/plans.js';
@@ -20,6 +22,7 @@ import {
   membershipsByOrg,
 } from '../lib/orgs.js';
 import { normalizeWebhookUrl } from '../lib/webhookInput.js';
+import { rateLimit } from '../lib/rateLimit.js';
 import { serviceRoutes } from './services.js';
 
 const router = express.Router();
@@ -142,6 +145,26 @@ router.get('/', async (req, res) => {
     console.error('List projects error:', error);
     res.status(500).json({ error: 'Failed to list projects' });
   }
+});
+
+/** POST /api/projects/start { organizationId? } — where to go after signing in (lib/connect.js). */
+router.post('/start', async (req, res) => {
+  try {
+    const user = await loadUserForOrg(req.session.userId);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+    res.json(await whereToStart(user, req.body?.organizationId));
+  } catch (error) {
+    console.error('Start error:', error);
+    res.status(500).json({ error: 'Failed to open your service' });
+  }
+});
+
+/** POST /api/projects/uses { language } — "Something else?" on Connect your app. Only a total. */
+router.post('/uses', rateLimit({ name: 'uses', windowMs: 60 * 60_000, max: 20 }), async (req, res) => {
+  const { language } = req.body;
+  if (!LANGUAGES.includes(language)) return res.status(400).json({ error: 'Unknown language' });
+  await countTotal(`uses:${language}`);
+  res.status(204).end();
 });
 
 /**

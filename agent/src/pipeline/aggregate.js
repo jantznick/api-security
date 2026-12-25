@@ -35,10 +35,12 @@ export class InventoryAggregator {
     this.unmatched = new Map();
     /** Samples that found no room. */
     this.dropped = 0;
+    /** The connector wrote, maybe without a request yet. */
+    this.hello = false;
   }
 
   get isEmpty() {
-    return this.endpoints.size + this.edges.size + this.unmatched.size === 0;
+    return !this.hello && this.endpoints.size + this.edges.size + this.unmatched.size === 0;
   }
 
   /**
@@ -172,7 +174,7 @@ export class InventoryAggregator {
 
   /**
    * Drain aggregated deltas for upsert. Clears the maps.
-   * @returns {{ endpoints: object[], edges: object[], unmatched: object[] }}
+   * @returns {{ endpoints: object[], edges: object[], unmatched: object[], hello: boolean }}
    */
   drain() {
     const endpoints = [];
@@ -198,11 +200,14 @@ export class InventoryAggregator {
     this.endpoints.clear();
     this.edges.clear();
     this.unmatched.clear();
-    return { endpoints, edges, unmatched };
+    const { hello } = this;
+    this.hello = false;
+    return { endpoints, edges, unmatched, hello };
   }
 
   /** Take back what could not be delivered, on top of whatever has arrived since. */
-  requeue({ endpoints = [], edges = [], unmatched = [] }) {
+  requeue({ endpoints = [], edges = [], unmatched = [], hello = false }) {
+    this.hello ||= hello;
     for (const d of endpoints) {
       const key = `${d.lastSeenAt.slice(0, 10)} ${endpointKey(d.method, d.pathTemplate)}`;
       const now = this.endpoints.get(key);

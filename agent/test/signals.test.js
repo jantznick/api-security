@@ -133,5 +133,5 @@ test('a request the app has no route for is not an endpoint', () => {
     agg.ingestSample({ method: 'GET', path: 'unmatched', statusCode, caller: { serviceName: 'web' } }, at);
   }
   const unmatched = [{ status: '404', count: 2, lastSeenAt: at.toISOString() }, { status: '401', count: 1, lastSeenAt: at.toISOString() }];
-  assert.deepEqual(agg.drain(), { endpoints: [], edges: [], unmatched });
+  assert.deepEqual(agg.drain(), { endpoints: [], edges: [], unmatched, hello: false });
 });
