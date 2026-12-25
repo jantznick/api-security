@@ -19,7 +19,12 @@ public sealed class ApiGlimpseSensor : IHostedService, IDisposable
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
     };
 
+    internal const string NoKeyMessage =
+        "API Glimpse is off: API_SENSOR_KEY is not set. Your app is not affected.";
+
     private readonly ApiGlimpseOptions _options;
+    private readonly string _apiKey;
+    private readonly string _agentUrl;
     private readonly ILogger<ApiGlimpseSensor>? _logger;
     private readonly object _gate = new();
     private readonly List<Sample> _buffer = new();
@@ -41,6 +46,8 @@ public sealed class ApiGlimpseSensor : IHostedService, IDisposable
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _logger = logger;
+        _apiKey = (_options.ApiKey ?? string.Empty).Trim();
+        _agentUrl = (string.IsNullOrWhiteSpace(_options.AgentUrl) ? ApiGlimpseOptions.DefaultAgentUrl : _options.AgentUrl.Trim()).TrimEnd('/');
         if (_options.HttpClient is not null)
         {
             _client = _options.HttpClient;
@@ -55,6 +62,11 @@ public sealed class ApiGlimpseSensor : IHostedService, IDisposable
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
+        if (_apiKey.Length == 0)
+        {
+            _logger?.LogWarning(NoKeyMessage);
+            return Task.CompletedTask;
+        }
         _timer = new Timer(_ =>
         {
             try { Flush(); }
@@ -72,6 +84,7 @@ public sealed class ApiGlimpseSensor : IHostedService, IDisposable
 
     public bool ShouldSample()
     {
+        if (_apiKey.Length == 0) return false;
         var rate = _options.SampleRate;
         if (rate >= 1) return true;
         if (rate <= 0) return false;
@@ -80,6 +93,7 @@ public sealed class ApiGlimpseSensor : IHostedService, IDisposable
 
     public void Enqueue(Sample sample)
     {
+        if (_apiKey.Length == 0) return;
         lock (_gate)
         {
             if (_buffer.Count >= _options.MaxBufferSize)
@@ -101,8 +115,6 @@ public sealed class ApiGlimpseSensor : IHostedService, IDisposable
     public void Flush()
     {
         List<Sample> batch;
-        string apiKey;
-        string agentUrl;
         lock (_gate)
         {
             if (_flushing || _buffer.Count == 0 || DateTimeOffset.UtcNow < _openUntil)
@@ -113,20 +125,18 @@ public sealed class ApiGlimpseSensor : IHostedService, IDisposable
             var n = Math.Min(_options.MaxBatchSize, _buffer.Count);
             batch = _buffer.GetRange(0, n);
             _buffer.RemoveRange(0, n);
-            apiKey = _options.ApiKey;
-            agentUrl = _options.AgentUrl.TrimEnd('/');
         }
 
         try
         {
-            var env = EnvelopeFactory.CreateEnvelope(apiKey, batch);
+            var env = EnvelopeFactory.CreateEnvelope(_apiKey, batch);
             var json = JsonSerializer.Serialize(env, JsonOptions);
             using var content = new StringContent(json, Encoding.UTF8, "application/json");
-            using var req = new HttpRequestMessage(HttpMethod.Post, agentUrl + "/v1/samples")
+            using var req = new HttpRequestMessage(HttpMethod.Post, _agentUrl + "/v1/samples")
             {
                 Content = content,
             };
-            req.Headers.TryAddWithoutValidation("X-API-Key", apiKey);
+            req.Headers.TryAddWithoutValidation("X-API-Key", _apiKey);
 
             using var cts = new CancellationTokenSource(_options.RequestTimeout);
             HttpResponseMessage res;

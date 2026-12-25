@@ -1,3 +1,5 @@
+import { DEFAULT_COLLECT_URL } from './installSnippets';
+
 const trimSlash = (url) => url.replace(/\/$/, '');
 
 const isDev = import.meta.env.DEV;
@@ -15,6 +17,7 @@ export const DOCS_URL = trimSlash(
   import.meta.env.VITE_DOCS_URL ||
     (isDev ? 'http://localhost:5175' : 'https://docs.apiglimpse.com'),
 );
+/** Only shown to people when it isn't the address built into the connectors. */
 export const COLLECT_URL = trimSlash(
   import.meta.env.VITE_COLLECT_URL ||
     (isDev ? 'http://localhost:8080' : 'https://collect.apiglimpse.com'),
@@ -66,3 +69,5 @@ export function loginUrl(redirectTo, tab = 'login') {
   }
   return `/?${params.toString()}`;
 }
+
+export const SHOW_COLLECT_URL = COLLECT_URL !== DEFAULT_COLLECT_URL;

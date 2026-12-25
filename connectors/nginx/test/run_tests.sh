@@ -4,3 +4,4 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 "$(command -v lua5.1 || command -v lua)" "$HERE/redaction_test.lua" "$HERE/.."
+"$(command -v lua5.1 || command -v lua)" "$HERE/connection_test.lua" nginx

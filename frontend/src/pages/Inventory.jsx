@@ -8,7 +8,7 @@ import Button from '../components/Button';
 import Card from '../components/Card';
 import EmptyState from '../components/EmptyState';
 import PageHeader from '../components/PageHeader';
-import { COLLECT_URL, integratingDocsUrl } from '../lib/urls';
+import { COLLECT_URL, SHOW_COLLECT_URL, integratingDocsUrl } from '../lib/urls';
 import { describeGroup, groupEvents } from '../lib/groupEvents';
 
 function severityClass(severity) {
@@ -525,12 +525,14 @@ export default function Inventory() {
             description="Install a connector with your service API key. As traffic arrives you’ll see live endpoints, sensitive-field signals, auth modes, and an OpenAPI export."
             action={
               <div className="flex flex-col items-center gap-4">
-                <div className="rounded-lg border border-ink-200 bg-ink-50 px-4 py-3 text-left text-sm text-ink-600">
-                  <p>
-                    Collect URL:{' '}
-                    <code className="font-mono text-ink-900">{COLLECT_URL}</code>
-                  </p>
-                </div>
+                {SHOW_COLLECT_URL ? (
+                  <div className="rounded-lg border border-ink-200 bg-ink-50 px-4 py-3 text-left text-sm text-ink-600">
+                    <p>
+                      Collect URL:{' '}
+                      <code className="font-mono text-ink-900">{COLLECT_URL}</code>
+                    </p>
+                  </div>
+                ) : null}
                 <div className="flex flex-wrap items-center justify-center gap-3">
                   <Link to={`${basePath}/settings`}>
                     <Button type="button">Open install snippet</Button>

@@ -330,7 +330,7 @@ func TestMiddlewareEmptyBodyNotCaptured(t *testing.T) {
 func TestLargeRequestBodyReachesTheAppWhole(t *testing.T) {
 	big := strings.Repeat("x", 200*1024)
 	var got string
-	h := Middleware(Config{AgentURL: "http://127.0.0.1:1"})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := Middleware(Config{AgentURL: "http://127.0.0.1:1", APIKey: "ask_x"})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, err := io.ReadAll(r.Body)
 		if err != nil {
 			t.Error(err)
@@ -345,7 +345,7 @@ func TestLargeRequestBodyReachesTheAppWhole(t *testing.T) {
 
 func TestRequestReadErrorReachesTheApp(t *testing.T) {
 	var got error
-	h := Middleware(Config{AgentURL: "http://127.0.0.1:1"})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := Middleware(Config{AgentURL: "http://127.0.0.1:1", APIKey: "ask_x"})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, got = io.ReadAll(r.Body)
 	}))
 	body := io.MultiReader(strings.NewReader("{"), iotest.ErrReader(io.ErrUnexpectedEOF))

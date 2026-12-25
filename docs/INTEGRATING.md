@@ -1,6 +1,6 @@
 # Connect your app
 
-Add an API Glimpse **connector** so real traffic shows up as endpoints and schemas in the dashboard. Set your project API key and API Glimpse URL, then open the project after a few requests.
+Add an API Glimpse **connector** so real traffic shows up as endpoints and schemas in the dashboard. Set one key, then open the project after a few requests.
 
 ```
 Your app
@@ -36,14 +36,13 @@ All connectors speak the same [wire protocol](./WIRE_PROTOCOL.md). There is one 
 
 1. An API Glimpse account and a **project** (or service) in the [dashboard](https://app.apiglimpse.com).
 2. Create an API key (`ask_…`). The key is shown once — copy it then.
-3. Collector URL: `https://collect.apiglimpse.com`.
-4. Set `API_SENSOR_KEY` (and usually `API_SENSOR_AGENT_URL`) in your app.
+3. Set `API_SENSOR_KEY` in your app. Without it a connector logs one line and sends nothing.
 
 ```bash
-API_SENSOR_AGENT_URL=https://collect.apiglimpse.com
 API_SENSOR_KEY=ask_YOUR_PROJECT_KEY_HERE
-API_SENSOR_SAMPLE_RATE=1
 ```
+
+**Another address (testing only).** Every connector sends to `https://collect.apiglimpse.com` by itself. To send somewhere else, such as a local or home copy, set `API_SENSOR_AGENT_URL`.
 
 ---
 
@@ -78,13 +77,7 @@ const app = express();
 
 app.use(express.json());
 
-app.use(
-  apiSensor({
-    agentUrl: process.env.API_SENSOR_AGENT_URL || 'https://collect.apiglimpse.com',
-    apiKey: process.env.API_SENSOR_KEY || '',
-    sampleRate: Number(process.env.API_SENSOR_SAMPLE_RATE || 1),
-  }),
-);
+app.use(apiSensor()); // reads API_SENSOR_KEY
 
 // ... existing routes
 ```
@@ -101,13 +94,7 @@ async function main() {
   const app = express();
 
   app.use(express.json());
-  app.use(
-    apiSensor({
-      agentUrl: process.env.API_SENSOR_AGENT_URL || 'https://collect.apiglimpse.com',
-      apiKey: process.env.API_SENSOR_KEY || '',
-      sampleRate: Number(process.env.API_SENSOR_SAMPLE_RATE || 1),
-    }),
-  );
+  app.use(apiSensor()); // reads API_SENSOR_KEY
 
   // ... existing routes, app.listen, etc.
 }
@@ -121,8 +108,7 @@ Reference: [`demo/express-app/server.js`](../demo/express-app/server.js).
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `agentUrl` | `https://collect.apiglimpse.com` | Collector base URL |
-| `apiKey` | `''` | API key (`ask_…`) |
+| `apiKey` | `API_SENSOR_KEY` | API key (`ask_…`) |
 | `sampleRate` | `1` | Fraction of requests to capture (0–1) |
 | `flushIntervalMs` | `1000` | How often the buffer flushes |
 | `maxBatchSize` | `50` | Samples per flush |
@@ -151,13 +137,7 @@ import { apiSensor } from '@apiglimpse/fastify';
 
 const app = Fastify();
 
-await app.register(
-  apiSensor({
-    agentUrl: process.env.API_SENSOR_AGENT_URL || 'https://collect.apiglimpse.com',
-    apiKey: process.env.API_SENSOR_KEY,
-    sampleRate: Number(process.env.API_SENSOR_SAMPLE_RATE || 1),
-  }),
-);
+await app.register(apiSensor()); // reads API_SENSOR_KEY
 
 // ... routes
 await app.listen({ port: 3000, host: '0.0.0.0' });
@@ -192,12 +172,10 @@ from apiglimpse import ApiGlimpseMiddleware
 app = FastAPI()
 app.add_middleware(
     ApiGlimpseMiddleware,
-    agent_url="https://collect.apiglimpse.com",
-    api_key="ask_…",  # or rely on API_SENSOR_KEY
 )
 ```
 
-Env vars `API_SENSOR_AGENT_URL` / `API_SENSOR_KEY` / `API_SENSOR_SAMPLE_RATE` are read as defaults when you omit constructor args (see package README).
+It reads `API_SENSOR_KEY`; constructor arguments win (see package README).
 
 Reference: [`demo/fastapi-app`](../demo/fastapi-app). Package README: [`connectors/python/README.md`](../connectors/python/README.md).
 
@@ -220,7 +198,6 @@ go get github.com/jantznick/api-security/connectors/go/apiglimpse@latest
 ```go
 import (
   "net/http"
-  "os"
 
   "github.com/go-chi/chi/v5"
   "github.com/jantznick/api-security/connectors/go/apiglimpse"
@@ -228,10 +205,7 @@ import (
 
 func main() {
   r := chi.NewRouter()
-  r.Use(apiglimpse.Middleware(apiglimpse.Config{
-    AgentURL: os.Getenv("API_SENSOR_AGENT_URL"),
-    APIKey:   os.Getenv("API_SENSOR_KEY"),
-  }))
+  r.Use(apiglimpse.Middleware(apiglimpse.Config{}))
   // ... routes
   http.ListenAndServe(":4000", r)
 }
@@ -257,12 +231,7 @@ import { ApiGlimpseModule } from '@apiglimpse/nestjs';
 
 @Module({
   imports: [
-    ApiGlimpseModule.forRoot({
-      agentUrl: process.env.API_SENSOR_AGENT_URL || 'https://collect.apiglimpse.com',
-      apiKey: process.env.API_SENSOR_KEY,
-      sampleRate: Number(process.env.API_SENSOR_SAMPLE_RATE || 1),
-      serviceName: process.env.API_SENSOR_SERVICE_NAME,
-    }),
+    ApiGlimpseModule.forRoot(),
   ],
 })
 export class AppModule {}
@@ -331,7 +300,6 @@ Demo: [`demo/flask-app`](../demo/flask-app).
 Artifact: `com.apiglimpse:apiglimpse-spring-boot-starter` (local `./mvnw install` until Maven Central).
 
 ```properties
-apiglimpse.agent-url=https://collect.apiglimpse.com
 apiglimpse.api-key=ask_…
 ```
 
@@ -372,7 +340,7 @@ If API Glimpse is unreachable, the connector drops samples and your app continue
 
 ### Production
 
-- Point `API_SENSOR_AGENT_URL` at `https://collect.apiglimpse.com`.
+- `API_SENSOR_AGENT_URL` must not be left over from a test.
 - Every batch requires a valid API key — do not ship apps without `API_SENSOR_KEY`.
 
 ---
@@ -384,7 +352,6 @@ Instrument the edge without per-app SDKs. Requires **OpenResty** (stock Nginx wi
 Full guide: **[GATEWAY_NGINX.md](./GATEWAY_NGINX.md)** · Demo: `demo/nginx-openresty/`.
 
 ```bash
-API_SENSOR_AGENT_URL=https://collect.apiglimpse.com
 API_SENSOR_KEY=ask_YOUR_PROJECT_KEY_HERE
 API_SENSOR_SERVICE_NAME=nginx-gateway
 API_SENSOR_SAMPLE_RATE=1
@@ -401,7 +368,6 @@ Kong Lua plugin — same envelope as Nginx. Full guide: **[GATEWAY_KONG.md](./GA
 ```bash
 curl -s -X POST http://localhost:8001/plugins \
   --data "name=apiglimpse" \
-  --data "config.agent_url=https://collect.apiglimpse.com" \
   --data "config.api_key=ask_…" \
   --data "config.service_name=kong-gateway"
 ```

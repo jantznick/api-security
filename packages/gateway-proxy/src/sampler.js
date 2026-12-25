@@ -1,8 +1,6 @@
-import { createEnvelope, createSample } from '@apiglimpse/shared';
+import { createEnvelope, createSample, resolveConnection } from '@apiglimpse/shared';
 
 export const DEFAULTS = {
-  agentUrl: 'http://localhost:8080',
-  apiKey: '',
   sampleRate: 1.0,
   flushIntervalMs: 1000,
   maxBatchSize: 50,
@@ -22,7 +20,14 @@ export function createSampler(options = {}) {
   const cleaned = Object.fromEntries(
     Object.entries(options).filter(([, v]) => v !== undefined),
   );
-  const cfg = { ...DEFAULTS, ...cleaned };
+  const cfg = {
+    ...DEFAULTS,
+    ...cleaned,
+    ...resolveConnection(cleaned, {
+      agentUrl: process.env.API_SENSOR_AGENT_URL,
+      apiKey: process.env.API_SENSOR_KEY,
+    }),
+  };
   const buffer = [];
   let flushing = false;
   let consecutiveFailures = 0;
@@ -30,6 +35,7 @@ export function createSampler(options = {}) {
   let interval = null;
 
   function shouldSample() {
+    if (!cfg.enabled) return false;
     if (cfg.sampleRate >= 1) return true;
     if (cfg.sampleRate <= 0) return false;
     return Math.random() < cfg.sampleRate;
@@ -74,11 +80,11 @@ export function createSampler(options = {}) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), cfg.requestTimeoutMs);
 
-      const res = await fetch(`${cfg.agentUrl.replace(/\/$/, '')}/v1/samples`, {
+      const res = await fetch(`${cfg.agentUrl}/v1/samples`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-API-Key': cfg.apiKey || '',
+          'X-API-Key': cfg.apiKey,
         },
         body: JSON.stringify(envelope),
         signal: controller.signal,

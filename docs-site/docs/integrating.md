@@ -1,6 +1,6 @@
 # Connect your app
 
-Add an API Glimpse **connector** so real traffic shows up as endpoints and schemas in the dashboard. Set your project API key and API Glimpse URL, then open the project after a few requests.
+Add an API Glimpse **connector** so real traffic shows up as endpoints and schemas in the dashboard. Set one key, then open the project after a few requests.
 
 ```
 Your app
@@ -45,8 +45,7 @@ Your Express app
 
 1. An API Glimpse account and a **project** in the [dashboard](https://app.apiglimpse.com).
 2. A project API key (`ask_…`) — shown once when you create it.
-3. The API Glimpse URL: `https://collect.apiglimpse.com`.
-4. `API_SENSOR_KEY` and `API_SENSOR_AGENT_URL` set in your app environment.
+3. `API_SENSOR_KEY` set in your app environment. Without it the connector logs one line and sends nothing.
 
 ### Install
 
@@ -57,10 +56,8 @@ npm install @apiglimpse/middleware
 ### Environment variables
 
 ```bash
-API_SENSOR_AGENT_URL=https://collect.apiglimpse.com
 API_SENSOR_KEY=ask_YOUR_PROJECT_KEY_HERE
-API_SENSOR_SAMPLE_RATE=1
-# Optional but recommended — labels this app in caller topology:
+# Optional: the name of this app in the topology view
 API_SENSOR_SERVICE_NAME=my-service
 ```
 
@@ -78,13 +75,7 @@ const app = express();
 
 app.use(express.json());
 
-app.use(
-  apiSensor({
-    agentUrl: process.env.API_SENSOR_AGENT_URL || 'https://collect.apiglimpse.com',
-    apiKey: process.env.API_SENSOR_KEY || '',
-    sampleRate: Number(process.env.API_SENSOR_SAMPLE_RATE || 1),
-  }),
-);
+app.use(apiSensor()); // reads API_SENSOR_KEY
 
 // ... existing routes
 ```
@@ -101,13 +92,7 @@ async function main() {
   const app = express();
 
   app.use(express.json());
-  app.use(
-    apiSensor({
-      agentUrl: process.env.API_SENSOR_AGENT_URL || 'https://collect.apiglimpse.com',
-      apiKey: process.env.API_SENSOR_KEY || '',
-      sampleRate: Number(process.env.API_SENSOR_SAMPLE_RATE || 1),
-    }),
-  );
+  app.use(apiSensor());
 
   // ... existing routes, app.listen, etc.
 }
@@ -119,21 +104,24 @@ main();
 
 1. Hit a few of **your** routes
 2. Dashboard → project → endpoints should show method + path within a few seconds
-3. Optional: `curl -s $API_SENSOR_AGENT_URL/health` to confirm API Glimpse is reachable
+3. Nothing there? Look for "API Glimpse is off" in your app's log: the key isn't set
 
 ### Options reference
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `agentUrl` | `https://collect.apiglimpse.com` | API Glimpse base URL |
-| `apiKey` | `''` | Project API key (`ask_…`) |
-| `sampleRate` | `1` | Fraction of requests to capture (0–1) |
+| `apiKey` | `API_SENSOR_KEY` | Project API key (`ask_…`) |
+| `sampleRate` | `API_SENSOR_SAMPLE_RATE`, or `1` | Fraction of requests to capture (0–1) |
 | `flushIntervalMs` | `1000` | How often the buffer flushes |
 | `maxBatchSize` | `50` | Samples per flush |
 | `maxBufferSize` | `500` | Cap; excess samples dropped |
 | `requestTimeoutMs` | `2000` | HTTP timeout when sending samples |
 | `circuitFailureThreshold` | `3` | Failures before pausing sends |
 | `circuitOpenMs` | `15000` | How long to wait before retrying when API Glimpse is unreachable |
+
+### Another address (testing only)
+
+Connectors send to `https://collect.apiglimpse.com`, so there is no address to set. To send somewhere else in a test, set `API_SENSOR_AGENT_URL` (or the `agentUrl` option).
 
 ### What gets captured
 
@@ -156,7 +144,6 @@ app.use(apiSensor({ /* ... */ }));
 
 ### Production apps
 
-- Point `API_SENSOR_AGENT_URL` at `https://collect.apiglimpse.com`.
 - Set `API_SENSOR_KEY` before you ship. Every batch needs a valid project API key.
 
 ### Troubleshooting
@@ -164,7 +151,7 @@ app.use(apiSensor({ /* ... */ }));
 **No endpoints after traffic**
 
 - Confirm `API_SENSOR_KEY` matches a key for the project you are viewing.
-- Confirm `API_SENSOR_AGENT_URL` points at `https://collect.apiglimpse.com` (or check `/health`).
+- Check that `API_SENSOR_AGENT_URL` isn't left over from a test, and that your app may call `https://collect.apiglimpse.com`.
 - Mount the middleware after `express.json()` (or other body parsers) and where the routes you care about are covered.
 
 **API Glimpse unreachable**
@@ -185,16 +172,10 @@ import { apiSensor } from '@apiglimpse/fastify';
 
 const app = Fastify();
 
-await app.register(
-  apiSensor({
-    agentUrl: process.env.API_SENSOR_AGENT_URL || 'https://collect.apiglimpse.com',
-    apiKey: process.env.API_SENSOR_KEY,
-    sampleRate: Number(process.env.API_SENSOR_SAMPLE_RATE || 1),
-  }),
-);
+await app.register(apiSensor()); // reads API_SENSOR_KEY
 ```
 
-Same env vars as Express (`API_SENSOR_AGENT_URL`, `API_SENSOR_KEY`, `API_SENSOR_SAMPLE_RATE`).
+Same settings as Express.
 
 ---
 
@@ -206,12 +187,7 @@ npm install @apiglimpse/nestjs
 
 ```ts
 @Module({
-  imports: [
-    ApiGlimpseModule.forRoot({
-      agentUrl: process.env.API_SENSOR_AGENT_URL,
-      apiKey: process.env.API_SENSOR_KEY,
-    }),
-  ],
+  imports: [ApiGlimpseModule.forRoot()], // reads API_SENSOR_KEY
 })
 export class AppModule {}
 ```

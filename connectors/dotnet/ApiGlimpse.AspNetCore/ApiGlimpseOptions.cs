@@ -8,10 +8,12 @@ public sealed class ApiGlimpseOptions
 {
     public const string SectionName = "ApiGlimpse";
 
-    /// <summary>Collector base URL (e.g. https://collect.apiglimpse.com).</summary>
-    public string AgentUrl { get; set; } = "http://localhost:8080";
+    public const string DefaultAgentUrl = "https://collect.apiglimpse.com";
 
-    /// <summary>Project API key (ask_…).</summary>
+    /// <summary>Collector base URL. Only for testing; empty means the default.</summary>
+    public string AgentUrl { get; set; } = DefaultAgentUrl;
+
+    /// <summary>Service API key (ask_…). Without one nothing is captured or sent.</summary>
     public string ApiKey { get; set; } = string.Empty;
 
     /// <summary>Optional topology caller label (API_SENSOR_SERVICE_NAME).</summary>

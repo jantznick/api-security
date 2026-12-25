@@ -57,7 +57,7 @@ class ApiGlimpse:
         from apiglimpse.flask import ApiGlimpse
 
         app = Flask(__name__)
-        ApiGlimpse(app, agent_url="http://localhost:8080", api_key="ask_…")
+        ApiGlimpse(app)  # reads API_SENSOR_KEY
     """
 
     def __init__(self, app: Any | None = None, **kwargs: Any) -> None:

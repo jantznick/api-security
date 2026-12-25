@@ -17,12 +17,10 @@ This walkthrough uses the **Express** connector. Other connectors are listed on 
 npm install @apiglimpse/middleware
 ```
 
-## 3. Set environment variables
+## 3. Set your key
 
 ```bash
-API_SENSOR_AGENT_URL=https://collect.apiglimpse.com
 API_SENSOR_KEY=ask_YOUR_PROJECT_KEY_HERE
-API_SENSOR_SAMPLE_RATE=1
 ```
 
 ## 4. Mount the middleware
@@ -34,13 +32,7 @@ import { apiSensor } from '@apiglimpse/middleware';
 const app = express();
 app.use(express.json());
 
-app.use(
-  apiSensor({
-    agentUrl: process.env.API_SENSOR_AGENT_URL || 'https://collect.apiglimpse.com',
-    apiKey: process.env.API_SENSOR_KEY || '',
-    sampleRate: Number(process.env.API_SENSOR_SAMPLE_RATE || 1),
-  }),
-);
+app.use(apiSensor()); // reads API_SENSOR_KEY
 ```
 
 Mount **after** body parsers you care about, and early enough to cover the routes you want to see.
@@ -49,6 +41,6 @@ Mount **after** body parsers you care about, and early enough to cover the route
 
 1. Hit a few of your routes
 2. Open the dashboard → your project → endpoints (method + path within a few seconds)
-3. Optional: `curl -s $API_SENSOR_AGENT_URL/health` to confirm API Glimpse is reachable
+3. Nothing there? If your app logs "API Glimpse is off", the key isn't set where the app runs
 
 Full options and CommonJS notes: [Connect your app — Express](/integrating#express).

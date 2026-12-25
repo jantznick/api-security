@@ -18,19 +18,12 @@ import { apiSensor } from '@apiglimpse/fastify';
 
 const app = Fastify();
 
-await app.register(
-  apiSensor({
-    agentUrl: process.env.API_SENSOR_AGENT_URL || 'https://collect.apiglimpse.com',
-    apiKey: process.env.API_SENSOR_KEY,
-    sampleRate: Number(process.env.API_SENSOR_SAMPLE_RATE || 1),
-  }),
-);
+await app.register(apiSensor()); // reads API_SENSOR_KEY
 ```
 
 Environment (optional — also read as defaults by the plugin):
 
 ```bash
-API_SENSOR_AGENT_URL=https://collect.apiglimpse.com
 API_SENSOR_KEY=ask_...
 API_SENSOR_SAMPLE_RATE=1
 ```

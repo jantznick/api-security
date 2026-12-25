@@ -22,7 +22,7 @@ connectors/kong/
 
 | Field | Env equivalent | Purpose |
 | --- | --- | --- |
-| `agent_url` | `API_SENSOR_AGENT_URL` | Collector base URL |
+| `agent_url` | `API_SENSOR_AGENT_URL` | Only for testing: another collector. Default `https://collect.apiglimpse.com` |
 | `api_key` | `API_SENSOR_KEY` | Service API key (`ask_…`) |
 | `service_name` | `API_SENSOR_SERVICE_NAME` | Caller / topology label |
 | `sample_rate` | `API_SENSOR_SAMPLE_RATE` | 0–1 |
@@ -35,7 +35,6 @@ After the plugin is on Kong’s `plugins` lua path (see demo):
 ```bash
 curl -s -X POST http://localhost:8001/plugins \
   --data "name=apiglimpse" \
-  --data "config.agent_url=https://collect.apiglimpse.com" \
   --data "config.api_key=ask_…" \
   --data "config.service_name=kong-gateway"
 ```
@@ -46,7 +45,6 @@ Or declarative (`kong.yml`):
 plugins:
   - name: apiglimpse
     config:
-      agent_url: https://collect.apiglimpse.com
       api_key: ask_…
       service_name: kong-gateway
       sample_rate: 1

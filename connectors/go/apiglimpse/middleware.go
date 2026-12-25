@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log"
 	"math/rand"
 	"net/http"
 	"os"
@@ -14,14 +15,24 @@ import (
 	"time"
 )
 
-// Config controls the chi/net/http middleware.
+// DefaultAgentURL is where samples go unless AgentURL or API_SENSOR_AGENT_URL says otherwise.
+const DefaultAgentURL = "https://collect.apiglimpse.com"
+
+const noKeyMessage = "API Glimpse is off: API_SENSOR_KEY is not set. Your app is not affected."
+
+var sayNoKey sync.Once
+
+// Config controls the chi/net/http middleware. Every field is optional: what is left out comes
+// from the API_SENSOR_* environment variables, then from the defaults. Only the key is needed.
 type Config struct {
-	AgentURL  string
-	APIKey    string
+	// AgentURL is only for testing.
+	AgentURL string
+	// APIKey is the service key. Without one nothing is sent.
+	APIKey string
 	// ServiceName labels this app as a topology caller (API_SENSOR_SERVICE_NAME).
 	ServiceName string
 	// SampleRate is 0–1. nil means default 1.0 (sample everything).
-	SampleRate *float64
+	SampleRate              *float64
 	FlushInterval           time.Duration
 	MaxBatchSize            int
 	MaxBufferSize           int
@@ -35,10 +46,10 @@ type Config struct {
 // ConfigFromEnv builds Config from API_SENSOR_* environment variables.
 func ConfigFromEnv() Config {
 	cfg := DefaultConfig()
-	if v := os.Getenv("API_SENSOR_AGENT_URL"); v != "" {
+	if v := strings.TrimSpace(os.Getenv("API_SENSOR_AGENT_URL")); v != "" {
 		cfg.AgentURL = v
 	}
-	if v := os.Getenv("API_SENSOR_KEY"); v != "" {
+	if v := strings.TrimSpace(os.Getenv("API_SENSOR_KEY")); v != "" {
 		cfg.APIKey = v
 	}
 	if v := os.Getenv("API_SENSOR_SERVICE_NAME"); v != "" {
@@ -56,7 +67,7 @@ func ConfigFromEnv() Config {
 func DefaultConfig() Config {
 	rate := 1.0
 	return Config{
-		AgentURL:                "http://localhost:8080",
+		AgentURL:                DefaultAgentURL,
 		APIKey:                  "",
 		SampleRate:              &rate,
 		FlushInterval:           time.Second,
@@ -84,7 +95,11 @@ type sensor struct {
 // asynchronously POSTs envelope v1 to the hosted agent. Fail-open: never
 // blocks or fails the customer request because of API Glimpse.
 func Middleware(cfg Config) func(http.Handler) http.Handler {
-	c := mergeConfig(DefaultConfig(), cfg)
+	c := mergeConfig(ConfigFromEnv(), cfg)
+	if c.APIKey == "" {
+		sayNoKey.Do(func() { log.Print(noKeyMessage) })
+		return func(next http.Handler) http.Handler { return next }
+	}
 
 	rate := 1.0
 	if c.SampleRate != nil {
@@ -130,11 +145,11 @@ func Middleware(cfg Config) func(http.Handler) http.Handler {
 }
 
 func mergeConfig(base, over Config) Config {
-	if over.AgentURL != "" {
-		base.AgentURL = over.AgentURL
+	if v := strings.TrimSpace(over.AgentURL); v != "" {
+		base.AgentURL = v
 	}
-	if over.APIKey != "" {
-		base.APIKey = over.APIKey
+	if v := strings.TrimSpace(over.APIKey); v != "" {
+		base.APIKey = v
 	}
 	if over.ServiceName != "" {
 		base.ServiceName = over.ServiceName

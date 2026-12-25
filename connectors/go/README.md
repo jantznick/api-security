@@ -22,7 +22,6 @@ package main
 
 import (
   "net/http"
-  "os"
 
   "github.com/go-chi/chi/v5"
   "github.com/jantznick/api-security/connectors/go/apiglimpse"
@@ -30,10 +29,7 @@ import (
 
 func main() {
   r := chi.NewRouter()
-  r.Use(apiglimpse.Middleware(apiglimpse.Config{
-    AgentURL: os.Getenv("API_SENSOR_AGENT_URL"),
-    APIKey:   os.Getenv("API_SENSOR_KEY"),
-  }))
+  r.Use(apiglimpse.Middleware(apiglimpse.Config{}))
 
   r.Get("/health", func(w http.ResponseWriter, _ *http.Request) {
     w.Write([]byte(`{"ok":true}`))
@@ -42,17 +38,13 @@ func main() {
 }
 ```
 
-Or load env defaults:
-
-```go
-r.Use(apiglimpse.Middleware(apiglimpse.ConfigFromEnv()))
-```
+It reads `API_SENSOR_KEY`. Fields set in `Config` win over the environment.
 
 ## Environment
 
 | Variable | Purpose |
 | --- | --- |
-| `API_SENSOR_AGENT_URL` | Collector base URL (e.g. `https://collect.apiglimpse.com`) |
+| `API_SENSOR_AGENT_URL` | Only for testing: another collector. Default `https://collect.apiglimpse.com` |
 | `API_SENSOR_KEY` | Project API key (`ask_…`) |
 | `API_SENSOR_SAMPLE_RATE` | Optional `0`–`1` (default `1`) |
 

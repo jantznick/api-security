@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import random
 from typing import Any
 
 DEFAULTS = {
-    "agent_url": "http://localhost:8080",
+    "agent_url": "https://collect.apiglimpse.com",
     "api_key": "",
     "sample_rate": 1.0,
     "flush_interval_ms": 1000,
@@ -20,6 +21,17 @@ DEFAULTS = {
 }
 
 MAX_RESPONSE_CAPTURE_BYTES = 64 * 1024
+
+
+NO_KEY_MESSAGE = (
+    "API Glimpse is off: API_SENSOR_KEY is not set. Your app is not affected."
+)
+_log = logging.getLogger("apiglimpse")
+_said_no_key = False
+
+
+def _text(value: Any) -> str:
+    return str(value or "").strip()
 
 
 def env_float(name: str, default: float) -> float:
@@ -115,15 +127,25 @@ def resolve_sensor_config(
     circuit_failure_threshold: int | None = None,
     circuit_open_ms: int | None = None,
 ) -> dict[str, Any]:
-    """Merge constructor kwargs with ``API_SENSOR_*`` env and package defaults."""
-    env_agent = os.environ.get("API_SENSOR_AGENT_URL") or DEFAULTS["agent_url"]
-    env_key = os.environ.get("API_SENSOR_KEY") or DEFAULTS["api_key"]
+    """Merge constructor kwargs with ``API_SENSOR_*`` env and package defaults.
+
+    Only the key is needed. Empty values count as not set. Without a key the sample rate is 0,
+    so nothing is captured or sent, and that is logged once.
+    """
+    global _said_no_key
+    url = _text(agent_url) or _text(os.environ.get("API_SENSOR_AGENT_URL")) or DEFAULTS["agent_url"]
+    key = _text(api_key) or _text(os.environ.get("API_SENSOR_KEY"))
+    if not key:
+        sample_rate = 0.0
+        if not _said_no_key:
+            _said_no_key = True
+            _log.warning(NO_KEY_MESSAGE)
     env_rate = env_float("API_SENSOR_SAMPLE_RATE", DEFAULTS["sample_rate"])
     env_svc = os.environ.get("API_SENSOR_SERVICE_NAME") or ""
 
     return {
-        "agent_url": (agent_url if agent_url is not None else env_agent).rstrip("/"),
-        "api_key": api_key if api_key is not None else env_key,
+        "agent_url": url.rstrip("/"),
+        "api_key": key,
         "sample_rate": sample_rate if sample_rate is not None else env_rate,
         "service_name": service_name if service_name is not None else env_svc,
         "flush_interval_ms": (

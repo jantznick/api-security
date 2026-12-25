@@ -31,10 +31,7 @@ const kRegistered = Symbol.for('apiglimpse.nestjs.registered');
  * ```ts
  * @Module({
  *   imports: [
- *     ApiGlimpseModule.forRoot({
- *       agentUrl: process.env.API_SENSOR_AGENT_URL,
- *       apiKey: process.env.API_SENSOR_KEY,
- *     }),
+ *     ApiGlimpseModule.forRoot(), // reads API_SENSOR_KEY
  *   ],
  * })
  * export class AppModule {}

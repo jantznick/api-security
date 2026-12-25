@@ -7,8 +7,11 @@ local _M = {}
 local cjson = require "cjson.safe"
 local redaction = require "redaction"
 
+local DEFAULT_AGENT_URL = "https://collect.apiglimpse.com"
+local NO_KEY_MESSAGE = "API Glimpse is off: API_SENSOR_KEY is not set. Your app is not affected."
+
 local cfg = {
-  agent_url = "http://127.0.0.1:8080",
+  agent_url = DEFAULT_AGENT_URL,
   api_key = "",
   service_name = "nginx-gateway",
   sample_rate = 1.0,
@@ -49,6 +52,9 @@ local function getenv_num(name, default)
 end
 
 local function should_sample()
+  if cfg.api_key == "" then
+    return false
+  end
   if cfg.sample_rate >= 1 then
     return true
   end
@@ -166,7 +172,7 @@ local function flush(premature)
     local httpc = http.new()
     httpc:set_timeout(cfg.request_timeout_ms)
 
-    local url = cfg.agent_url:gsub("/$", "") .. "/v1/samples"
+    local url = cfg.agent_url:gsub("/+$", "") .. "/v1/samples"
     local body = cjson.encode({
       version = 1,
       apiKey = cfg.api_key,
@@ -207,15 +213,12 @@ local function flush(premature)
   end
 end
 
+local function text(v)
+  v = v and tostring(v):match("^%s*(.-)%s*$")
+  return v ~= "" and v or nil
+end
+
 local function read_env_defaults()
-  local agent = os.getenv("API_SENSOR_AGENT_URL")
-  if agent and agent ~= "" then
-    cfg.agent_url = agent
-  end
-  local key = os.getenv("API_SENSOR_KEY")
-  if key and key ~= "" then
-    cfg.api_key = key
-  end
   local svc = os.getenv("API_SENSOR_SERVICE_NAME")
   if svc and svc ~= "" then
     cfg.service_name = svc
@@ -234,12 +237,10 @@ function _M.init(opts)
   end
 
   -- Map alternate option names from docs / env-shaped configs
-  if opts.agentUrl then
-    cfg.agent_url = opts.agentUrl
-  end
-  if opts.apiKey then
-    cfg.api_key = opts.apiKey
-  end
+  -- Empty values count as not set: the environment, then the default.
+  cfg.agent_url = text(opts.agentUrl) or text(opts.agent_url)
+    or text(os.getenv("API_SENSOR_AGENT_URL")) or DEFAULT_AGENT_URL
+  cfg.api_key = text(opts.apiKey) or text(opts.api_key) or text(os.getenv("API_SENSOR_KEY")) or ""
   if opts.serviceName then
     cfg.service_name = opts.serviceName
   end
@@ -254,6 +255,14 @@ function _M.init(opts)
   end
   if opts.maxBodyBytes then
     cfg.max_body_bytes = opts.maxBodyBytes
+  end
+
+  if cfg.api_key == "" then
+    -- Each worker runs this; one of them says it.
+    if not ngx.worker or ngx.worker.id() == 0 then
+      ngx.log(ngx.WARN, "[apiglimpse] ", NO_KEY_MESSAGE)
+    end
+    return
   end
 
   local every = math.max(0.2, (cfg.flush_interval_ms or 1000) / 1000)

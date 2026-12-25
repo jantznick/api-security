@@ -87,7 +87,6 @@ npm install @apiglimpse/fastify      # Fastify
 ```
 
 ```bash
-API_SENSOR_AGENT_URL=https://collect.apiglimpse.com
 API_SENSOR_KEY=ask_…
 ```
 
@@ -174,14 +173,10 @@ from fastapi import FastAPI
 from apiglimpse import ApiGlimpseMiddleware
 
 app = FastAPI()
-app.add_middleware(
-    ApiGlimpseMiddleware,
-    agent_url="https://collect.apiglimpse.com",
-    api_key="ask_…",
-)
+app.add_middleware(ApiGlimpseMiddleware)
 ```
 
-Env vars are the same as Node: `API_SENSOR_AGENT_URL`, `API_SENSOR_KEY`, optional `API_SENSOR_SAMPLE_RATE`.
+Env vars are the same as Node: `API_SENSOR_KEY`, optional `API_SENSOR_SAMPLE_RATE`.
 
 ### Later releases
 
@@ -252,13 +247,10 @@ go get github.com/jantznick/api-security/connectors/go/apiglimpse@v0.1.0
 ```go
 import "github.com/jantznick/api-security/connectors/go/apiglimpse"
 
-r.Use(apiglimpse.Middleware(apiglimpse.Config{
-  AgentURL: "https://collect.apiglimpse.com",
-  APIKey:   os.Getenv("API_SENSOR_KEY"),
-}))
+r.Use(apiglimpse.Middleware(apiglimpse.Config{}))
 ```
 
-Same env vars: `API_SENSOR_AGENT_URL`, `API_SENSOR_KEY`, `API_SENSOR_SAMPLE_RATE`.
+Same env vars: `API_SENSOR_KEY`, `API_SENSOR_SAMPLE_RATE`.
 
 ### Local monorepo / demo
 
@@ -295,7 +287,6 @@ After the package is on its registry:
 3. Set:
 
 ```bash
-API_SENSOR_AGENT_URL=https://collect.apiglimpse.com
 API_SENSOR_KEY=ask_…
 ```
 

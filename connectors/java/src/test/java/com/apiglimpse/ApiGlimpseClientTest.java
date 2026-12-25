@@ -46,6 +46,7 @@ class ApiGlimpseClientTest {
   @Test
   void circuitOpensAfterConsecutiveFailures() {
     ApiGlimpseProperties props = new ApiGlimpseProperties();
+    props.setApiKey("ask_test");
     props.setCircuitFailureThreshold(2);
     props.setCircuitOpenMs(60_000);
     props.setMaxBatchSize(50); // avoid enqueue auto-flush race

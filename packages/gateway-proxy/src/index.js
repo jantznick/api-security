@@ -53,11 +53,8 @@ export function createGatewayProxy(options = {}) {
   );
 
   const sampler = createSampler({
-    agentUrl:
-      options.agentUrl ||
-      process.env.API_SENSOR_AGENT_URL ||
-      DEFAULTS.agentUrl,
-    apiKey: options.apiKey || process.env.API_SENSOR_KEY || DEFAULTS.apiKey,
+    agentUrl: options.agentUrl,
+    apiKey: options.apiKey,
     sampleRate:
       options.sampleRate != null
         ? Number(options.sampleRate)
@@ -326,6 +323,7 @@ export function createGatewayProxy(options = {}) {
           host: listenHost,
           upstream: upstreamUrl.href,
           agentUrl: sampler.cfg.agentUrl,
+          sampling: sampler.cfg.enabled,
         });
       });
     });

@@ -59,7 +59,6 @@ Every endpoint row is scoped to a **service** (one API you install a connector o
 ## Customer config
 
 ```bash
-API_SENSOR_AGENT_URL=https://collect.apiglimpse.com
 API_SENSOR_KEY=ask_xxx
 ```
 

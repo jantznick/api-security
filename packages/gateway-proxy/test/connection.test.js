@@ -1,0 +1,45 @@
+/** The shared rule for the address and the key: packages/shared/fixtures/connection.json. */
+import { it } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createSampler } from '../src/index.js';
+
+async function oneRequest(options) {
+  createSampler(options).enqueue({ method: 'GET', path: '/x', statusCode: 200, latencyMs: 1, requestHeaders: {}, responseHeaders: {} });
+}
+
+const rule = JSON.parse(readFileSync(new URL('../../shared/fixtures/connection.json', import.meta.url), 'utf8'));
+
+it('sends to the right address, or stays quiet without a key', async () => {
+  const realFetch = globalThis.fetch;
+  const realWarn = console.warn;
+  const warnings = [];
+  let sent = [];
+  // Nothing in this test may reach the network.
+  globalThis.fetch = (async (url, init) => {
+    sent.push({ url: String(url), key: init?.headers?.['X-API-Key'] });
+    return new Response('{}', { status: 202 });
+  });
+  console.warn = (m) => void warnings.push(String(m));
+  try {
+    for (const c of rule.cases) {
+      for (const [name, value] of [['API_SENSOR_AGENT_URL', c.env.agentUrl], ['API_SENSOR_KEY', c.env.apiKey]]) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+      sent = [];
+      await oneRequest({ ...c.options, maxBatchSize: 1 });
+      await new Promise((r) => setTimeout(r, 20));
+      const samples = sent.filter((s) => s.url.endsWith('/v1/samples'));
+      assert.deepEqual(samples.map((s) => s.url), c.sendsTo ? [c.sendsTo] : [], c.name);
+      if (c.sendsTo) assert.equal(samples[0].key, 'ask_test', c.name);
+      else assert.equal(sent.length, 0, c.name);
+    }
+    assert.deepEqual(warnings, [rule.noKeyMessage], 'one line about the missing key');
+  } finally {
+    globalThis.fetch = realFetch;
+    console.warn = realWarn;
+    delete process.env.API_SENSOR_AGENT_URL;
+    delete process.env.API_SENSOR_KEY;
+  }
+});

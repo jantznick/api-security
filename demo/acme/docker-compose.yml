@@ -7,7 +7,7 @@ services:
       - "4010:4010"
     environment:
       PORT: "4010"
-      API_SENSOR_AGENT_URL: ${API_SENSOR_AGENT_URL:-https://collect.apiglimpse.com}
+      API_SENSOR_AGENT_URL: ${API_SENSOR_AGENT_URL:?say which collector gets the demo traffic}
       API_SENSOR_KEY: ${API_SENSOR_KEY_WEB:-ask_web_storefront_replace_me}
       API_SENSOR_SERVICE_NAME: web-storefront
       STOREFRONT_API_URL: http://storefront-api:4011
@@ -24,7 +24,7 @@ services:
       - "4011:4011"
     environment:
       PORT: "4011"
-      API_SENSOR_AGENT_URL: ${API_SENSOR_AGENT_URL:-https://collect.apiglimpse.com}
+      API_SENSOR_AGENT_URL: ${API_SENSOR_AGENT_URL:?say which collector gets the demo traffic}
       API_SENSOR_KEY: ${API_SENSOR_KEY_STOREFRONT:-ask_storefront_replace_me}
       API_SENSOR_SERVICE_NAME: storefront-api
       COMMERCE_URL: http://commerce-api:4012
@@ -39,7 +39,7 @@ services:
       dockerfile: demo/acme/commerce-api/Dockerfile
     environment:
       PORT: "4012"
-      API_SENSOR_AGENT_URL: ${API_SENSOR_AGENT_URL:-https://collect.apiglimpse.com}
+      API_SENSOR_AGENT_URL: ${API_SENSOR_AGENT_URL:?say which collector gets the demo traffic}
       API_SENSOR_KEY: ${API_SENSOR_KEY_COMMERCE:-ask_commerce_replace_me}
       API_SENSOR_SERVICE_NAME: commerce-api
       FULFILLMENT_URL: http://fulfillment-api:4013
@@ -54,7 +54,7 @@ services:
       dockerfile: demo/acme/fulfillment-api/Dockerfile
     environment:
       PORT: "4013"
-      API_SENSOR_AGENT_URL: ${API_SENSOR_AGENT_URL:-https://collect.apiglimpse.com}
+      API_SENSOR_AGENT_URL: ${API_SENSOR_AGENT_URL:?say which collector gets the demo traffic}
       API_SENSOR_KEY: ${API_SENSOR_KEY_FULFILLMENT:-ask_fulfillment_replace_me}
       API_SENSOR_SERVICE_NAME: fulfillment-api
       LEDGER_URL: http://ledger-api:4014
@@ -69,7 +69,7 @@ services:
       dockerfile: demo/acme/ledger-api/Dockerfile
     environment:
       PORT: "4014"
-      API_SENSOR_AGENT_URL: ${API_SENSOR_AGENT_URL:-https://collect.apiglimpse.com}
+      API_SENSOR_AGENT_URL: ${API_SENSOR_AGENT_URL:?say which collector gets the demo traffic}
       API_SENSOR_KEY: ${API_SENSOR_KEY_LEDGER:-ask_ledger_replace_me}
       API_SENSOR_SERVICE_NAME: ledger-api
     networks:

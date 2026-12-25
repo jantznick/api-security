@@ -42,7 +42,6 @@ app.Run();
 ```json
 {
   "ApiGlimpse": {
-    "AgentUrl": "https://collect.apiglimpse.com",
     "ApiKey": "ask_…",
     "ServiceName": "orders-api",
     "SampleRate": 1.0
@@ -60,7 +59,7 @@ builder.Services.AddApiGlimpse(ApiGlimpseOptions.FromEnvironment());
 
 | Variable | Purpose |
 | --- | --- |
-| `API_SENSOR_AGENT_URL` | Collector base URL (e.g. `https://collect.apiglimpse.com`) |
+| `API_SENSOR_AGENT_URL` | Only for testing: another collector. Default `https://collect.apiglimpse.com` |
 | `API_SENSOR_KEY` | Project API key (`ask_…`) |
 | `API_SENSOR_SAMPLE_RATE` | Optional `0`–`1` (default `1`) |
 | `API_SENSOR_SERVICE_NAME` | Optional topology caller label |

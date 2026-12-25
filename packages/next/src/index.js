@@ -1,8 +1,6 @@
-import { createEnvelope, createSample, resolveCallerHints } from '@apiglimpse/shared';
+import { createEnvelope, createSample, resolveCallerHints, resolveConnection } from '@apiglimpse/shared';
 
 const DEFAULTS = {
-  agentUrl: 'http://localhost:8080',
-  apiKey: '',
   sampleRate: 1.0,
   flushIntervalMs: 1000,
   maxBatchSize: 50,
@@ -47,8 +45,6 @@ function utf8ByteLength(text) {
  */
 function resolveEnvDefaults() {
   return {
-    agentUrl: process.env.API_SENSOR_AGENT_URL || DEFAULTS.agentUrl,
-    apiKey: process.env.API_SENSOR_KEY || DEFAULTS.apiKey,
     sampleRate:
       process.env.API_SENSOR_SAMPLE_RATE != null
         ? Number(process.env.API_SENSOR_SAMPLE_RATE)
@@ -174,6 +170,10 @@ export function createApiSensor(options = {}) {
     ...DEFAULTS,
     ...resolveEnvDefaults(),
     ...options,
+    ...resolveConnection(options, {
+      agentUrl: process.env.API_SENSOR_AGENT_URL,
+      apiKey: process.env.API_SENSOR_KEY,
+    }),
   };
 
   const buffer = [];
@@ -183,6 +183,7 @@ export function createApiSensor(options = {}) {
   let interval = null;
 
   function shouldSample() {
+    if (!cfg.enabled) return false;
     if (cfg.sampleRate >= 1) return true;
     if (cfg.sampleRate <= 0) return false;
     return Math.random() < cfg.sampleRate;
@@ -216,11 +217,11 @@ export function createApiSensor(options = {}) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), cfg.requestTimeoutMs);
 
-      const res = await fetch(`${cfg.agentUrl.replace(/\/$/, '')}/v1/samples`, {
+      const res = await fetch(`${cfg.agentUrl}/v1/samples`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-API-Key': cfg.apiKey || '',
+          'X-API-Key': cfg.apiKey,
         },
         body: JSON.stringify(envelope),
         signal: controller.signal,
@@ -355,6 +356,7 @@ export function createApiSensor(options = {}) {
     if (typeof handler !== 'function') {
       throw new TypeError('@apiglimpse/next wrap() expects a function');
     }
+    if (!cfg.enabled) return handler;
 
     const wrapped = async function apiglimpseWrappedHandler(request, context) {
       const startMs = Date.now();
@@ -443,6 +445,7 @@ export function createApiSensor(options = {}) {
     if (typeof handler !== 'function') {
       throw new TypeError('@apiglimpse/next wrapMiddleware() expects a function');
     }
+    if (!cfg.enabled) return handler;
 
     return async function apiglimpseMiddleware(request, event) {
       const startMs = Date.now();

@@ -10,6 +10,13 @@ local ApiglimpseHandler = {
   VERSION = "0.1.0",
 }
 
+local DEFAULT_AGENT_URL = "https://collect.apiglimpse.com"
+
+local function text(v)
+  v = v and tostring(v):match("^%s*(.-)%s*$")
+  return v ~= "" and v or nil
+end
+
 -- Shared worker state (one plugin config typically).
 local state = {
   conf = nil,
@@ -18,6 +25,7 @@ local state = {
   consecutive_failures = 0,
   circuit_open_until = 0,
   timer_started = false,
+  said_no_key = false,
 }
 
 local function now_ms()
@@ -145,7 +153,7 @@ local function flush(premature)
     local httpc = http.new()
     httpc:set_timeout(conf.request_timeout_ms or 2000)
 
-    local url = tostring(conf.agent_url or ""):gsub("/$", "") .. "/v1/samples"
+    local url = (text(conf.agent_url) or DEFAULT_AGENT_URL):gsub("/+$", "") .. "/v1/samples"
     local body = cjson.encode({
       version = 1,
       apiKey = conf.api_key,
@@ -215,6 +223,13 @@ function ApiglimpseHandler:init_worker()
 end
 
 function ApiglimpseHandler:log(conf)
+  if not text(conf.api_key) then
+    if not state.said_no_key then
+      state.said_no_key = true
+      kong.log.warn("[apiglimpse] API Glimpse is off: the plugin has no api_key. Your app is not affected.")
+    end
+    return
+  end
   local ok, err = pcall(function()
     state.conf = conf
     ensure_timer(conf)
@@ -308,6 +323,7 @@ function ApiglimpseHandler._reset_for_tests()
   state.consecutive_failures = 0
   state.circuit_open_until = 0
   state.timer_started = false
+  state.said_no_key = false
   state.conf = nil
 end
 

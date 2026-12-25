@@ -24,7 +24,7 @@ at 64 KiB); method / path / status always ship.
 
 | Variable | Purpose |
 | --- | --- |
-| `API_SENSOR_AGENT_URL` | Collector base URL (e.g. `https://collect.apiglimpse.com`) |
+| `API_SENSOR_AGENT_URL` | Only for testing: another collector. Default `https://collect.apiglimpse.com` |
 | `API_SENSOR_KEY` | Service API key (`ask_…`) |
 | `API_SENSOR_SERVICE_NAME` | Caller label for this gateway (topology edges) |
 | `API_SENSOR_SAMPLE_RATE` | Optional `0`–`1` (default `1`) |
