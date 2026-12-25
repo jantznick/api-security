@@ -8,6 +8,7 @@ import Button from '../components/Button';
 import Card from '../components/Card';
 import EmptyState from '../components/EmptyState';
 import PageHeader from '../components/PageHeader';
+import { useSyncActiveOrg } from '../hooks/useActiveOrg';
 import { COLLECT_URL, SHOW_COLLECT_URL, integratingDocsUrl } from '../lib/urls';
 import { describeGroup, groupEvents } from '../lib/groupEvents';
 
@@ -86,6 +87,7 @@ export default function Inventory() {
   const [exportingEvidence, setExportingEvidence] = useState(false);
 
   const basePath = `/projects/${projectId}/services/${serviceId}`;
+  useSyncActiveOrg(service?.organizationId);
   const eventGroups = useMemo(() => groupEvents(events), [events]);
 
   const riskByEndpointId = useMemo(() => {
@@ -604,7 +606,7 @@ export default function Inventory() {
                         (Array.isArray(ep.authModes) ? ep.authModes : []).map((m) => (
                           <span
                             key={m}
-                            className={`rounded px-1.5 py-0.5 text-xs ${severityClass(m === 'none' ? 'low' : 'medium')}`}
+                            className={`rounded px-1.5 py-0.5 text-xs ${severityClass(m === 'none' ? 'medium' : 'low')}`}
                           >
                             {m}
                           </span>

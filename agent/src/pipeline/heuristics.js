@@ -66,7 +66,8 @@ export function detectSensitiveFields(shape, prefix = 'body') {
     for (const [key, child] of Object.entries(shape.properties)) {
       const path = `${prefix}.${key}`;
       for (const rule of NAME_RULES) {
-        if (rule.re.test(key)) {
+        // hasPassword: true says something about a password, but isn't one.
+        if (child?.type !== 'boolean' && rule.re.test(key)) {
           signals.push({
             type: 'sensitive_field',
             fieldPath: path,

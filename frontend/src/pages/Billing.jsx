@@ -178,9 +178,7 @@ export default function Billing() {
 
   const usageLabel =
     me && me.endpointsUsed != null
-      ? me.limitScope === 'per_project'
-        ? `${me.endpointsUsed} endpoints across projects (cap ${formatLimit(me.endpointLimit)} per project)`
-        : `${me.endpointsUsed} / ${formatLimit(me.endpointLimit)} endpoints`
+      ? `${me.endpointsUsed} endpoints in all, up to ${formatLimit(me.endpointLimit)} per service`
       : null;
 
   return (
@@ -262,13 +260,13 @@ export default function Billing() {
               </div>
             ) : me.endpointLimit != null ? (
               <div>
-                <dt className="font-medium text-ink-500">Endpoint limit (per project)</dt>
+                <dt className="font-medium text-ink-500">Endpoint limit (per service)</dt>
                 <dd className="mt-1 text-ink-900">{formatLimit(me.endpointLimit)}</dd>
               </div>
             ) : null}
             {me.projects.length > 0 ? (
               <div>
-                <dt className="font-medium text-ink-500">Projects</dt>
+                <dt className="font-medium text-ink-500">Services</dt>
                 <dd className="mt-2 space-y-1">
                   {me.projects.map((p) => (
                     <div key={p.id} className="flex flex-wrap gap-x-3 text-ink-700">
@@ -317,16 +315,12 @@ export default function Billing() {
             </Button>
           </div>
           <p className="mt-4 text-xs text-ink-500">
-            Upgrade opens Stripe Checkout for self-serve plans that have a Stripe
-            Price connected. Enterprise / contact-sales plans use Contact sales
-            below. Manage opens the customer portal. Plan catalog edits change
-            future assignments only — your org keeps snapshotted endpoint and
-            seat limits from when the plan was assigned.
+            Payments are handled by Stripe. If a plan changes later, you keep the
+            limits you signed up with.
           </p>
           {!plans.some((p) => p.hasStripePrice && !p.contactSales) ? (
             <p className="mt-2 text-xs text-ink-500">
-              Self-serve Checkout is not enabled for any catalog plan yet
-              (missing Stripe Price IDs). You can still use Free and Contact
+              Paid plans can't be bought online yet. You can use Free, or contact
               sales.
             </p>
           ) : null}

@@ -152,7 +152,7 @@ export default function Usage() {
                 <dt className="text-sm font-medium text-ink-500">Endpoint cap</dt>
                 <dd className="mt-1 text-ink-900">
                   {formatLimit(data.plan?.endpointLimit)}
-                  {data.limitScope === 'per_project' ? (
+                  {data.limitScope === 'per_service' ? (
                     <span className="text-ink-500"> per service</span>
                   ) : null}
                 </dd>
@@ -180,10 +180,9 @@ export default function Usage() {
             </h2>
             <p className="mt-1 text-sm text-ink-500">
               Inventory endpoints used vs plan cap
-              {data.limitScope === 'per_project'
+              {data.limitScope === 'per_service'
                 ? ' (limit applies per service)'
-                : ''}
-              . Today each project is one service.
+                : ''}.
             </p>
 
             {nearOrAt.length > 0 ? (
@@ -298,9 +297,6 @@ export default function Usage() {
                 <dd className="mt-1 font-display text-xl font-bold tabular-nums text-ink-900">
                   {data.totals?.projects ?? 0}
                 </dd>
-                <p className="mt-1 text-xs text-ink-500">
-                  Parent projects after hierarchy ships; 0 for now.
-                </p>
               </div>
             </dl>
           </section>
@@ -309,15 +305,14 @@ export default function Usage() {
           <section>
             <h2 className="font-display text-lg font-bold text-ink-900">Seats</h2>
             <p className="mt-1 text-sm text-ink-500">
-              Team members on this workspace. Free includes the owner (limit 3).
-              Invites land in a later release.
+              People in your personal workspace, you included.
             </p>
             <p className="mt-4 font-display text-2xl font-bold tabular-nums text-ink-900">
               {seatsLabel || '—'}
             </p>
             <p className="mt-1 text-sm text-ink-600">
               {seatsLimit == null
-                ? 'No seat cap on this plan yet.'
+                ? 'No seat limit on this plan.'
                 : `You are using ${seatsUsed} of ${seatsLimit} seats.`}
             </p>
           </section>

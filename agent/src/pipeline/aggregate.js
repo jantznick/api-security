@@ -46,7 +46,10 @@ export class InventoryAggregator {
     const status = String(sample.statusCode || 0);
     ep.statusCodes[status] = (ep.statusCodes[status] || 0) + 1;
 
-    if (sample.authObserved) {
+    // Turned away for not being signed in: that shows the check works, not that it is missing.
+    const refused =
+      (sample.authObserved || 'none') === 'none' && (status === '401' || status === '403');
+    if (sample.authObserved && !refused) {
       ep.authModes.add(sample.authObserved);
     }
 
@@ -69,7 +72,7 @@ export class InventoryAggregator {
       ep.signals.push(...detectSensitiveFields(sample.response.bodyShape, 'response.body'));
     }
 
-    ep.signals.push(...detectAuthSignals(sample));
+    if (!refused) ep.signals.push(...detectAuthSignals(sample));
     ep.signals = dedupe(ep.signals);
 
     // SF3 — only record edges when caller has an explicit service identity

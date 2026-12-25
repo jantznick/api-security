@@ -34,6 +34,17 @@ const useActiveOrgStore = create((set) => ({
 }));
 
 /**
+ * A link can open something in another of your organizations: the header follows it.
+ * Runs when the page's organization is known, so the switcher still works afterwards.
+ */
+export function useSyncActiveOrg(orgId) {
+  const setActiveOrgId = useActiveOrgStore((s) => s.setActiveOrgId);
+  useEffect(() => {
+    if (orgId) setActiveOrgId(orgId);
+  }, [orgId, setActiveOrgId]);
+}
+
+/**
  * Light S6 org context: active org in localStorage + Zustand (shared) + header switcher.
  */
 export function useActiveOrg() {

@@ -65,6 +65,8 @@ jobs:
       - run: npx prisma generate && npx prisma migrate deploy
       - run: npm run test:access
       - run: npm run test:billing
+      - working-directory: ingest
+        run: npm ci && npm run test:db
 
   # Connectors in other languages. Each tests against the fixtures in packages/shared.
   connectors:

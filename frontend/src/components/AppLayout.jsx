@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { authAPI } from '../api/api';
 import useAuthStore from '../store/authStore';
 import { useActiveOrg } from '../hooks/useActiveOrg';
@@ -18,6 +18,8 @@ const navLinkClass = ({ isActive }) =>
 export default function AppLayout({ children }) {
   const { user, logout } = useAuthStore();
   const { orgs, activeOrgId, setActiveOrgId } = useActiveOrg();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
   const [showCreateOrg, setShowCreateOrg] = useState(false);
   const membersPath = activeOrgId ? `/orgs/${activeOrgId}/members` : '/account';
   const teamPath = membersPath;
@@ -38,6 +40,8 @@ export default function AppLayout({ children }) {
       return;
     }
     setActiveOrgId(value);
+    // Pages about one project or organization belong to the one we just left.
+    if (/^\/(projects|orgs)\/./.test(pathname)) navigate('/projects');
   };
 
   return (

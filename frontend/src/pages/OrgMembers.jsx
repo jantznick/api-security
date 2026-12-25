@@ -7,6 +7,7 @@ import Button from '../components/Button';
 import Card from '../components/Card';
 import FormField, { inputClassName } from '../components/FormField';
 import PageHeader from '../components/PageHeader';
+import { useSyncActiveOrg } from '../hooks/useActiveOrg';
 import useAuthStore from '../store/authStore';
 import { useConfirm } from '../context/ConfirmContext';
 
@@ -119,6 +120,7 @@ function RoleEditor({
 
 export default function OrgMembers() {
   const { orgId } = useParams();
+  useSyncActiveOrg(orgId);
   const { user } = useAuthStore();
   const confirm = useConfirm();
   const [loading, setLoading] = useState(true);

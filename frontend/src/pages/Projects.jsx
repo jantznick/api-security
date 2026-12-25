@@ -173,7 +173,7 @@ function ServiceRows({ rows, showProjectColumn }) {
 }
 
 export default function Projects() {
-  const { activeOrgId, activeOrg } = useActiveOrg();
+  const { activeOrgId, activeOrg, setActiveOrgId } = useActiveOrg();
   const [searchParams, setSearchParams] = useSearchParams();
   const [projects, setProjects] = useState([]);
   const [name, setName] = useState('');
@@ -190,11 +190,15 @@ export default function Projects() {
   const selectedParam = searchParams.get('project');
   const viewAllServices = selectedParam === VIEW_ALL;
 
-  const load = async () => {
+  const load = async (linkedProject) => {
     setLoading(true);
     try {
       const data = await projectsAPI.list();
-      setProjects(data.projects || []);
+      const list = data.projects || [];
+      // A link to a project in another of your organizations switches to that one.
+      const linked = list.find((p) => p.id === linkedProject);
+      if (linked) setActiveOrgId(linked.organizationId);
+      setProjects(list);
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -203,7 +207,9 @@ export default function Projects() {
   };
 
   useEffect(() => {
-    load();
+    load(selectedParam);
+    // Only the link the page was opened with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /** Always filter by active org when known (fixes stale list after org switch). */
@@ -229,12 +235,12 @@ export default function Projects() {
 
   /** Drop invalid ?project= when org changes or project disappears. */
   useEffect(() => {
-    if (!selectedParam || viewAllServices) return;
+    if (loading || !selectedParam || viewAllServices) return;
     const stillValid = visibleProjects.some((p) => p.id === selectedParam);
     if (!stillValid) {
       setSearchParams({}, { replace: true });
     }
-  }, [selectedParam, viewAllServices, visibleProjects, setSearchParams]);
+  }, [loading, selectedParam, viewAllServices, visibleProjects, setSearchParams]);
 
   const targetProjectId =
     selectedProjectId || createServiceProjectId || visibleProjects[0]?.id || '';
