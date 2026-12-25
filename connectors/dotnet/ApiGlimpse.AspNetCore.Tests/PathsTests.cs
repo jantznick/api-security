@@ -77,7 +77,7 @@ public class PathsTests
     }
 
     [Fact]
-    public void OnlyLabelsInASafeFormatAreSent()
+    public void OfWhatACallerCanWriteOnlyLabelsOnAListAreSent()
     {
         var labels = Shared("labels.json");
         IoSide Request(string name, string value) =>
@@ -90,8 +90,15 @@ public class PathsTests
             }
         }
 
-        Check("serviceNames", value => (string?)EnvelopeFactory.ResolveCaller(
-            new Dictionary<string, string> { ["X-Service-Name"] = value }, null)["serviceName"]);
+        foreach (var (list, ours) in new[] { ("methods", Words.Methods), ("contentTypeList", Words.ContentTypes), ("headerWords", Words.Header) })
+        {
+            Assert.Equal(labels.GetProperty(list).GetString(), string.Join(' ', ours.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
+        }
+        Check("methodCases", value => EnvelopeFactory.CreateSample(new SampleInput { Method = value }).Method);
+        string? Caller(string value, string? callers) => (string?)EnvelopeFactory.ResolveCaller(
+            new Dictionary<string, string> { ["X-Service-Name"] = value, ["X-Client-Name"] = "checkout" }, null, callers)["serviceName"];
+        Check("serviceNames", value => Caller(value, labels.GetProperty("callers").GetString()));
+        Assert.Null(Caller("checkout", null));
         Check("contentTypes", value => Request("Content-Type", value).ContentType);
         Check("contentTypes", value => Request("Content-Type", value).Headers.GetValueOrDefault("content-type"));
         Check("headerNames", value => Request(value, "1").HeaderNames.SingleOrDefault());

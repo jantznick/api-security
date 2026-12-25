@@ -19,6 +19,9 @@ public sealed class ApiGlimpseOptions
     /// <summary>Optional topology caller label (API_SENSOR_SERVICE_NAME).</summary>
     public string? ServiceName { get; set; }
 
+    /// <summary>Names your other services send in X-Service-Name, "web,billing-api" (API_SENSOR_CALLERS). Others are not sent.</summary>
+    public string? Callers { get; set; }
+
     /// <summary>Sample rate 0–1 (default 1.0).</summary>
     public double SampleRate { get; set; } = 1.0;
 
@@ -45,6 +48,9 @@ public sealed class ApiGlimpseOptions
         var svc = Environment.GetEnvironmentVariable("API_SENSOR_SERVICE_NAME");
         if (!string.IsNullOrWhiteSpace(svc)) cfg.ServiceName = svc;
 
+        var callers = Environment.GetEnvironmentVariable("API_SENSOR_CALLERS");
+        if (!string.IsNullOrWhiteSpace(callers)) cfg.Callers = callers;
+
         var rate = Environment.GetEnvironmentVariable("API_SENSOR_SAMPLE_RATE");
         if (!string.IsNullOrWhiteSpace(rate) && double.TryParse(rate, out var r))
             cfg.SampleRate = r;
@@ -63,6 +69,8 @@ public sealed class ApiGlimpseOptions
             ApiKey = env.ApiKey;
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("API_SENSOR_SERVICE_NAME")))
             ServiceName = env.ServiceName;
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("API_SENSOR_CALLERS")))
+            Callers = env.Callers;
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("API_SENSOR_SAMPLE_RATE")))
             SampleRate = env.SampleRate;
     }

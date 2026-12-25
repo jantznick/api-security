@@ -134,8 +134,16 @@ local labels = fixture_of("labels.json")
 local function or_null(value)
   return value == nil and cjson.null or value
 end
+for list, ours in pairs({ methods = lists.methods, contentTypeList = lists.content_types, headerWords = lists.header }) do
+  assert_eq((ours:gsub("%s+", " "):match("^%s*(.-)%s*$")), labels[list], list)
+end
+for _, c in ipairs(labels.methodCases) do
+  assert_eq(redaction.method(c.value), c.sent, "method " .. c.value)
+end
 for _, c in ipairs(labels.serviceNames) do
-  assert_eq(or_null(redaction.resolve_caller({ ["x-service-name"] = c.value }).serviceName), c.sent, "service " .. c.value)
+  local sent = { ["x-service-name"] = c.value, ["x-client-name"] = "checkout" }
+  assert_eq(or_null(redaction.resolve_caller(sent, nil, labels.callers).serviceName), c.sent, "service " .. c.value)
+  assert_eq(redaction.resolve_caller(sent).serviceName, nil, "nothing listed")
 end
 for _, c in ipairs(labels.contentTypes) do
   assert_eq(or_null(redaction.content_type_base(c.value)), c.sent, "content type " .. c.value)
@@ -149,7 +157,7 @@ end
 local c1 = redaction.resolve_caller({ ["user-agent"] = "curl/8.0" }, "nginx-gateway")
 assert_eq(c1.key, "svc:nginx-gateway", "caller svc key")
 assert_eq(c1.userAgentFamily, "curl", "caller ua curl")
-local c2 = redaction.resolve_caller({ ["user-agent"] = "curl/8.0", ["x-service-name"] = "payments" }, nil)
+local c2 = redaction.resolve_caller({ ["user-agent"] = "curl/8.0", ["x-service-name"] = "payments" }, nil, "web,payments")
 assert_eq(c2.key, "svc:payments", "caller x-service-name")
 
 -- The same fixture every connector must pass: no value from headers or body is sent.

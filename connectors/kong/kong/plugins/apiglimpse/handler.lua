@@ -249,7 +249,7 @@ function ApiglimpseHandler:log(conf)
     local method = kong.request.get_method()
     local path = redaction.clean_path(kong.request.get_path(), route_words())
     local status = tonumber(kong.response.get_status()) or 0
-    local endpoint = tostring(method) .. " " .. path
+    local endpoint = redaction.method(method) .. " " .. path
     local req_headers = kong.request.get_headers() or {}
     local res_headers = kong.response.get_headers() or {}
 
@@ -286,14 +286,14 @@ function ApiglimpseHandler:log(conf)
       latency_ms = (tonumber(ngx.var.request_time) or 0) * 1000
     end
 
-    local caller = redaction.resolve_caller(req_headers, conf.service_name or "kong-gateway")
+    local caller = redaction.resolve_caller(req_headers, conf.service_name or "kong-gateway", conf.callers)
 
     -- Kong's own auth plugins may remove the header after checking it.
     local signed_in = kong.client and kong.client.get_credential and kong.client.get_credential()
     local query = kong.request.get_raw_query and kong.request.get_raw_query()
 
     local sample = {
-      method = string.upper(tostring(method or "GET")),
+      method = redaction.method(method),
       path = path,
       statusCode = status,
       latencyMs = latency_ms,

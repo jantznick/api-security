@@ -16,7 +16,7 @@ func setOf(words string) map[string]bool {
 
 var (
 	fieldSet = setOf(pathWords + fieldWords)
-	// gizmoId, gizmo_count, isGizmo: a field name, whatever a gizmo is.
+	// gizmoId, gizmo_count, isGizmo: likely a field name, whatever a gizmo is. But so is ann_id.
 	fieldEndings    = setOf("id ids at by on code count type date time url uri key ref number no name amount total status flag enabled index size")
 	fieldBeginnings = setOf("is has can num min max total")
 	sigilRe         = regexp.MustCompile(`^[$@_]+`)
@@ -31,6 +31,7 @@ type nameKind int
 
 const (
 	ordinaryName nameKind = iota // made of common words
+	likelyName                   // gizmoId, or ann_id
 	newName                      // a field name we don't know, or a name such as "jane"
 	dataName                     // can't be a field name: codes, dates, slugs, other alphabets
 )
@@ -52,7 +53,7 @@ func kindOfName(key string) nameKind {
 		return dataName
 	}
 	if len(parts) > 1 && (fieldEndings[parts[len(parts)-1]] || fieldBeginnings[parts[0]]) {
-		return ordinaryName
+		return likelyName
 	}
 	return newName
 }
@@ -139,18 +140,18 @@ func (m *fieldMemory) isField(p *place, name string, request int) bool {
 }
 
 // namesToSend keeps data used as field names inside the app; mirrors packages/shared/src/fieldNames.js.
-// {"jane": 1, "bob": 2} is data: both become {key}. A name we don't know is only sent when most of its
-// neighbours are ordinary field names, none of them is data, and it keeps coming back.
+// {"jane": 1, "bob": 2} is data: both become {key}. A name we don't know is only sent when it keeps
+// coming back, none of its neighbours is data, and most are ordinary or likely names.
 func namesToSend(keys []string, isField func(string) bool) []string {
 	count := map[nameKind]int{}
 	for _, key := range keys {
 		count[kindOfName(key)]++
 	}
-	isMap := count[dataName] > 0 || count[newName] >= count[ordinaryName]
+	isMap := count[dataName] > 0 || count[newName] >= count[ordinaryName]+count[likelyName]
 	out := make([]string, len(keys))
 	for i, key := range keys {
 		kind := kindOfName(key)
-		if kind == ordinaryName || kind == newName && !isMap && isField(key) {
+		if kind == ordinaryName || kind != dataName && !isMap && isField(key) {
 			out[i] = key
 		} else {
 			out[i] = "{key}"

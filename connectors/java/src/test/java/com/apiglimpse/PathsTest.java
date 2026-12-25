@@ -1,6 +1,7 @@
 package com.apiglimpse;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
@@ -105,10 +106,19 @@ class PathsTest {
   }
 
   @Test
-  void onlyLabelsInASafeFormatAreSent() throws Exception {
+  void ofWhatACallerCanWriteOnlyLabelsOnAListAreSent() throws Exception {
     JsonNode labels = shared("labels.json");
+    Map.of("methods", Words.METHODS, "contentTypeList", Words.CONTENT_TYPES, "headerWords", Words.HEADER)
+        .forEach((list, ours) -> assertEquals(labels.get(list).asText(), String.join(" ", ours.trim().split("\\s+")), list));
+    for (JsonNode c : labels.get("methodCases")) {
+      Envelope.SampleInput in = new Envelope.SampleInput();
+      in.method = c.get("value").asText();
+      assertEquals(c.get("sent").asText(), Envelope.createSample(in).get("method"), c.toString());
+    }
     for (JsonNode c : labels.get("serviceNames")) {
-      Object name = Envelope.resolveCaller(Map.of("X-Service-Name", c.get("value").asText()), null).get("serviceName");
+      Map<String, String> headers = Map.of("X-Service-Name", c.get("value").asText(), "X-Client-Name", "checkout");
+      assertNull(Envelope.resolveCaller(headers, null, "").get("serviceName"), c.toString());
+      Object name = Envelope.resolveCaller(headers, null, labels.get("callers").asText()).get("serviceName");
       assertEquals(c.get("sent"), JSON.valueToTree(name), c.toString());
     }
     for (JsonNode c : labels.get("contentTypes")) {

@@ -8,7 +8,7 @@ import pytest
 from apiglimpse._common import resolve_caller
 from apiglimpse.envelope import create_sample
 from apiglimpse.redaction import shape_body
-from apiglimpse.words import FIELD_WORDS
+from apiglimpse.words import CONTENT_TYPES, FIELD_WORDS, HEADER_WORDS, METHODS
 
 FIXTURES = Path(__file__).parents[3] / "packages/shared/fixtures"
 FIXTURE = json.loads((FIXTURES / "field-names.json").read_text())
@@ -35,9 +35,15 @@ def test_a_name_we_do_not_know_is_sent_once_it_keeps_coming_back():
             assert properties["{key}"]["format"] == step["format"], step["why"]
 
 
-def test_only_labels_in_a_safe_format_are_sent():
+def test_of_what_a_caller_can_write_in_headers_only_labels_on_a_list_are_sent():
+    for ours, theirs in ((METHODS, "methods"), (CONTENT_TYPES, "contentTypeList"), (HEADER_WORDS, "headerWords")):
+        assert ours.split() == LABELS[theirs].split()
+    for case in LABELS["methodCases"]:
+        assert create_sample(method=case["value"])["method"] == case["sent"], case
     for case in LABELS["serviceNames"]:
-        assert resolve_caller({"X-Service-Name": case["value"]}, None)["serviceName"] == case["sent"], case
+        headers = {"X-Service-Name": case["value"], "X-Client-Name": "checkout"}
+        assert resolve_caller(headers, None, LABELS["callers"])["serviceName"] == case["sent"], case
+        assert resolve_caller(headers, None)["serviceName"] is None, case
     for case in LABELS["contentTypes"]:
         request = create_sample(request_headers={"Content-Type": case["value"]})["request"]
         assert request["contentType"] == request["headers"].get("content-type") == case["sent"], case

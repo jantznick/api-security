@@ -44,6 +44,8 @@ API_SENSOR_KEY=ask_YOUR_SERVICE_KEY_HERE
 
 **Another address.** Every connector sends to `https://collect.apiglimpse.com` by itself. For a collector in your own network, or a local or home copy, set `API_SENSOR_AGENT_URL`.
 
+**Who calls which service.** Let your services send their own name in an `X-Service-Name` header, and list the names you expect: `API_SENSOR_CALLERS=web,billing-api`. A name that isn't on that list is not sent, because anyone can write in a header.
+
 ---
 
 ## Express
