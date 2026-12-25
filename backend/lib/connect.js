@@ -42,6 +42,7 @@ export async function whereToStart(user, preferredOrgId) {
           projectId: project.id,
           endpointLimit,
           createdById: user.id,
+          alertTargets: { create: { kind: 'email', userId: user.id } },
           apiKeys: { create: { name: 'default', keyHash: key.hash, keyPrefix: key.prefix, createdById: user.id } },
         },
       });

@@ -4,6 +4,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { buildEvidencePack } from '../lib/evidence.js';
 import { buildOpenApiDocument } from '../lib/openapi.js';
 import { serviceFor } from '../lib/access.js';
+import { alertNotes } from '../lib/alerts.js';
 import { membershipHasPermission } from '../lib/authz.js';
 import { connectStatus } from '../lib/connect.js';
 import { findingDetail, listFindings, openFindings, setFindingStatus } from '../lib/findings.js';
@@ -77,6 +78,7 @@ router.get('/:serviceId/findings', async (req, res) => {
       ...(await listFindings(service)),
       endpoints,
       lastRequestAt: service.lastRequestAt,
+      alertNotes: await alertNotes(service, found.membership),
       ...(await notListed(service, endpoints)),
     });
   } catch (error) {

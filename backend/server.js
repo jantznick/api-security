@@ -20,6 +20,8 @@ import orgRoutes from './routes/orgs.js';
 import inviteRoutes from './routes/invites.js';
 import companyRoutes from './routes/company.js';
 import funnelRoutes from './routes/funnel.js';
+import alertRoutes from './routes/alerts.js';
+import { startAlerts } from './lib/alerts.js';
 import { ensureDefaultPlans } from './lib/plans.js';
 import { linkMessages } from './lib/crm.js';
 import { csrfProtection } from './lib/csrf.js';
@@ -154,12 +156,14 @@ app.use('/api/orgs', orgRoutes);
 app.use('/api/invites', inviteRoutes);
 app.use('/api/company', companyRoutes);
 app.use('/api/funnel', funnelRoutes);
+app.use('/api/alerts', alertRoutes);
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', service: 'core', date: new Date().toISOString() });
 });
 
 export function onCoreStart() {
+  startAlerts();
   ensureDefaultPlans().catch((err) => {
     console.warn('ensureDefaultPlans on boot failed:', err.message);
   });

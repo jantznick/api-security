@@ -27,11 +27,3 @@ export async function postWebhook(url, payload) {
     return { ok: false, error: String(err?.message || err) };
   }
 }
-
-/**
- * Slack incoming webhook — simple text message.
- */
-export async function postSlackWebhook(url, text) {
-  if (!url) return { ok: false, skipped: true };
-  return postWebhook(url, { text: String(text || '').slice(0, 3000) });
-}

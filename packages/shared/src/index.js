@@ -35,6 +35,7 @@ export {
   FINDING_WINDOW_MS,
   checkEndpoint,
   countForCheck,
+  hasNumbers,
   newerVersion,
   nextFinding,
   plainText,

@@ -62,6 +62,14 @@ function Loaded({ data, serviceId, basePath }) {
           <strong>Nothing received since {dayTimeWords(lastRequestAt)}.</strong> Findings below may be out of date.
         </Banner>
       ) : null}
+      {(data.alertNotes || []).map((note) => (
+        <Banner key={note}>
+          {note}{' '}
+          <Link to={`${basePath}/settings#alerts`} className="font-medium text-signal-700 hover:text-signal-800">
+            Alert settings
+          </Link>
+        </Banner>
+      ))}
       {limit && endpoints >= limit ? (
         <Banner>
           <strong>{limitText(endpoints, limit, unchecked)}</strong>{' '}

@@ -77,3 +77,16 @@ Soft launch stays **User → Project**. Next tenancy model (not shipped yet): **
 **Topology:** Callers send `X-Service-Name`, and the called service lists those names in `API_SENSOR_CALLERS` (since 2026-12-25; a name that isn't listed never leaves the app). UA-only is fallback noise.
 
 **Non-goals for v1:** Full body capture at the gateway, blocking inside Kong/Nginx (use an external WAF).
+
+## Alerts are sent by the core API once a minute, not by ingest
+
+Ingest finds the problem; the core API looks once a minute who has something new to hear. So messages can wait and be
+bundled, and a slow Slack never slows the collector. Each person and the Slack channel have their own memory of what they
+were told (`AlertTold`). Emails stop at 70 a day, all kinds counted, because Resend's free plan ends at 100 and sign-in codes
+come first. The rules are in the product definition, part 4; the numbers are constants at the top of `backend/lib/alerts.js`.
+
+A Slack address is a secret (who has it can post), so it is stored encrypted. An alert email goes only to a confirmed address
+of someone in the team: a password sign-up proves nothing about the address, and we must not write to strangers.
+
+Which plans have Slack is a setting of the plan (`Plan.slackAlerts`, on the Plans tab of `/admin`), copied to the organization
+like the other limits. Email is in every plan.

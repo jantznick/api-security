@@ -7,12 +7,14 @@ import {
   completeMagicLogin,
   establishUserSession,
   loadAccount,
+  markEmailVerified,
   needsCurrentPassword,
   normalizeEmail,
   publicUser,
   userSelect,
 } from '../lib/sessionAuth.js';
 import { isResendConfigured, sendMagicLinkEmail } from '../services/email/resend.js';
+import { requireAuth } from '../middleware/auth.js';
 import { rateLimit } from '../lib/rateLimit.js';
 import { issueCsrfToken } from '../lib/csrf.js';
 import { deleteUserAccount } from '../lib/adminUsers.js';
@@ -323,6 +325,30 @@ router.post('/magic-token/login', limitMagicLogin, async (req, res) => {
   } catch (error) {
     console.error('Magic token login error:', error);
     res.status(500).json({ error: 'Failed to sign in' });
+  }
+});
+
+/**
+ * POST /auth/verify-email { code } — confirm the address while signed in, with a code from
+ * /magic-token/request. For people who signed up with a password: alerts only go to confirmed addresses.
+ */
+router.post('/verify-email', requireAuth, limitMagicLogin, async (req, res) => {
+  try {
+    const user = await prisma.user.findUnique({ where: { id: req.session.userId }, select: { id: true, email: true } });
+    const code = normalizeToken(req.body.code ?? '');
+    const row = user && isSixDigitCode(code) ? await findMagicToken(code, user.email) : null;
+    if (!row || row.expiresAt < new Date()) {
+      return res.status(400).json({ error: 'That code is wrong or too old. Ask for a new one.' });
+    }
+    await prisma.magicToken.deleteMany({ where: { email: user.email } });
+    const method = req.session.authMethod;
+    await markEmailVerified(user.id, { keepPassword: method === 'password' });
+    // The first proof ends every session, this one too: start a new one.
+    await establishUserSession(req, user, 'email');
+    res.json({ user: await loadAccount(user.id, req.session) });
+  } catch (error) {
+    console.error('Verify email error:', error);
+    res.status(500).json({ error: 'Could not confirm the address' });
   }
 });
 

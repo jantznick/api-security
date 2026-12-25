@@ -80,6 +80,8 @@ export const authAPI = {
       method: 'POST',
       body: JSON.stringify(email ? { token, email } : { token }),
     }),
+  /** Signed in already: this address is mine. */
+  verifyEmail: (code) => request('/auth/verify-email', { method: 'POST', body: JSON.stringify({ code }) }),
   logout: () => request('/auth/logout', { method: 'POST' }),
   me: () => request('/auth/me'),
   updateMe: (body) =>
@@ -92,6 +94,20 @@ export const authAPI = {
     }),
   deleteMe: (confirmEmail) =>
     request('/auth/me', { method: 'DELETE', body: JSON.stringify({ confirmEmail }) }),
+};
+
+/** Alerts of a service. Each change answers with the settings as they are then. */
+export const alertsAPI = {
+  get: (serviceId) => request(`/services/${serviceId}/alerts`),
+  setEmail: (serviceId, userId, on) =>
+    request(`/services/${serviceId}/alerts/email`, { method: 'PUT', body: JSON.stringify({ userId, on }) }),
+  /** { address } or { on } */
+  setSlack: (serviceId, body) =>
+    request(`/services/${serviceId}/alerts/slack`, { method: 'PUT', body: JSON.stringify(body) }),
+  removeSlack: (serviceId) => request(`/services/${serviceId}/alerts/slack`, { method: 'DELETE' }),
+  testSlack: (serviceId) => request(`/services/${serviceId}/alerts/slack/test`, { method: 'POST' }),
+  /** The link in an email, no sign-in needed */
+  byLink: (token, on) => request('/alerts/off', { method: 'POST', body: JSON.stringify({ token, on }) }),
 };
 
 export const projectsAPI = {

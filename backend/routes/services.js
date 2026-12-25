@@ -12,6 +12,7 @@ import { apiKeySelect } from '../lib/orgs.js';
 import prisma from '../lib/prisma.js';
 import { normalizeWebhookUrl } from '../lib/webhookInput.js';
 import { requireAuth } from '../middleware/auth.js';
+import { serviceAlertRoutes } from './alerts.js';
 
 export const serviceRoutes = express.Router({ mergeParams: true });
 
@@ -151,6 +152,8 @@ serviceRoutes.post('/api-keys/:keyId/revoke', async (req, res) => {
     res.status(500).json({ error: 'Failed to revoke API key' });
   }
 });
+
+serviceRoutes.use('/alerts', serviceAlertRoutes);
 
 const router = express.Router();
 router.use(requireAuth);

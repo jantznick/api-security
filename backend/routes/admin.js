@@ -24,6 +24,7 @@ function serializePlan(plan) {
     description: plan.description ?? null,
     endpointLimit: plan.endpointLimit,
     seatLimit: plan.seatLimit ?? null,
+    slackAlerts: plan.slackAlerts,
     priceCentsMonthly: plan.priceCentsMonthly,
     stripePriceId: plan.stripePriceId,
     contactSales: Boolean(plan.contactSales),
@@ -238,7 +239,7 @@ router.get('/plans', async (_req, res) => {
 
 /**
  * PUT /api/admin/plans
- * Body: { plans: [{ id?, slug, name, description, endpointLimit, priceCentsMonthly,
+ * Body: { plans: [{ id?, slug, name, description, endpointLimit, slackAlerts?, priceCentsMonthly,
  *   stripePriceId, contactSales, contactUrl, active, sortOrder }] }
  * Updates existing rows by id or slug; creates missing slugs.
  */
@@ -321,6 +322,7 @@ router.put('/plans', async (req, res) => {
         active,
         sortOrder,
         ...(seatLimit !== undefined ? { seatLimit } : {}),
+        ...(row.slackAlerts !== undefined ? { slackAlerts: Boolean(row.slackAlerts) } : {}),
       };
 
       let plan;

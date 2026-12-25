@@ -60,6 +60,7 @@ async function createServiceUnderProject(project, organization, name, membership
       projectId: project.id,
       endpointLimit,
       createdById: membership.userId,
+      alertTargets: { create: { kind: 'email', userId: membership.userId } },
       ...(key
         ? {
             apiKeys: {

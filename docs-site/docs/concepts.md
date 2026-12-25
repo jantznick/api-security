@@ -44,6 +44,21 @@ A finding is a problem we saw in a real answer, with how often. It is the first 
 
 "No findings" doesn't mean secure. We can't see endpoints that nobody calls, whether one customer can read another's data, or attacks.
 
+## Alerts
+
+We tell you when a **new high finding** opens, or when one that was fixed comes back. A medium finding counts too when it is about social security or card numbers. Nothing else: no summaries, no "all is well".
+
+- Nothing in the first hour after your app's first request. After that you get one message with what is still open
+- Several findings within 10 minutes make one message. At most one message an hour and three a day for each service; the rest is in the next one
+- The same finding comes again only if it was closed and came back, and at most twice a day
+- A message has the endpoint, the kind of data, how often it was seen and a link. **Never the data itself**
+
+**Email** is on for whoever made the service. Under **Settings**, **Alerts**, you can switch your own on and off, and people who manage the service can add others from the team. Only people in the team, and only addresses they have confirmed: if you signed up with a password, we first email you a code. Every email has a link that stops it without signing in.
+
+**Slack**, if your plan has it: in Slack, add **Incoming Webhooks** and pick a channel, then paste the address (`https://hooks.slack.com/services/…`) under **Settings**, **Alerts**. **Send a test** shows whether it arrives. The address is like a password, so we store it encrypted and never show it again, only its last 4 characters. Slack then sees the names of your service and endpoints.
+
+If a message can't be sent, the findings page says so, and we try again. After 5 failures in a row we stop sending to Slack and send one email about it. The findings themselves are never affected.
+
 ## Endpoint limits
 
 A **service** may have an **endpoint limit** (from your org’s plan snapshot):

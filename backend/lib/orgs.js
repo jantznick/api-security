@@ -106,6 +106,7 @@ export async function ensurePersonalOrg(user) {
       planSlug,
       endpointLimit,
       seatLimit,
+      slackAlerts: plan.slackAlerts,
       planAssignedAt,
       stripeSubscriptionId: user.stripeSubscriptionId ?? null,
       memberships: {
@@ -180,6 +181,7 @@ export async function createTeamOrganization(user, { name, slug: requestedSlug }
       planSlug,
       endpointLimit,
       seatLimit,
+      slackAlerts: plan.slackAlerts,
       planAssignedAt,
       memberships: {
         create: {
@@ -307,6 +309,7 @@ export const endMembership = ({ id, organizationId, userId }) =>
   prisma.$transaction([
     prisma.membership.delete({ where: { id } }),
     revokeInvitesFrom(organizationId, userId),
+    prisma.alertTarget.deleteMany({ where: { userId, service: { project: { organizationId } } } }),
   ]);
 
 /** The user's memberships (with custom role), by organization id. */

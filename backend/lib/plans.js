@@ -3,7 +3,7 @@
  *
  * Catalog `Plan` rows are templates (marketing, checkout, Admin editor).
  * Entitlements for existing customers live as **snapshots on Organization**:
- * `planSlug`, `endpointLimit`, `seatLimit`, `planAssignedAt`.
+ * `planSlug`, `endpointLimit`, `seatLimit`, `slackAlerts`, `planAssignedAt`.
  * Editing a Plan template does **not** cascade to orgs — only assign/apply does.
  *
  * Billing unit: still **user-level** until S5. `applyPlanToUser` snapshots onto
@@ -28,6 +28,7 @@ export const FALLBACK_PLANS = Object.freeze({
     description: null,
     endpointLimit: 25,
     seatLimit: SEAT_LIMITS.free,
+    slackAlerts: false,
     priceCentsMonthly: 0,
     stripePriceId: null,
     contactSales: false,
@@ -41,6 +42,7 @@ export const FALLBACK_PLANS = Object.freeze({
     description: null,
     endpointLimit: 500,
     seatLimit: SEAT_LIMITS.pro,
+    slackAlerts: true,
     priceCentsMonthly: 2900,
     stripePriceId: null,
     contactSales: false,
@@ -55,6 +57,7 @@ export const FALLBACK_PLANS = Object.freeze({
     description: 'For larger teams. Limits, terms and rollout help agreed with you.',
     endpointLimit: null,
     seatLimit: SEAT_LIMITS.enterprise,
+    slackAlerts: true,
     priceCentsMonthly: 0,
     stripePriceId: null,
     contactSales: true,
@@ -73,6 +76,7 @@ const planPublicSelect = {
   description: true,
   endpointLimit: true,
   seatLimit: true,
+  slackAlerts: true,
   priceCentsMonthly: true,
   stripePriceId: true,
   contactSales: true,
@@ -111,6 +115,7 @@ export async function ensureDefaultPlans() {
         description: plan.description ?? null,
         endpointLimit: plan.endpointLimit,
         seatLimit: plan.seatLimit,
+        slackAlerts: plan.slackAlerts,
         priceCentsMonthly: plan.priceCentsMonthly,
         stripePriceId: plan.stripePriceId,
         contactSales: plan.contactSales ?? false,
@@ -202,6 +207,11 @@ export async function resolveOrgSeatLimit(org) {
   return resolveSeatLimit(org.planSlug || DEFAULT_PLAN_SLUG);
 }
 
+/** May this organization get alerts in Slack? Its snapshot, or without one the plan as it is now. */
+export async function resolveOrgSlackAlerts(org) {
+  return org.slackAlerts ?? (await getPlanBySlug(org.planSlug)).slackAlerts;
+}
+
 /**
  * Copy Plan template limits onto an organization and sync Service.endpointLimit.
  * This is the only path that changes existing org entitlements (besides admin re-assign).
@@ -217,6 +227,7 @@ export async function applyPlanToOrganization(organizationId, planSlug, { stripe
     planSlug: slug,
     endpointLimit,
     seatLimit,
+    slackAlerts: plan.slackAlerts,
     planAssignedAt,
   };
   if (stripeSubscriptionId !== undefined) {
@@ -279,6 +290,7 @@ export async function applyPlanToUser(userId, planSlug, { stripeSubscriptionId }
               planSlug: slug,
               endpointLimit,
               seatLimit,
+              slackAlerts: plan.slackAlerts,
               planAssignedAt,
               ...(stripeSubscriptionId !== undefined
                 ? { stripeSubscriptionId }
