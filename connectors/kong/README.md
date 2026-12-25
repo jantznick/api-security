@@ -54,7 +54,7 @@ plugins:
 
 ## Behavior
 
-1. **`log` phase** — build sample (method, path, status, latency, authObserved, caller, redacted headers; JSON body shapes best-effort).
+1. **`log` phase** — build sample (method, path, status, latency, authObserved, caller, header names; JSON body shapes best-effort, types only).
 2. Buffer + periodic / max-batch `POST /v1/samples` with `X-API-Key`.
 3. Circuit breaker on 5xx / network failures; 401 drops without permanent open.
 

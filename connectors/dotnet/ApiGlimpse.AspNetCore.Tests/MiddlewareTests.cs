@@ -40,7 +40,7 @@ public class MiddlewareTests
 
         var client = host.GetTestClient();
         var content = new StringContent(
-            """{"email":"a@b.co","password":"x"}""",
+            """{"email":"a@b.co","password":"hunter2"}""",
             Encoding.UTF8,
             "application/json");
         var req = new HttpRequestMessage(HttpMethod.Post, "/api/users") { Content = content };
@@ -66,6 +66,8 @@ public class MiddlewareTests
         Assert.Equal("/api/users", sample.GetProperty("path").GetString());
         Assert.Equal("bearer", sample.GetProperty("authObserved").GetString());
         Assert.Equal("[REDACTED]", sample.GetProperty("request").GetProperty("headers").GetProperty("authorization").GetString());
+        // The key and the collector address are ours; nothing the caller sent may be in there.
+        Assert.All(new[] { "a@b.co", "hunter2", "Bearer tok" }, value => Assert.DoesNotContain(value, gotBody));
     }
 
     [Fact]

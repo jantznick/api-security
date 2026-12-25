@@ -42,7 +42,7 @@ Protect / blocking is **explicitly out of this bar**. North-star security platfo
 - Key create / revoke / rotate + install snippet + empty-state onboarding
 - Billing scaffold: plans catalog, `/billing`, checkout/portal/webhook code paths
 - Orgs / invites / RBAC largely in repo (solo path is enough for first marketing)
-- Connectors **in repo (Available):** Express, Fastify, NestJS, Next.js, FastAPI, Django, Flask, Go (chi), Spring Boot, ASP.NET Core, Nginx/OpenResty, Kong, Node gateway sidecar (`@apiglimpse/gateway-proxy`)
+- Connectors **in repo** (only the four Node ones are offered; see INTEGRATING.md): Express, Fastify, NestJS, Next.js, FastAPI, Django, Flask, Go (chi), Spring Boot, ASP.NET Core, Nginx/OpenResty, Kong, Node gateway sidecar (`@apiglimpse/gateway-proxy`)
 - **Coming soon:** Hono, Envoy
 - Source of truth: [INTEGRATING.md](./INTEGRATING.md) · dashboard `frontend/src/lib/installSnippets.js`
 
@@ -120,8 +120,8 @@ Register → service → key → published connector → inventory; bad key → 
 
 **Tasks:**
 
-1. **Code is source of truth for availability** — list connectors that exist in-repo as Available even before registry publish, and keep the publish caveat on docs (match `docs/INTEGRATING.md`).  
-2. Marketing Available must include Nest, Next, Django, Flask, Spring, ASP.NET, Nginx, Kong, and Node gateway sidecar (not only Express/Fastify/FastAPI/Go).  
+1. **Offer only what customers can install** — a connector counts as Available once its package is published and its rows in [INTEGRATING.md](./INTEGRATING.md) say so. Code in the repo alone is "Coming soon".  
+2. Marketing Available: Express, Fastify, NestJS, Next.js. Everything else is "Coming soon".  
 3. **Coming soon only:** Hono, Envoy (and anything not in INTEGRATING).  
 4. Soft-launch honesty: no protect / blocking language.
 5. Pricing copy: catalog limits apply to **new** assignments; orgs keep snapshotted limits ([ORG_PLAN_LIMITS.md](./ORG_PLAN_LIMITS.md)).

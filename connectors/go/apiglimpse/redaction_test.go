@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -14,42 +15,66 @@ func TestEnvelopeVersion(t *testing.T) {
 	}
 }
 
-func TestRedactHeaders(t *testing.T) {
-	in := map[string]string{
-		"Content-Type":  "application/json",
-		"Authorization": "Bearer secret-token",
-		"X-Request-Id":  "req-abc-123",
-		"Cookie":        "sid=1",
+func TestNoValueIsEverInASample(t *testing.T) {
+	f := loadJSON(t, "no-values.json")
+	headers := func(name string) map[string]string {
+		out := map[string]string{}
+		for k, v := range f[name].(map[string]any) {
+			out[k] = v.(string)
+		}
+		return out
 	}
-	out := RedactHeaders(in)
-	if out["authorization"] != "[REDACTED]" {
-		t.Fatalf("authorization: %q", out["authorization"])
+	sample := CreateSample(SampleInput{
+		Method:          "POST",
+		Path:            "/x",
+		StatusCode:      200,
+		RequestHeaders:  headers("requestHeaders"),
+		ResponseHeaders: headers("responseHeaders"),
+		RequestBody:     f["body"],
+		ResponseBody:    f["body"],
+		HasRequestBody:  true,
+		HasResponseBody: true,
+		Timestamp:       "now",
+	})
+	assertJSONEqual(t, f["sentRequestHeaders"], sample.Request.Headers)
+	assertJSONEqual(t, f["sentResponseHeaders"], sample.Response.Headers)
+	assertJSONEqual(t, f["bodyShape"], sample.Request.BodyShape)
+	assertJSONEqual(t, f["bodyShape"], sample.Response.BodyShape)
+	sent, err := json.Marshal(sample)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if out["cookie"] != "[REDACTED]" {
-		t.Fatalf("cookie: %q", out["cookie"])
+	for _, v := range f["neverSent"].([]any) {
+		if strings.Contains(string(sent), v.(string)) {
+			t.Errorf("%q leaked", v)
+		}
 	}
-	if out["content-type"] != "application/json" {
-		t.Fatalf("content-type: %q", out["content-type"])
-	}
-	if out["x-request-id"] != "req-abc-123" {
-		t.Fatalf("x-request-id: %q", out["x-request-id"])
+	if !strings.Contains(string(sent), `"referer"`) {
+		t.Error("header names should be sent")
 	}
 }
 
-func TestRedactValue(t *testing.T) {
-	cases := []struct {
-		in, want string
-	}{
-		{"Bearer abc", "Bearer [REDACTED]"},
-		{"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.demo.signature", "[REDACTED_JWT]"},
-		{"ssn 123-45-6789 here", "[REDACTED_SSN]"},
-		{"short", "short"},
-	}
-	for _, tc := range cases {
-		if got := RedactValue(tc.in); got != tc.want {
-			t.Fatalf("RedactValue(%q)=%q want %q", tc.in, got, tc.want)
+func TestDetectFormat(t *testing.T) {
+	for in, want := range map[string]string{
+		"ada@example.com":                        "email",
+		"ada@example.com\n":                      "",
+		"eyJhbGciOiJIUzI1NiJ9.payload.signature": "jwt",
+		"123-45-6789":                            "ssn",
+		"4111-1111-1111-1111":                    "card",
+		"4111 1111 1111 1112":                    "",
+		"+1 (555) 010-4477":                      "phone",
+		"2026-12-24":                             "",
+		"short":                                  "",
+	} {
+		if got := DetectFormat(in); got != want {
+			t.Errorf("DetectFormat(%q)=%q want %q", in, got, want)
 		}
 	}
+	for _, n := range []any{1735689600, int64(1735689600123), uint8(7), float32(2)} {
+		assertJSONEqual(t, map[string]any{"type": "integer"}, ShapeBody(n, 0))
+	}
+	assertJSONEqual(t, map[string]any{"type": "integer", "format": "card"}, ShapeBody(uint64(4111111111111111), 0))
+	assertJSONEqual(t, map[string]any{"type": "number"}, ShapeBody(1.5, 0))
 }
 
 func TestShapeBodyMatchesFixture(t *testing.T) {

@@ -1,6 +1,6 @@
 # API Glimpse — Go connector
 
-Go module middleware for `net/http` and [chi](https://github.com/go-chi/chi). Samples request/response metadata, redacts secrets client-side, and asynchronously POSTs envelope **v1** to the hosted agent (`POST /v1/samples`).
+Go module middleware for `net/http` and [chi](https://github.com/go-chi/chi). Samples request/response metadata, turns bodies into field names and types inside your app, and asynchronously POSTs envelope **v1** to the hosted agent (`POST /v1/samples`).
 
 Fail-open: sampling never blocks or fails your handlers. If the collector is down, samples are dropped and your API keeps serving traffic.
 
@@ -60,7 +60,7 @@ Auth: `X-API-Key` header and envelope `apiKey`. Target: `{agentUrl}/v1/samples` 
 
 ## Wire contract
 
-Matches `@apiglimpse/shared` envelope v1: header redaction, `shapeBody` caps, secret key redaction, async buffer + flush + circuit breaker.
+Matches `@apiglimpse/shared` envelope v1, with async buffer, flush and circuit breaker. No values leave the app: bodies become field names, types and, for sensitive-looking values, a format such as `email`; of the headers only `content-type` keeps its value. Tested against the shared fixture `no-values.json`.
 
 ## Tests
 

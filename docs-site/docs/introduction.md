@@ -38,7 +38,7 @@ For Express: `npm install @apiglimpse/middleware`. Other stacks: [Connect your a
 ## Next
 
 - [Quick start](/quick-start) — account → project → API key → connector
-- [Connect your app](/integrating) — Express, Nest, Next, Python, Java, .NET, gateways
+- [Connect your app](/integrating) — Express, Fastify, NestJS and Next.js today; others are coming
 - [Use cases](/use-cases) — shadow APIs, sensitive fields, OpenAPI export
 - [Architecture](/architecture) — how data moves
 - [Concepts](/concepts) — API keys, schemas, endpoint limits

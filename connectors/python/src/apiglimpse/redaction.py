@@ -1,4 +1,7 @@
-"""Client-side redaction + body shaping — mirrors packages/shared/src/redaction.js."""
+"""What leaves the app: field names, types and formats, never values.
+
+Mirrors packages/shared/src/redaction.js; both are tested against fixtures/no-values.json.
+"""
 
 from __future__ import annotations
 
@@ -8,6 +11,7 @@ from typing import Any
 
 ENVELOPE_VERSION = 1
 
+# Headers that carry credentials (their values never leave the app; names do).
 SENSITIVE_HEADER_NAMES = frozenset(
     {
         "authorization",
@@ -19,115 +23,111 @@ SENSITIVE_HEADER_NAMES = frozenset(
     }
 )
 
-_MAX_STRING = 64
+# The only headers whose values are sent. Every other header is a name in headerNames.
+_SENT_HEADER_VALUES = frozenset({"content-type"})
+
 _MAX_HEADER_VAL = 128
 _MAX_DEPTH = 4
 _MAX_KEYS = 40
 _MAX_ARRAY_ITEMS = 5
 
-_RE_BEARER = re.compile(r"^Bearer\s+", re.IGNORECASE)
-_RE_JWT = re.compile(r"^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
-_RE_SSN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
-_RE_CARD = re.compile(r"\b(?:\d[ -]*?){13,19}\b")
-
-
-def truncate_string(value: Any, max_len: int = _MAX_STRING) -> str:
-    s = str(value)
-    if len(s) <= max_len:
-        return s
-    return f"{s[:max_len]}…"
+_RE_EMAIL = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")
+_RE_JWT = re.compile(r"(?:Bearer\s+)?eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
+_RE_SSN = re.compile(r"[0-9]{3}-[0-9]{2}-[0-9]{4}")
+_RE_CARD = re.compile(r"[0-9 -]{13,30}")
+_RE_CARD_DIGITS = re.compile(r"[2-6][0-9]{12,18}")
+_RE_PHONE = re.compile(r"\+?[0-9\s().-]{10,20}")
 
 
 def redact_headers(headers: dict[str, Any] | None = None) -> dict[str, str]:
-    """Redact sensitive header values; keep names for auth observation."""
+    """content-type as is, credentials as "[REDACTED]" so it is clear they were there, no others."""
     out: dict[str, str] = {}
-    if not headers:
-        return out
-    for raw_key, raw_val in headers.items():
+    for raw_key, raw_val in (headers or {}).items():
         key = str(raw_key).lower()
         if key in SENSITIVE_HEADER_NAMES:
             out[key] = "[REDACTED]"
-            continue
-        if isinstance(raw_val, (list, tuple)):
-            val = ", ".join(str(v) for v in raw_val)
-        else:
-            val = "" if raw_val is None else str(raw_val)
-        out[key] = truncate_string(val, _MAX_HEADER_VAL)
+        elif key in _SENT_HEADER_VALUES:
+            if isinstance(raw_val, (list, tuple)):
+                raw_val = raw_val[0] if raw_val else None
+            out[key] = ("" if raw_val is None else str(raw_val))[:_MAX_HEADER_VAL]
     return out
 
 
-def redact_value(value: Any) -> Any:
-    """Best-effort value redaction for known secret-ish patterns."""
+def _is_card(v: str) -> bool:
+    """13 to 19 digits that start like a card and pass its check digit."""
+    if not _RE_CARD.fullmatch(v):
+        return False
+    digits = v.replace(" ", "").replace("-", "")
+    if not _RE_CARD_DIGITS.fullmatch(digits):
+        return False
+    total = 0
+    for i, c in enumerate(reversed(digits)):
+        d = int(c) * (2 if i % 2 else 1)
+        total += d - 9 if d > 9 else d
+    return total % 10 == 0
+
+
+def _is_phone(v: str) -> bool:
+    return bool(_RE_PHONE.fullmatch(v)) and 10 <= sum(c in "0123456789" for c in v) <= 15
+
+
+def detect_format(value: Any) -> str | None:
+    """What kind of sensitive value this looks like, decided inside the customer's app.
+
+    A bare number is only ever a card: ten digits are more often a timestamp or an id than a phone.
+    """
     if not isinstance(value, str):
-        return value
-    if _RE_BEARER.search(value):
-        return "Bearer [REDACTED]"
+        return "card" if _is_card(str(value)) else None
+    if len(value) <= 320 and _RE_EMAIL.fullmatch(value):
+        return "email"
     if _RE_JWT.match(value):
-        return "[REDACTED_JWT]"
-    if _RE_SSN.search(value):
-        return "[REDACTED_SSN]"
-    if _RE_CARD.search(value):
-        return "[REDACTED_CARD]"
-    return truncate_string(value)
+        return "jwt"
+    if _RE_SSN.fullmatch(value):
+        return "ssn"
+    if _is_card(value):
+        return "card"
+    if _is_phone(value):
+        return "phone"
+    return None
 
 
-def _is_secret_key(key: str) -> bool:
-    lower = key.lower()
-    if lower in ("cvv", "cvc"):
-        return True
-    return (
-        "password" in lower
-        or "secret" in lower
-        or "token" in lower
-        or "ssn" in lower
-    )
+def _scalar(type_name: str, value: Any) -> dict[str, Any]:
+    fmt = detect_format(value)
+    return {"type": type_name, "format": fmt} if fmt else {"type": type_name}
 
 
 def shape_body(body: Any, depth: int = 0) -> dict[str, Any]:
-    """
-    Convert a JSON body into a truncated shape sample (types + short values).
-    Caps match JS: string 64 / depth 4 / keys 40 / array items 5.
-    """
+    """Describe a JSON body: names, types and, for sensitive-looking values, a format such as
+    "email". The values themselves are never part of the result."""
     if body is None:
         return {"type": "null"}
-
     if depth >= _MAX_DEPTH:
         return {"type": "truncated"}
-
-    if isinstance(body, bool):
-        # bool before int — bool is a subclass of int in Python
-        return {"type": "boolean", "sample": body}
-
+    if isinstance(body, bool):  # before int: bool is a subclass of int
+        return {"type": "boolean"}
     if isinstance(body, str):
-        return {"type": "string", "sample": redact_value(body)}
-
-    if isinstance(body, int) and not isinstance(body, bool):
-        return {"type": "integer", "sample": body}
-
+        return _scalar("string", body)
+    if isinstance(body, int):
+        return _scalar("integer", body)
     if isinstance(body, float):
-        if math.isnan(body) or math.isinf(body):
-            return {"type": "number", "sample": None}
-        if body.is_integer():
-            return {"type": "integer", "sample": int(body)}
-        return {"type": "number", "sample": body}
+        if math.isfinite(body) and body.is_integer():
+            return _scalar("integer", int(body))
+        return {"type": "number"}
 
     if isinstance(body, list):
-        items = [shape_body(item, depth + 1) for item in body[:_MAX_ARRAY_ITEMS]]
         return {
             "type": "array",
             "length": len(body),
-            "items": items,
+            "items": [shape_body(item, depth + 1) for item in body[:_MAX_ARRAY_ITEMS]],
         }
 
     if isinstance(body, dict):
-        keys = list(body.keys())[:_MAX_KEYS]
         properties: dict[str, Any] = {}
-        for key in keys:
-            key_str = str(key)
-            if _is_secret_key(key_str):
-                properties[key_str] = {"type": "string", "sample": "[REDACTED]"}
-            else:
-                properties[key_str] = shape_body(body[key], depth + 1)
+        for key in list(body)[:_MAX_KEYS]:
+            # Maps keyed by an email or card number: the key is a value too.
+            name = str(key)
+            fmt = detect_format(name)
+            properties[f"{{{fmt}}}" if fmt else name] = shape_body(body[key], depth + 1)
         return {
             "type": "object",
             "properties": properties,

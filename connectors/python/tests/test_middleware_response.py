@@ -101,8 +101,8 @@ def test_json_response_shape_reaches_envelope(transport):
     sample = transport.envelopes[-1]["samples"][0]
     assert sample["responseBodyCaptured"] is True
     assert sample["response"]["bodyShape"]["type"] == "object"
-    assert sample["response"]["bodyShape"]["properties"]["id"]["sample"] == "1"
-    assert sample["response"]["bodyShape"]["properties"]["email"]["sample"] == "a@b.co"
+    assert sample["response"]["bodyShape"]["properties"]["id"] == {"type": "string"}
+    assert sample["response"]["bodyShape"]["properties"]["email"] == {"type": "string", "format": "email"}
 
 
 def test_empty_body_not_captured(transport):

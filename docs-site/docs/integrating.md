@@ -17,18 +17,14 @@ Your app
 | [Fastify](#fastify) | Available | `npm install @apiglimpse/fastify` |
 | [NestJS](#nestjs) | Available | `npm install @apiglimpse/nestjs` |
 | [Next.js](#nextjs) | Available | `npm install @apiglimpse/next` |
-| [FastAPI](#fastapi) | Coming soon | `pip install apiglimpse` |
-| [Django](#django) | Coming soon | `pip install "apiglimpse[django]"` |
-| [Flask](#flask) | Coming soon | `pip install "apiglimpse[flask]"` |
-| [Go (chi)](#go-chi) | Coming soon | `go get …/connectors/go/apiglimpse` |
-| [Spring Boot](#spring-boot) | Coming soon | Maven starter |
-| [ASP.NET Core](#aspnet-core) | Coming soon | `ApiGlimpse.AspNetCore` |
-| [Node gateway sidecar](#node-gateway-sidecar) | Coming soon | `@apiglimpse/gateway-proxy` |
-| Nginx (OpenResty) | Coming soon | See repo `docs/GATEWAY_NGINX.md` |
-| Kong | Coming soon | See repo `docs/GATEWAY_KONG.md` |
+| FastAPI, Django, Flask | Coming soon | — |
+| Go (chi) | Coming soon | — |
+| Spring Boot | Coming soon | — |
+| ASP.NET Core | Coming soon | — |
+| Node gateway sidecar, Nginx (OpenResty), Kong | Coming soon | — |
 | Hono | Coming soon | — |
 
-Setup notes for connectors marked "Coming soon" are below so you can see what is planned; their packages are not published yet.
+"Coming soon" means there is no published package yet. Don't install a package that claims to be one of these: it isn't ours.
 
 All connectors send the same samples to `https://collect.apiglimpse.com` (one hosted collector).
 
@@ -202,41 +198,6 @@ Same env vars as Express (`API_SENSOR_AGENT_URL`, `API_SENSOR_KEY`, `API_SENSOR_
 
 ---
 
-## FastAPI
-
-```bash
-pip install apiglimpse
-```
-
-```python
-from fastapi import FastAPI
-from apiglimpse import ApiGlimpseMiddleware
-
-app = FastAPI()
-app.add_middleware(
-    ApiGlimpseMiddleware,
-    agent_url="https://collect.apiglimpse.com",
-    api_key="ask_…",
-)
-```
-
----
-
-## Go (chi)
-
-```bash
-go get github.com/jantznick/api-security/connectors/go/apiglimpse@latest
-```
-
-```go
-r.Use(apiglimpse.Middleware(apiglimpse.Config{
-  AgentURL: os.Getenv("API_SENSOR_AGENT_URL"),
-  APIKey:   os.Getenv("API_SENSOR_KEY"),
-}))
-```
-
----
-
 ## NestJS
 
 ```bash
@@ -270,64 +231,8 @@ export const GET = withApiSensor(async () => Response.json({ ok: true }));
 
 ---
 
-## Django
-
-```bash
-pip install "apiglimpse[django]"
-```
-
-Add `"apiglimpse.django.ApiGlimpseDjangoMiddleware"` to `MIDDLEWARE`.
-
----
-
-## Flask
-
-```bash
-pip install "apiglimpse[flask]"
-```
-
-```python
-from apiglimpse.flask import ApiGlimpse
-ApiGlimpse(app)
-```
-
----
-
-## Spring Boot
-
-Add Maven dependency `com.apiglimpse:apiglimpse-spring-boot-starter` and set `apiglimpse.agent-url` / `apiglimpse.api-key` (see repo `connectors/java`).
-
----
-
-## ASP.NET Core
-
-```csharp
-builder.Services.AddApiGlimpse(builder.Configuration);
-app.UseApiGlimpse();
-```
-
----
-
-## Node gateway sidecar
-
-Discover traffic **without** installing app middleware. Run the `@apiglimpse/gateway-proxy` reverse-proxy sidecar in front of your service; it forwards HTTP and samples the same envelope v1 as Express/Fastify.
-
-```bash
-cd packages/gateway-proxy && npm install
-
-API_SENSOR_UPSTREAM=http://app:3000 \
-API_SENSOR_AGENT_URL=https://collect.apiglimpse.com \
-API_SENSOR_KEY=ask_YOUR_PROJECT_KEY \
-npm start
-```
-
-Point clients at the proxy (default port `9080`).
-
-Native **Nginx (OpenResty)** and **Kong** Lua plugins are also available — see the GitHub docs `GATEWAY_NGINX.md` / `GATEWAY_KONG.md`.
-
----
-
 ## Not supported yet
 
 - Runtime request blocking
+- Any stack marked "Coming soon" above
 - Envoy / eBPF

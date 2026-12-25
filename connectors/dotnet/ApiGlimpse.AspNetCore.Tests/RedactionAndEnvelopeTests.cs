@@ -26,17 +26,76 @@ public class RedactionTests
         Assert.Equal("[REDACTED]", output["authorization"]);
         Assert.Equal("[REDACTED]", output["cookie"]);
         Assert.Equal("application/json", output["content-type"]);
-        Assert.Equal("req-abc-123", output["x-request-id"]);
+        Assert.False(output.ContainsKey("x-request-id"));
     }
 
     [Theory]
-    [InlineData("Bearer abc", "Bearer [REDACTED]")]
-    [InlineData("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.demo.signature", "[REDACTED_JWT]")]
-    [InlineData("ssn 123-45-6789 here", "[REDACTED_SSN]")]
-    [InlineData("short", "short")]
-    public void RedactValue_Patterns(string input, string want)
+    [InlineData("ada@example.com", "email")]
+    [InlineData("eyJhbGciOi.eyJzdWIi.sig", "jwt")]
+    [InlineData("Bearer eyJhbGciOi.eyJzdWIi.sig", "jwt")]
+    [InlineData("078-05-1120", "ssn")]
+    [InlineData("4111 1111 1111 1111", "card")]
+    [InlineData("+1 (555) 010-4477", "phone")]
+    [InlineData("4111111111111112", null)] // fails the card check digit, too long for a phone
+    [InlineData("1735689600123456", null)]
+    [InlineData("078-05-1120\n", null)]
+    [InlineData("short", null)]
+    public void DetectFormat_Patterns(string input, string? want)
     {
-        Assert.Equal(want, Redaction.RedactValue(input));
+        Assert.Equal(want, Redaction.DetectFormat(input));
+    }
+
+    [Theory]
+    [InlineData(4111111111111111L, "card")]
+    [InlineData(4111111111111111d, "card")]
+    [InlineData(1735689600123L, null)]
+    [InlineData(5550104477L, null)] // a bare number is never a phone
+    public void ShapeBody_WholeNumbers(object input, string? want)
+    {
+        var shape = Redaction.ShapeBody(input);
+        Assert.Equal("integer", shape["type"]);
+        Assert.Equal(want, shape.GetValueOrDefault("format"));
+    }
+
+    [Fact]
+    public void ShapeBody_RepeatedKeysDoNotThrow()
+    {
+        var body = JsonDocument.Parse("""{"a":1,"a":"x","ada@example.com":1,"bob@example.com":2}""").RootElement;
+        var properties = (Dictionary<string, object?>)Redaction.ShapeBody(body)["properties"]!;
+        Assert.Equal(new[] { "a", "{email}" }, properties.Keys);
+        Assert.Equal("string", ((Dictionary<string, object?>)properties["a"]!)["type"]);
+    }
+
+    /// <summary>The same fixture every connector must pass: no value from the body is sent.</summary>
+    [Fact]
+    public void Sample_NeverCarriesValues()
+    {
+        var fixture = FixtureLoader.Load("no-values.json");
+        Dictionary<string, string> Headers(string name) =>
+            fixture.GetProperty(name).EnumerateObject().ToDictionary(h => h.Name, h => h.Value.GetString()!);
+
+        var sample = EnvelopeFactory.CreateSample(new SampleInput
+        {
+            Method = "POST",
+            Path = "/orders",
+            StatusCode = 200,
+            RequestHeaders = Headers("requestHeaders"),
+            ResponseHeaders = Headers("responseHeaders"),
+            RequestBody = fixture.GetProperty("body"),
+            ResponseBody = fixture.GetProperty("body"),
+            HasRequestBody = true,
+            HasResponseBody = true,
+            Timestamp = "2026-01-15T12:00:00.000Z",
+        });
+
+        JsonAssert.Equal(fixture.GetProperty("bodyShape"), sample.Request.BodyShape!);
+        JsonAssert.Equal(fixture.GetProperty("bodyShape"), sample.Response.BodyShape!);
+        JsonAssert.Equal(fixture.GetProperty("sentRequestHeaders"), sample.Request.Headers);
+        JsonAssert.Equal(fixture.GetProperty("sentResponseHeaders"), sample.Response.Headers);
+
+        var sent = JsonSerializer.Serialize(sample);
+        Assert.All(fixture.GetProperty("neverSent").EnumerateArray(),
+            value => Assert.DoesNotContain(value.GetString()!, sent));
     }
 
     [Fact]

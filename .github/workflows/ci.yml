@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dir: [backend, frontend, server, packages/shared, packages/middleware, packages/fastify, packages/nestjs, packages/next, packages/gateway-proxy]
+        dir: [backend, frontend, server, agent, packages/shared, packages/middleware, packages/fastify, packages/nestjs, packages/next, packages/gateway-proxy]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -60,6 +60,25 @@ jobs:
       - run: npm ci
       - run: npx prisma generate && npx prisma migrate deploy
       - run: npm run test:access
+
+  # Connectors in other languages. Each tests against the fixtures in packages/shared.
+  connectors:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: python, image: "python:3.12-slim", run: "cd connectors/python && pip install -q -e '.[dev]' && pytest -q" }
+          - { name: go, image: "golang:1.25-alpine", run: "cd connectors/go && go vet ./... && go test ./..." }
+          - { name: java, image: "maven:3.9-eclipse-temurin-17", run: "cd connectors/java && mvn -B -q test" }
+          - { name: dotnet, image: "mcr.microsoft.com/dotnet/sdk:8.0", run: "cd connectors/dotnet && dotnet test" }
+          - { name: lua, image: "ubuntu:24.04", run: "apt-get update -qq && apt-get install -yqq lua5.1 lua-cjson && bash connectors/nginx/test/run_tests.sh && bash connectors/kong/test/run_tests.sh" }
+    name: connector (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm -v "$PWD:/repo" -w /repo ${{ matrix.image }} sh -c "$RUN"
+        env:
+          RUN: ${{ matrix.run }}
 
   scripts:
     runs-on: ubuntu-latest

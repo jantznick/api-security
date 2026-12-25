@@ -133,6 +133,8 @@ public class ApiGlimpseFilter extends OncePerRequestFilter {
     if (path == null || path.isBlank()) {
       path = "/";
     }
+    // Servers may put a session ID in the path: /cart;jsessionid=1A2B
+    path = path.replaceAll(";[^/]*", "");
 
     long latencyMs = (System.nanoTime() - startNs) / 1_000_000L;
 

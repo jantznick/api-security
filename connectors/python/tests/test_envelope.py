@@ -42,12 +42,12 @@ def test_create_sample_shape():
 
     assert sample["request"]["contentType"] == "application/json"
     assert sample["request"]["headers"]["authorization"] == "[REDACTED]"
-    assert sample["request"]["headers"]["x-request-id"] == "req-abc-123"
-    assert sample["request"]["bodyShape"]["properties"]["password"]["sample"] == "[REDACTED]"
-    assert sample["request"]["bodyShape"]["properties"]["email"]["sample"] == "user@example.com"
+    assert "x-request-id" not in sample["request"]["headers"]
+    assert sample["request"]["bodyShape"]["properties"]["password"] == {"type": "string"}
+    assert sample["request"]["bodyShape"]["properties"]["email"]["format"] == "email"
 
     assert sample["response"]["headers"]["set-cookie"] == "[REDACTED]"
-    assert sample["response"]["bodyShape"]["properties"]["token"]["sample"] == "[REDACTED]"
+    assert sample["response"]["bodyShape"]["properties"]["token"] == {"type": "string"}
 
 
 def test_create_envelope():

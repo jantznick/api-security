@@ -355,24 +355,32 @@ func (w *captureWriter) Write(b []byte) (int, error) {
 	return w.ResponseWriter.Write(b)
 }
 
+// peekRequestBody returns up to 64 KB of the body for shaping (nil if there is more) and a request
+// whose body still reads in full: what was read here, then the rest, errors included.
 func peekRequestBody(r *http.Request) ([]byte, *http.Request) {
 	if r.Body == nil {
 		return nil, r
 	}
 	const max = 64 * 1024
-	buf, err := io.ReadAll(io.LimitReader(r.Body, max+1))
-	_ = r.Body.Close()
+	orig := r.Body
+	buf, err := io.ReadAll(io.LimitReader(orig, max+1))
+	var rest io.Reader = orig
 	if err != nil {
-		r.Body = http.NoBody
+		rest = errReader{err}
+	}
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(buf), rest), orig}
+	if err != nil || len(buf) > max {
 		return nil, r
 	}
-	if len(buf) > max {
-		r.Body = io.NopCloser(bytes.NewReader(buf))
-		return nil, r
-	}
-	r.Body = io.NopCloser(bytes.NewReader(buf))
 	return buf, r
 }
+
+type errReader struct{ err error }
+
+func (e errReader) Read([]byte) (int, error) { return 0, e.err }
 
 func flattenHeader(h http.Header) map[string]string {
 	out := make(map[string]string, len(h))

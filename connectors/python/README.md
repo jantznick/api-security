@@ -1,6 +1,6 @@
 # API Glimpse — Python connector (`apiglimpse`)
 
-FastAPI / Starlette middleware, Django middleware, and Flask extension that sample API traffic, redact secrets client-side, and POST **envelope version 1** to the hosted API Glimpse agent.
+FastAPI / Starlette middleware, Django middleware, and Flask extension that sample API traffic, turn bodies into field names and types inside your app, and POST **envelope version 1** to the hosted API Glimpse agent.
 
 ## Install
 
@@ -81,7 +81,7 @@ Target: `POST {agentUrl}/v1/samples` → expect `202`.
 - **Fail-open** — sampling never blocks or fails the customer request
 - **Async / threaded flush** — buffer + periodic / max-batch POST (async for FastAPI, background thread for Django/Flask)
 - **Circuit breaker** — backs off after consecutive collector failures
-- **Redaction** — mirrors `@apiglimpse/shared` (`SENSITIVE_HEADER_NAMES`, `shapeBody` caps 64/4/40/5)
+- **Types only** — No values leave the app: bodies become field names, types and, for sensitive-looking values, a format such as `email`; of the headers only `content-type` keeps its value. Tested against the shared fixture `no-values.json`.
 
 ## Demos
 

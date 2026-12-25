@@ -6,9 +6,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -195,12 +197,12 @@ func TestMiddlewareCapturesJSONResponseShape(t *testing.T) {
 	}
 	props, _ := shape["properties"].(map[string]any)
 	idField, _ := props["id"].(map[string]any)
-	if idField["sample"] != "1" {
-		t.Fatalf("id sample %#v", idField)
+	if idField["type"] != "string" || len(idField) != 1 {
+		t.Fatalf("id field %#v", idField)
 	}
 	emailField, _ := props["email"].(map[string]any)
-	if emailField["sample"] != "a@b.co" {
-		t.Fatalf("email sample %#v", emailField)
+	if emailField["format"] != "email" || len(emailField) != 2 {
+		t.Fatalf("email field %#v", emailField)
 	}
 }
 
@@ -322,5 +324,33 @@ func TestMiddlewareEmptyBodyNotCaptured(t *testing.T) {
 	}
 	if s.Response.BodyShape != nil {
 		t.Fatalf("expected nil bodyShape, got %#v", s.Response.BodyShape)
+	}
+}
+
+func TestLargeRequestBodyReachesTheAppWhole(t *testing.T) {
+	big := strings.Repeat("x", 200*1024)
+	var got string
+	h := Middleware(Config{AgentURL: "http://127.0.0.1:1"})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Error(err)
+		}
+		got = string(b)
+	}))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/upload", strings.NewReader(big)))
+	if got != big {
+		t.Fatalf("app read %d bytes of %d", len(got), len(big))
+	}
+}
+
+func TestRequestReadErrorReachesTheApp(t *testing.T) {
+	var got error
+	h := Middleware(Config{AgentURL: "http://127.0.0.1:1"})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, got = io.ReadAll(r.Body)
+	}))
+	body := io.MultiReader(strings.NewReader("{"), iotest.ErrReader(io.ErrUnexpectedEOF))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/x", body))
+	if got != io.ErrUnexpectedEOF {
+		t.Fatalf("app saw %v", got)
 	}
 }
