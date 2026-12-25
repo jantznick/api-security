@@ -5,6 +5,8 @@
 import prisma from './prisma.js';
 import { withAdminFlag } from './admin.js';
 import { ensurePersonalOrg } from './orgs.js';
+import { needsCurrentPassword } from './passwordPolicy.js';
+import { resolveOrgSeatLimit } from './plans.js';
 
 export { needsCurrentPassword, EMAIL_SIGNIN_RESET_WINDOW_MS } from './passwordPolicy.js';
 
@@ -21,6 +23,73 @@ export function publicUser(user) {
   return withAdminFlag({
     ...user,
     orgs: Array.isArray(user?.orgs) ? user.orgs : [],
+  });
+}
+
+/**
+ * The signed-in user with their organizations. The dashboard decides from this what may be done,
+ * so signing in, signing up and GET /me all answer with the same thing.
+ */
+export async function loadAccount(userId, session) {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: userSelect });
+  if (!user) return null;
+  await ensurePersonalOrg(user);
+
+  const memberships = await prisma.membership.findMany({
+    where: { userId: user.id },
+    include: {
+      organization: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          isPersonal: true,
+          planSlug: true,
+          seatLimit: true,
+          endpointLimit: true,
+          planAssignedAt: true,
+          _count: { select: { memberships: true } },
+        },
+      },
+      customRole: { select: { id: true, key: true, name: true } },
+    },
+    orderBy: { createdAt: 'asc' },
+  });
+
+  const orgs = await Promise.all(
+    memberships.map(async (m) => {
+      const planSlug = m.organization.planSlug || 'free';
+      const seatLimit = await resolveOrgSeatLimit(m.organization);
+      return {
+        id: m.organization.id,
+        name: m.organization.name,
+        slug: m.organization.slug,
+        isPersonal: m.organization.isPersonal,
+        planSlug,
+        endpointLimit: m.organization.endpointLimit ?? null,
+        seatLimit,
+        role: m.customRoleId ? null : m.role,
+        customRoleId: m.customRoleId || null,
+        roleName: m.customRole?.name || m.role,
+        roleRef: m.customRoleId ? `custom:${m.customRoleId}` : m.role,
+        seats: {
+          used: m.organization._count.memberships,
+          limit: seatLimit,
+        },
+      };
+    }),
+  );
+
+  const withPassword = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { password: true },
+  });
+  const hasPassword = Boolean(withPassword?.password);
+  return publicUser({
+    ...user,
+    orgs,
+    hasPassword,
+    currentPasswordRequired: needsCurrentPassword(hasPassword, session),
   });
 }
 
@@ -118,5 +187,5 @@ export async function completeMagicLogin(req, res, email) {
     res.status(500).json({ error: 'Failed to save session' });
     return;
   }
-  res.json({ user: publicUser(user) });
+  res.json({ user: await loadAccount(user.id, req.session) });
 }
