@@ -61,6 +61,12 @@ jobs:
       - run: npx prisma generate && npx prisma migrate deploy
       - run: npm run test:access
 
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash deploy/railway/test.sh
+
   build:
     runs-on: ubuntu-latest
     strategy:
