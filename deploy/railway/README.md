@@ -67,15 +67,30 @@ collect have to go first. Keep the `mail.` and `_dmarc` records: email needs the
 ## Backups
 
 `railway.sh TARGET backup` dumps every database over Railway's SSH (there is no public database
-port), encrypts it and checks it can be read. It keeps 30 days in
-`/mnt/media/b/glimpse/data/backups`. The passphrase is in `~/.config/apiglimpse-backup.env`;
+port), encrypts it and reads it back. It keeps 30 days in
+`/mnt/media/b/glimpse/data/backups`; a dump is only removed after a newer good one of the same
+database exists. The passphrase is in `~/.config/apiglimpse-backup.env`;
 without it the dumps can't be opened. Railway's own volume backups need the
 Pro plan.
 
 The dump goes over Railway's SSH, which needs a public key on the Railway account: the owner adds
 one at https://railway.com/account/ssh-keys. The private key must have no passphrase, because nobody
 is there to type it. Its path is `BACKUP_SSH_KEY` in `~/.config/apiglimpse-backup.env`. Without a key
-there is no backup, and the script refuses to deploy a copy that has its public domain.
+there is no backup, and so no deploy.
+
+Production is backed up every day at 4:30 AM by `apiglimpse-backup.timer` on the company's machine
+(`deploy/company/backup.sh`). If that fails, or the newest good dump is over 36 hours old, it says so in
+the company chat, at most once a day.
+
+```sh
+deploy/company/backup.sh install                         # from origin/main; again after changing either script
+systemctl --user start apiglimpse-backup                 # run it now
+journalctl --user -u apiglimpse-backup                   # what happened
+systemctl --user disable --now apiglimpse-backup.timer   # turn it off
+```
+
+`install` copies the scripts to `~/.local/share/apiglimpse-backup`, so the job doesn't depend on
+what is checked out here.
 
 Production also has an older database service called `Postgres`, from September 2026. It is off,
 nothing uses it, and the script never touches it. The app's database is `app-db`.
