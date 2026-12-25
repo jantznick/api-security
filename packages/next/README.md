@@ -82,13 +82,17 @@ Capture uses `response.clone()` + `text()` with a **64 KiB** cap. Oversized or n
 
 ### Edge runtime
 
-- Timers (`setInterval`) and Node `Buffer` may be limited or absent. The sensor flushes after each wrapped request and uses `TextEncoder` when `Buffer` is missing.
+- Timers (`setInterval`) and Node `Buffer` may be limited or absent. The sensor uses `TextEncoder` when `Buffer` is missing.
 - In middleware, pass the `NextFetchEvent` so `event.waitUntil(flush)` can keep the isolate alive for the POST.
 - Prefer the **Node.js** runtime for Route Handlers when you want the same buffering behavior as Express/Fastify:
 
   ```js
   export const runtime = 'nodejs';
   ```
+
+### Serverless hosts
+
+Some hosts, such as Vercel, stop your function right after the answer. The sensor asks the host to wait until the sample is sent, through the `waitUntil` that Next.js uses for `after()`. Your answer doesn't wait. On a host that stops functions but offers no `waitUntil`, some samples may not arrive.
 
 ### Pages Router
 
@@ -102,17 +106,4 @@ Matches other API Glimpse connectors:
 2. Async buffer + flush + circuit breaker on collector failures
 3. `POST {agentUrl}/v1/samples` with `X-API-Key` and envelope **v1** (`createSample` / `createEnvelope` from `@apiglimpse/shared`)
 
-Full customer guide: [docs/INTEGRATING.md](../../docs/INTEGRATING.md) · wire format: [docs/WIRE_PROTOCOL.md](../../docs/WIRE_PROTOCOL.md).
-
-## Dependency note
-
-In this monorepo, `package.json` uses `"@apiglimpse/shared": "file:../shared"` for local development. Publishing uses `scripts/publish.mjs`, which temporarily points at the registry version, publishes, then restores `file:../shared`.
-
-## Maintainer publish
-
-Publish `@apiglimpse/shared` first, then:
-
-```bash
-cd packages/next
-npm run publish:npm
-```
+Full customer guide: [docs/INTEGRATING.md](https://github.com/jantznick/api-security/blob/main/docs/INTEGRATING.md) · wire format: [docs/WIRE_PROTOCOL.md](https://github.com/jantznick/api-security/blob/main/docs/WIRE_PROTOCOL.md).

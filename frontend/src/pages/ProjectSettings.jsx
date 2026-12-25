@@ -11,7 +11,6 @@ import PageHeader from '../components/PageHeader';
 import { useSyncActiveOrg } from '../hooks/useActiveOrg';
 import { useConfirm } from '../context/ConfirmContext';
 import { buildInstallSnippet, INSTALL_STACKS } from '../lib/installSnippets';
-import { PROTECT_BETA } from '../lib/features';
 import { COLLECT_URL, SHOW_COLLECT_URL, integratingDocsUrl } from '../lib/urls';
 
 /** Name for the replacement key created during rotate. */
@@ -37,12 +36,6 @@ export default function ProjectSettings() {
   const [installStack, setInstallStack] = useState('express');
   const [webhookUrl, setWebhookUrl] = useState('');
   const [savingIntegrations, setSavingIntegrations] = useState(false);
-  const [protectEnabled, setProtectEnabled] = useState(false);
-  const [protectWasOn, setProtectWasOn] = useState(false);
-  // A service that already has it on must always be able to turn it off.
-  const showProtect = PROTECT_BETA || protectWasOn;
-  const [protectMode, setProtectMode] = useState('observe');
-  const [protectRule, setProtectRule] = useState('deny_unauth_sensitive');
   const [serviceName, setServiceName] = useState('');
   const [savingName, setSavingName] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -58,10 +51,6 @@ export default function ProjectSettings() {
           setService(data.service);
           setServiceName(data.service?.name || '');
           setWebhookUrl(data.service?.webhookUrl || '');
-          setProtectEnabled(Boolean(data.service?.protectEnabled));
-          setProtectWasOn(Boolean(data.service?.protectEnabled));
-          setProtectMode(data.service?.protectMode || 'observe');
-          setProtectRule(data.service?.protectRule || 'deny_unauth_sensitive');
         }
       } catch (err) {
         toast.error(err.message);
@@ -80,10 +69,6 @@ export default function ProjectSettings() {
       setService(data.service);
       setServiceName(data.service?.name || '');
       setWebhookUrl(data.service?.webhookUrl || '');
-      setProtectEnabled(Boolean(data.service?.protectEnabled));
-      setProtectWasOn(Boolean(data.service?.protectEnabled));
-      setProtectMode(data.service?.protectMode || 'observe');
-      setProtectRule(data.service?.protectRule || 'deny_unauth_sensitive');
     } catch (err) {
       toast.error(err.message);
     }
@@ -136,12 +121,9 @@ export default function ProjectSettings() {
     try {
       const data = await servicesAPI.update(serviceId, {
         webhookUrl: webhookUrl.trim() || null,
-        protectEnabled,
-        protectMode,
-        protectRule: protectEnabled ? protectRule || 'deny_unauth_sensitive' : null,
       });
       setService(data.service);
-      toast.success('Settings saved — connectors refresh policy within ~15 minutes');
+      toast.success('Settings saved');
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -443,13 +425,10 @@ export default function ProjectSettings() {
 
       <Card className="mt-8 p-6">
         <h2 className="font-display text-lg font-semibold text-ink-900">
-          {showProtect ? 'Webhooks & protect' : 'Webhook'}
+          Webhook
         </h2>
         <p className="mt-1 text-sm text-ink-500">
           When an endpoint is new or changes, we send a POST to this URL.
-          {showProtect
-            ? ' Protect is one rule, in beta. Connectors pick up a change within about 15 minutes.'
-            : ''}
         </p>
         <form onSubmit={saveIntegrations} className="mt-4 space-y-4">
           <FormField id="webhook-url" label="Event webhook URL (optional)">
@@ -461,50 +440,8 @@ export default function ProjectSettings() {
               placeholder="https://hooks.example.com/apiglimpse"
             />
           </FormField>
-          {showProtect ? (
-            <>
-              <label className="flex items-center gap-2 text-sm text-ink-700">
-                <input
-                  type="checkbox"
-                  checked={protectEnabled}
-                  onChange={(e) => setProtectEnabled(e.target.checked)}
-                  className="rounded border-ink-300 text-signal-600"
-                />
-                Enable protect (
-                <code className="font-mono text-xs">deny_unauth_sensitive</code>)
-              </label>
-              <div className="flex flex-wrap gap-4 text-sm">
-                <label className="flex items-center gap-2 text-ink-700">
-                  <input
-                    type="radio"
-                    name="protectMode"
-                    checked={protectMode === 'observe'}
-                    onChange={() => setProtectMode('observe')}
-                    disabled={!protectEnabled}
-                  />
-                  Observe (count would-blocks, still allow)
-                </label>
-                <label className="flex items-center gap-2 text-ink-700">
-                  <input
-                    type="radio"
-                    name="protectMode"
-                    checked={protectMode === 'block'}
-                    onChange={() => setProtectMode('block')}
-                    disabled={!protectEnabled}
-                  />
-                  Block (fail-open on errors)
-                </label>
-              </div>
-              <input type="hidden" value={protectRule} readOnly />
-              <p className="text-xs text-ink-500">
-                Rule: deny requests with no auth on sensitive paths (
-                <code className="font-mono">/admin</code>, <code className="font-mono">/auth</code>,{' '}
-                <code className="font-mono">/users</code>, billing, …). Policy version bumps on save.
-              </p>
-            </>
-          ) : null}
           <Button type="submit" disabled={savingIntegrations || loading}>
-            {savingIntegrations ? 'Saving…' : showProtect ? 'Save webhook & protect' : 'Save webhook'}
+            {savingIntegrations ? 'Saving…' : 'Save webhook'}
           </Button>
         </form>
       </Card>

@@ -4,8 +4,8 @@ Kong **Lua** plugin that samples proxied traffic into envelope **v1** and POSTs
 batches to `collect.apiglimpse.com` (same contract as the
 [Nginx / OpenResty sampler](../nginx/README.md)).
 
-Fail-open: collector errors never fail the client request. Protect mode is
-**not** enforced here (use app middleware protect or Kong ACL/OIDC).
+Fail-open: collector errors never fail the client request. It never
+blocks requests (use Kong ACL/OIDC for that).
 
 ## Layout
 

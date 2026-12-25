@@ -8,7 +8,7 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "default": "./dist/index.js"
     }
   },
   "files": [
@@ -39,8 +39,6 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "pretest": "npm run build",
-    "publish:npm": "node ./scripts/publish.mjs",
     "test": "npm run build && tsx --tsconfig tsconfig.test.json --test test/**/*.test.ts"
   },
   "dependencies": {

@@ -1,7 +1,7 @@
 import { apiSensor as expressApiSensor } from '@apiglimpse/middleware';
 import { apiSensor as fastifyApiSensor } from '@apiglimpse/fastify';
 import type { INestApplication } from '@nestjs/common';
-import { resolveOptions, type ApiGlimpseOptions } from './options.js';
+import { type ApiGlimpseOptions } from './options.js';
 
 const kRegistered = Symbol.for('apiglimpse.nestjs.registered');
 
@@ -23,7 +23,6 @@ export async function registerApiGlimpse(
   app: INestApplication,
   options: ApiGlimpseOptions = {},
 ): Promise<void> {
-  const cfg = resolveOptions(options);
   const adapter = app.getHttpAdapter?.() as HttpAdapterLike | undefined;
   const type = adapter?.getType?.() || 'express';
   const instance = adapter?.getInstance?.() as
@@ -49,14 +48,14 @@ export async function registerApiGlimpse(
         'registerApiGlimpse: Fastify adapter instance has no register()',
       );
     }
-    await instance.register(fastifyApiSensor(cfg));
+    await instance.register(fastifyApiSensor(options));
   } else {
     if (typeof instance.use !== 'function') {
       throw new Error(
         'registerApiGlimpse: Express adapter instance has no use()',
       );
     }
-    instance.use(expressApiSensor(cfg));
+    instance.use(expressApiSensor(options));
   }
 
   instance[kRegistered] = true;

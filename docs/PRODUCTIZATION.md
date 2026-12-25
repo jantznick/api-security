@@ -176,7 +176,7 @@ Publish `@apiglimpse/middleware` to npm so customers donâ€™t use `file:` paths â
 - [ ] Deploy Postgres + private ingest + public core + public agent on Railway
 - [ ] Deploy static frontend on Render with `VITE_API_URL`
 - [ ] Set core `FRONTEND_URL` to Render origin
-- [ ] `npm publish` shared + middleware
+- [ ] Publish the npm packages ([NPM_PUBLISH.md](./NPM_PUBLISH.md))
 - [ ] Run [launch verification checklist](#launch-verification-checklist)
 - [ ] Endpoint limit via env as needed; basic metrics optional post-launch
 

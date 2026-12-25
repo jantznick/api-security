@@ -2,6 +2,7 @@
   "about": "Where a connector sends and when it stays quiet. Every connector is tested against this. In a case, env and options hold the address (agentUrl) and the key (apiKey); sendsTo null means nothing is sent.",
   "defaultAgentUrl": "https://collect.apiglimpse.com",
   "noKeyMessage": "API Glimpse is off: API_SENSOR_KEY is not set. Your app is not affected.",
+  "privateKeyMessage": "API Glimpse: this key is for a private collector. Set API_SENSOR_AGENT_URL. Nothing is being sent. Your app is not affected.",
   "cases": [
     { "name": "only a key", "env": { "apiKey": "ask_test" }, "options": {}, "sendsTo": "https://collect.apiglimpse.com/v1/samples" },
     { "name": "address from the environment", "env": { "apiKey": "ask_test", "agentUrl": "http://collector.test:8080" }, "options": {}, "sendsTo": "http://collector.test:8080/v1/samples" },
@@ -10,5 +11,10 @@
     { "name": "no key", "env": {}, "options": {}, "sendsTo": null },
     { "name": "an empty key", "env": { "apiKey": " " }, "options": { "apiKey": "" }, "sendsTo": null },
     { "name": "an address but no key", "env": { "agentUrl": "http://collector.test" }, "options": {}, "sendsTo": null }
+  ],
+  "aboutPrivateKeys": "A key that starts with askp_ is for a collector in the customer's own network and never goes to the default address. In the Node connectors; the others need it before their first release.",
+  "privateKeyCases": [
+    { "name": "a private key without an address", "env": { "apiKey": "askp_test" }, "options": {}, "sendsTo": null },
+    { "name": "a private key with an address", "env": { "apiKey": "askp_test", "agentUrl": "http://apiglimpse:8080" }, "options": {}, "sendsTo": "http://apiglimpse:8080/v1/samples" }
   ]
 }

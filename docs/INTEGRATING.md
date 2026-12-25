@@ -42,7 +42,7 @@ All connectors speak the same [wire protocol](./WIRE_PROTOCOL.md). There is one 
 API_SENSOR_KEY=ask_YOUR_PROJECT_KEY_HERE
 ```
 
-**Another address (testing only).** Every connector sends to `https://collect.apiglimpse.com` by itself. To send somewhere else, such as a local or home copy, set `API_SENSOR_AGENT_URL`.
+**Another address.** Every connector sends to `https://collect.apiglimpse.com` by itself. For a collector in your own network, or a local or home copy, set `API_SENSOR_AGENT_URL`.
 
 ---
 
@@ -384,9 +384,7 @@ curl -s -X POST http://localhost:8001/plugins \
 Short npm path after org exists:
 
 ```bash
-cd packages/shared && npm publish --access public
-cd ../middleware && npm run publish:npm
-cd ../fastify && npm run publish:npm
+node scripts/npm-packages.mjs publish
 ```
 
 ## Not supported yet

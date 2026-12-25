@@ -13,7 +13,6 @@ import { apiSensor as fastifyApiSensor } from '@apiglimpse/fastify';
 import { ApiGlimpseMiddleware } from './middleware.js';
 import {
   API_GLIMPSE_OPTIONS,
-  resolveOptions,
   type ApiGlimpseOptions,
 } from './options.js';
 
@@ -52,11 +51,10 @@ export class ApiGlimpseModule implements NestModule, OnModuleInit {
       providers: [
         {
           provide: API_GLIMPSE_OPTIONS,
-          useValue: resolveOptions(options),
+          useValue: options,
         },
-        ApiGlimpseMiddleware,
       ],
-      exports: [API_GLIMPSE_OPTIONS, ApiGlimpseMiddleware],
+      exports: [API_GLIMPSE_OPTIONS],
     };
   }
 

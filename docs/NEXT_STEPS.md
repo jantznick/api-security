@@ -93,8 +93,7 @@ Detail: [ORG_PLAN_LIMITS.md](./ORG_PLAN_LIMITS.md).
 **npm (order matters):**
 
 1. [ ] `npm login` / org `apiglimpse`
-2. [ ] Publish `@apiglimpse/shared` → then `middleware` → then `fastify`  
-   (use each package’s `npm run publish:npm` where provided)
+2. [ ] `node scripts/npm-packages.mjs publish` ([NPM_PUBLISH.md](./NPM_PUBLISH.md))
 3. [ ] Confirm: `npm view @apiglimpse/middleware version` (and shared / fastify)
 
 **PyPI:**

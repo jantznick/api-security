@@ -263,13 +263,10 @@ model Service {
   endpointLimit Int?
   /// Optional outbound webhook for inventory drift events (SF2). Overrides Project.webhookUrl when set.
   webhookUrl    String?
-  /// Protect MVP (SF7): dashboard toggle; connectors poll policy via agent.
+  /// Not used: an early blocking rule. API Glimpse only watches.
   protectEnabled Boolean  @default(false)
-  /// observe | block (fail-open). Only meaningful when protectEnabled.
   protectMode   String    @default("observe")
-  /// Single MVP rule id, e.g. "deny_unauth_sensitive"
   protectRule   String?
-  /// Bumped when protect settings change so connectors can detect refresh.
   protectVersion Int      @default(1)
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt

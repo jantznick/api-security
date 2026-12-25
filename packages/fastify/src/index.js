@@ -1,15 +1,4 @@
-import { createEnvelope, createSample, observeSignIn, resolveCallerHints, resolveConnection, routeTemplate } from '@apiglimpse/shared';
-
-const DEFAULTS = {
-  sampleRate: 1.0,
-  flushIntervalMs: 1000,
-  maxBatchSize: 50,
-  maxBufferSize: 500,
-  requestTimeoutMs: 2000,
-  circuitFailureThreshold: 3,
-  circuitOpenMs: 15000,
-  serviceName: process.env.API_SENSOR_SERVICE_NAME || '',
-};
+import { createSample, createSender, observeSignIn, resolveCallerHints, resolveSettings, routeTemplate } from '@apiglimpse/shared';
 
 /** Max bytes we will attempt to parse from onSend string/Buffer payloads. */
 const MAX_RESPONSE_CAPTURE_BYTES = 64 * 1024;
@@ -32,54 +21,21 @@ function isJsonContentType(contentType) {
  * so sampling stays off the critical path.
  *
  * @param {object} options
- * @param {string} [options.agentUrl]
- * @param {string} [options.apiKey]
+ * @param {string} [options.apiKey] Default: API_SENSOR_KEY
+ * @param {string} [options.agentUrl] A collector in your own network. Default: API_SENSOR_AGENT_URL, then ours
  * @param {number} [options.sampleRate] 0–1
  * @returns {import('fastify').FastifyPluginAsync}
  */
 export function apiSensor(options = {}) {
-  const cfg = {
-    ...DEFAULTS,
-    sampleRate:
-      process.env.API_SENSOR_SAMPLE_RATE != null
-        ? Number(process.env.API_SENSOR_SAMPLE_RATE)
-        : DEFAULTS.sampleRate,
-    serviceName: process.env.API_SENSOR_SERVICE_NAME || DEFAULTS.serviceName,
-    ...options,
-    ...resolveConnection(options, {
-      agentUrl: process.env.API_SENSOR_AGENT_URL,
-      apiKey: process.env.API_SENSOR_KEY,
-    }),
-  };
+  const cfg = resolveSettings(options, {
+    agentUrl: process.env.API_SENSOR_AGENT_URL,
+    apiKey: process.env.API_SENSOR_KEY,
+    sampleRate: process.env.API_SENSOR_SAMPLE_RATE,
+    serviceName: process.env.API_SENSOR_SERVICE_NAME,
+  });
   if (!cfg.enabled) return async () => {};
-
-  const buffer = [];
-  let flushing = false;
-  let consecutiveFailures = 0;
-  let circuitOpenUntil = 0;
-
-  function shouldSample() {
-    if (cfg.sampleRate >= 1) return true;
-    if (cfg.sampleRate <= 0) return false;
-    return Math.random() < cfg.sampleRate;
-  }
-
-  function circuitOpen() {
-    return Date.now() < circuitOpenUntil;
-  }
-
-  function recordFailure() {
-    consecutiveFailures += 1;
-    if (consecutiveFailures >= cfg.circuitFailureThreshold) {
-      circuitOpenUntil = Date.now() + cfg.circuitOpenMs;
-      consecutiveFailures = 0;
-    }
-  }
-
-  function recordSuccess() {
-    consecutiveFailures = 0;
-    circuitOpenUntil = 0;
-  }
+  const sender = createSender(cfg);
+  sender.start();
 
   function parseResponsePayload(payload, contentType) {
     if (payload === undefined || payload === null) return undefined;
@@ -117,52 +73,10 @@ export function apiSensor(options = {}) {
     return undefined;
   }
 
-  async function flush() {
-    if (flushing || buffer.length === 0) return;
-    if (circuitOpen()) return;
-
-    flushing = true;
-    const batch = buffer.splice(0, cfg.maxBatchSize);
-    try {
-      const envelope = createEnvelope({ apiKey: cfg.apiKey, samples: batch });
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), cfg.requestTimeoutMs);
-
-      const res = await fetch(`${cfg.agentUrl}/v1/samples`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-API-Key': cfg.apiKey,
-        },
-        body: JSON.stringify(envelope),
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
-
-      if (!res.ok && res.status >= 500) {
-        recordFailure();
-        // drop batch — fail-open, do not retry forever
-      } else if (!res.ok && res.status === 401) {
-        // bad key — drop, do not trip circuit forever
-      } else {
-        recordSuccess();
-      }
-    } catch {
-      recordFailure();
-    } finally {
-      flushing = false;
-    }
-  }
-
-  const interval = setInterval(() => {
-    flush().catch(() => {});
-  }, cfg.flushIntervalMs);
-  if (typeof interval.unref === 'function') interval.unref();
-
   async function apiSensorPlugin(fastify) {
     fastify.addHook('onRequest', async (request) => {
       try {
-        if (!shouldSample()) {
+        if (!sender.wants()) {
           request[kSkip] = true;
           return;
         }
@@ -192,10 +106,6 @@ export function apiSensor(options = {}) {
       try {
         if (request[kSkip]) return;
 
-        if (buffer.length >= cfg.maxBufferSize) {
-          buffer.shift();
-        }
-
         const requestBody =
           request.body && typeof request.body === 'object' ? request.body : undefined;
 
@@ -221,11 +131,7 @@ export function apiSensor(options = {}) {
           }),
           authObserved: observeSignIn({ headers: request.headers, url: request.originalUrl || request.url, user: request.user }),
         });
-        buffer.push(sample);
-
-        if (buffer.length >= cfg.maxBatchSize) {
-          flush().catch(() => {});
-        }
+        sender.add(sample);
       } catch {
         /* fail-open: never break the app */
       }

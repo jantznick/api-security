@@ -42,18 +42,7 @@ Short npm version:
 1. npm account + **2FA**
 2. Create org **`apiglimpse`** (free/public packages plan)
 3. `npm login` && `npm whoami`
-4. Publish **shared**, then **middleware**, then **fastify**:
-
-```bash
-cd packages/shared
-npm publish --access public
-
-cd ../middleware
-npm run publish:npm
-
-cd ../fastify
-npm run publish:npm
-```
+4. From the repo root, all five packages in one go: `node scripts/npm-packages.mjs publish`
 
 5. Confirm:
 

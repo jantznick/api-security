@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { inventoryAPI, projectsAPI } from '../api/api';
-import { PROTECT_BETA } from '../lib/features';
 import AppLayout from '../components/AppLayout';
 import Button from '../components/Button';
 import Card from '../components/Card';
@@ -310,13 +309,6 @@ export default function Inventory() {
                 blocked.
               </p>
             </div>
-            {PROTECT_BETA ? (
-              <Link to={`${basePath}/settings`}>
-                <Button variant="secondary" className="min-h-9 px-3 py-1.5 text-sm">
-                  Open protect settings
-                </Button>
-              </Link>
-            ) : null}
           </div>
           <ul className="mt-4 space-y-3">
             {policySuggestions.slice(0, 8).map((s) => (
@@ -337,11 +329,6 @@ export default function Inventory() {
                 <p className="mt-1 text-xs text-ink-600">
                   <span className="font-medium">To fix it:</span> {s.fix}
                 </p>
-                {PROTECT_BETA && s.rule?.match ? (
-                  <p className="mt-1 font-mono text-xs text-ink-500">
-                    {s.rule.action} · {s.rule.match.method} {s.rule.match.pathTemplate}
-                  </p>
-                ) : null}
               </li>
             ))}
           </ul>

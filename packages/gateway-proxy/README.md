@@ -40,7 +40,7 @@ Point clients at the proxy (`http://localhost:9080`), not the app. Traffic appea
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
 | `API_SENSOR_UPSTREAM` | **yes** | — | Upstream app base URL (`http://app:3000`) |
-| `API_SENSOR_AGENT_URL` | no | `https://collect.apiglimpse.com` | Only for testing: another collector |
+| `API_SENSOR_AGENT_URL` | no | `https://collect.apiglimpse.com` | Another collector, such as one in your own network |
 | `API_SENSOR_KEY` | **yes** | — | Service API key (`ask_…`). Without it the proxy forwards but sends nothing |
 | `API_SENSOR_SAMPLE_RATE` | no | `1` | 0–1 sample rate |
 | `API_SENSOR_PROXY_PORT` | no | `9080` | Listen port |

@@ -1,6 +1,5 @@
 export {
   API_GLIMPSE_OPTIONS,
-  resolveOptions,
   type ApiGlimpseOptions,
 } from './options.js';
 export { ApiGlimpseMiddleware } from './middleware.js';

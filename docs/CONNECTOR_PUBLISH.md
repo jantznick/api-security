@@ -44,60 +44,9 @@ Nick-only accounts (same idea as N2 in [PARALLEL_PLAN.md](./PARALLEL_PLAN.md)):
 
 ---
 
-## A. npm — shared, Express, Fastify
+## A. npm — shared, Express, Fastify, NestJS, Next.js
 
-Same org and login flow as the Express first publish. Full handholding: **[NPM_PUBLISH.md](./NPM_PUBLISH.md)**.
-
-### Publish order
-
-1. `@apiglimpse/shared` (if version not already on the registry, or shared changed)
-2. `@apiglimpse/middleware` (Express)
-3. `@apiglimpse/fastify`
-
-Middleware and Fastify both keep `"@apiglimpse/shared": "file:../shared"` in the monorepo. Use each package’s `npm run publish:npm` script so it swaps to `^x.y.z`, publishes, then restores `file:`.
-
-```bash
-# 1) Shared (first time or after shared changes)
-cd packages/shared
-npm publish --access public
-npm view @apiglimpse/shared version
-
-# 2) Express
-cd ../middleware
-npm run publish:npm
-npm view @apiglimpse/middleware version
-
-# 3) Fastify
-cd ../fastify
-npm run publish:npm
-npm view @apiglimpse/fastify version
-```
-
-Dry-run without uploading:
-
-```bash
-cd packages/fastify && node ./scripts/publish.mjs --dry-run
-```
-
-### Customer install (after publish)
-
-```bash
-npm install @apiglimpse/middleware   # Express
-npm install @apiglimpse/fastify      # Fastify
-```
-
-```bash
-API_SENSOR_KEY=ask_…
-```
-
-### Smoke (throwaway folder)
-
-```bash
-mkdir -p /tmp/apiglimpse-npm-test && cd /tmp/apiglimpse-npm-test
-npm init -y
-npm i @apiglimpse/middleware @apiglimpse/fastify
-node -e "import('@apiglimpse/fastify').then(m => console.log(Object.keys(m)))"
-```
+All five with one script, or by pushing a tag: **[NPM_PUBLISH.md](./NPM_PUBLISH.md)**.
 
 ---
 

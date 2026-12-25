@@ -133,8 +133,8 @@ Discovery path must remain unchanged: samples still aggregate → ingest → inv
 | --- | --- |
 | Observe / inventory / signals | Shipped |
 | OpenAPI export (edge feed input) | Shipped |
-| **MVP protect (SF7)** | Dashboard toggle + rule `deny_unauth_sensitive`; Express connector polls `GET /v1/policy` ~15m; observe or block (fail-open) |
+| **MVP protect (SF7)** | Removed on 2026-12-25, before the first npm release: we only watch. No connector can block, the settings API refuses it, `/v1/policy` is gone |
 | Full policy editor / multi-rule | **Not implemented** — roadmap above |
-| Marketing claims for protect | Soft — describe as optional MVP, not “prevents breaches” |
+| Marketing claims for protect | None |
 
 Related: [DECISIONS.md](./DECISIONS.md) · [PRODUCTIZATION.md](./PRODUCTIZATION.md) · [MARKETING_PLAN.md](./MARKETING_PLAN.md) · [WIRE_PROTOCOL.md](./WIRE_PROTOCOL.md) · [SALES_FEATURES_PLAN.md](./SALES_FEATURES_PLAN.md)

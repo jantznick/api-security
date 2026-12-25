@@ -164,3 +164,25 @@ describe('createSample + redaction stable shapes', () => {
     assert.equal(skipped.response.bodyShape, null);
   });
 });
+
+describe('nothing to protect: masked and empty', () => {
+  it('says so, and only then', () => {
+    const formats = {
+      empty: [''],
+      masked: ['***-**-1234', 'xxxx', 'XXX-XX-6789', '**** **** **** 4242', '••••••4242', '...', '(***) ***-4477'],
+      ssn: ['078-05-1120'],
+      email: ['jane@example.com', 'j***@example.com'],
+      none: ['x', '**', 'xxx-big-12345', '***secret-token', 'hello', '-', ' '],
+    };
+    for (const [format, values] of Object.entries(formats)) {
+      for (const value of values) {
+        assert.deepEqual(shapeBody(value), { type: 'string', ...(format === 'none' ? {} : { format }) }, value);
+      }
+    }
+  });
+
+  it('never hides an email among held-back names', () => {
+    const { properties } = shapeBody({ jane: '', bob: 'bob@example.com', eve: '***' });
+    assert.deepEqual(properties, { '{key}': { type: 'string', format: 'email' } });
+  });
+});

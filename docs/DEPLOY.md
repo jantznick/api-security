@@ -279,17 +279,10 @@ After DNS:
 
 Connectors are SDKs on public registries; the hosted agent is already on Railway. Full multi-language playbook: **[CONNECTOR_PUBLISH.md](./CONNECTOR_PUBLISH.md)**. npm account/org handholding: **[NPM_PUBLISH.md](./NPM_PUBLISH.md)**.
 
-Publish **shared** first, then **middleware** and **fastify** (scripts swap `file:../shared` → registry range, publish, restore `file:`):
+All five npm packages in one go, from the repo root:
 
 ```bash
-cd packages/shared
-npm publish --access public
-
-cd ../middleware
-npm run publish:npm
-
-cd ../fastify
-npm run publish:npm
+node scripts/npm-packages.mjs publish
 ```
 
 Verify:

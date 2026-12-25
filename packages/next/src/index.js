@@ -1,14 +1,6 @@
-import { cleanPath, createEnvelope, createSample, observeSignIn, resolveCallerHints, resolveConnection } from '@apiglimpse/shared';
+import { cleanPath, createSample, createSender, observeSignIn, resolveCallerHints, resolveSettings } from '@apiglimpse/shared';
 
 const DEFAULTS = {
-  sampleRate: 1.0,
-  flushIntervalMs: 1000,
-  maxBatchSize: 50,
-  maxBufferSize: 500,
-  requestTimeoutMs: 2000,
-  circuitFailureThreshold: 3,
-  circuitOpenMs: 15000,
-  serviceName: process.env.API_SENSOR_SERVICE_NAME || '',
   /**
    * When true (default), clone the Request and attempt JSON body capture for
    * sampling without consuming the handler's body stream.
@@ -40,17 +32,28 @@ function utf8ByteLength(text) {
   }
 }
 
-/**
- * @returns {object}
- */
-function resolveEnvDefaults() {
-  return {
-    sampleRate:
-      process.env.API_SENSOR_SAMPLE_RATE != null
-        ? Number(process.env.API_SENSOR_SAMPLE_RATE)
-        : DEFAULTS.sampleRate,
-    serviceName: process.env.API_SENSOR_SERVICE_NAME || DEFAULTS.serviceName,
-  };
+/** Hosts that stop the app right after the answer, such as Vercel, wait for the work they are told about. */
+const HOST_CONTEXTS = [Symbol.for('@next/request-context'), Symbol.for('@vercel/request-context')];
+
+/** @returns {((task: Promise<unknown>) => void) | undefined} undefined on a host that keeps running */
+function hostWaitUntil() {
+  for (const name of HOST_CONTEXTS) {
+    try {
+      const context = globalThis[name]?.get?.();
+      if (typeof context?.waitUntil === 'function') return (task) => context.waitUntil(task);
+    } catch {
+      /* not this one */
+    }
+  }
+  return undefined;
+}
+
+/** redirect() and notFound() of Next.js throw too. Those are answers, not errors. */
+function statusOfThrown(error) {
+  const digest = String(error?.digest || '');
+  if (digest.startsWith('NEXT_NOT_FOUND')) return 404;
+  const status = Number(/^NEXT_(?:REDIRECT;.*|HTTP_ERROR_FALLBACK);(\d{3})\b/.exec(digest)?.[1]);
+  return status >= 300 && status < 500 ? status : 500;
 }
 
 function isJsonContentType(contentType) {
@@ -179,7 +182,7 @@ async function peekJsonBody(source, { contentType, maxBytes = MAX_BODY_CAPTURE_B
  * Sampling is fail-open: collector errors never reject the app response.
  *
  * @param {object} [options]
- * @param {string} [options.agentUrl]
+ * @param {string} [options.agentUrl] A collector in your own network. Default: API_SENSOR_AGENT_URL, then ours
  * @param {string} [options.apiKey]
  * @param {number} [options.sampleRate] 0–1
  * @param {boolean} [options.captureRequestBody]
@@ -187,107 +190,29 @@ async function peekJsonBody(source, { contentType, maxBytes = MAX_BODY_CAPTURE_B
  * @param {string} [options.serviceName]
  */
 export function createApiSensor(options = {}) {
-  const cfg = {
-    ...DEFAULTS,
-    ...resolveEnvDefaults(),
-    ...options,
-    ...resolveConnection(options, {
-      agentUrl: process.env.API_SENSOR_AGENT_URL,
-      apiKey: process.env.API_SENSOR_KEY,
-    }),
-  };
+  // While the site is being built nobody is calling it.
+  const building = process.env.NEXT_PHASE === 'phase-production-build';
+  const cfg = building
+    ? { enabled: false }
+    : {
+        ...DEFAULTS,
+        ...resolveSettings(options, {
+          agentUrl: process.env.API_SENSOR_AGENT_URL,
+          apiKey: process.env.API_SENSOR_KEY,
+          sampleRate: process.env.API_SENSOR_SAMPLE_RATE,
+          serviceName: process.env.API_SENSOR_SERVICE_NAME,
+        }),
+      };
+  const { buffer, wants, add, flush, start } = createSender(cfg);
 
-  const buffer = [];
-  let flushing = false;
-  let consecutiveFailures = 0;
-  let circuitOpenUntil = 0;
-  let interval = null;
-
-  function shouldSample() {
-    if (!cfg.enabled) return false;
-    if (cfg.sampleRate >= 1) return true;
-    if (cfg.sampleRate <= 0) return false;
-    return Math.random() < cfg.sampleRate;
-  }
-
-  function circuitOpen() {
-    return Date.now() < circuitOpenUntil;
-  }
-
-  function recordFailure() {
-    consecutiveFailures += 1;
-    if (consecutiveFailures >= cfg.circuitFailureThreshold) {
-      circuitOpenUntil = Date.now() + cfg.circuitOpenMs;
-      consecutiveFailures = 0;
-    }
-  }
-
-  function recordSuccess() {
-    consecutiveFailures = 0;
-    circuitOpenUntil = 0;
-  }
-
-  async function flush() {
-    if (flushing || buffer.length === 0) return;
-    if (circuitOpen()) return;
-
-    flushing = true;
-    const batch = buffer.splice(0, cfg.maxBatchSize);
+  /**
+   * Record in the background. A host that stops after the answer is asked to wait until it is sent;
+   * elsewhere the next batch takes it along.
+   */
+  function recordLater(request, response, meta, waitUntil = hostWaitUntil()) {
+    const task = record(request, response, meta);
     try {
-      const envelope = createEnvelope({ apiKey: cfg.apiKey, samples: batch });
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), cfg.requestTimeoutMs);
-
-      const res = await fetch(`${cfg.agentUrl}/v1/samples`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-API-Key': cfg.apiKey,
-        },
-        body: JSON.stringify(envelope),
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
-
-      if (!res.ok && res.status >= 500) {
-        recordFailure();
-        // drop batch — fail-open, do not retry forever
-      } else if (!res.ok && res.status === 401) {
-        // bad key — drop, do not trip circuit forever
-      } else {
-        recordSuccess();
-      }
-    } catch {
-      recordFailure();
-    } finally {
-      flushing = false;
-    }
-  }
-
-  function ensureInterval() {
-    if (interval != null) return;
-    // Edge runtimes may lack durable timers; still schedule when available.
-    if (typeof setInterval !== 'function') return;
-    try {
-      interval = setInterval(() => {
-        flush().catch(() => {});
-      }, cfg.flushIntervalMs);
-      if (typeof interval.unref === 'function') interval.unref();
-    } catch {
-      interval = null;
-    }
-  }
-
-  function enqueue(sample) {
-    try {
-      if (buffer.length >= cfg.maxBufferSize) {
-        buffer.shift();
-      }
-      buffer.push(sample);
-      ensureInterval();
-      if (buffer.length >= cfg.maxBatchSize) {
-        flush().catch(() => {});
-      }
+      waitUntil?.(task.then(flush));
     } catch {
       /* fail-open */
     }
@@ -308,7 +233,7 @@ export function createApiSensor(options = {}) {
    */
   async function record(request, response, meta = {}) {
     try {
-      if (!shouldSample()) return;
+      if (!wants()) return;
 
       const startMs = meta.startMs || Date.now();
       const reqHeaders = headersToObject(request?.headers);
@@ -361,7 +286,7 @@ export function createApiSensor(options = {}) {
         }),
         authObserved: observeSignIn({ headers: reqHeaders, url: request?.url }),
       });
-      enqueue(sample);
+      add(sample);
     } catch {
       /* fail-open */
     }
@@ -403,21 +328,8 @@ export function createApiSensor(options = {}) {
       try {
         response = await handler(request, context);
       } catch (err) {
-        // Still attempt a synthetic 500 sample when possible, then rethrow.
-        try {
-          const synthetic = new Response(null, { status: 500 });
-          record(request, synthetic, {
-            startMs,
-            route,
-            context,
-            requestBody,
-            responseBodyCaptured: false,
-          })
-            .then(() => flush())
-            .catch(() => {});
-        } catch {
-          /* ignore */
-        }
+        const answer = new Response(null, { status: statusOfThrown(err) });
+        recordLater(request, answer, { startMs, route, context, requestBody, responseBodyCaptured: false });
         throw err;
       }
 
@@ -439,25 +351,8 @@ export function createApiSensor(options = {}) {
         }
       }
 
-      // Fire-and-forget sample + flush; never await collector on the critical path.
-      const out = response;
-      Promise.resolve()
-        .then(() =>
-          record(request, out, {
-            startMs,
-            route,
-            context,
-            requestBody,
-            responseBody,
-            responseBodyCaptured,
-          }),
-        )
-        .then(() => {
-          if (buffer.length > 0) return flush();
-        })
-        .catch(() => {});
-
-      return out;
+      recordLater(request, response, { startMs, route, context, requestBody, responseBody, responseBodyCaptured });
+      return response;
     };
 
     return /** @type {H} */ (wrapped);
@@ -478,39 +373,16 @@ export function createApiSensor(options = {}) {
 
     return async function apiglimpseMiddleware(request, event) {
       const startMs = Date.now();
-      let response;
-      try {
-        response = await handler(request, event);
-      } catch (err) {
-        throw err;
-      }
-
-      const out = response;
-      const task = Promise.resolve()
-        .then(() =>
-          record(request, out || new Response(null, { status: 200 }), {
-            startMs,
-            // Middleware typically cannot capture route response JSON.
-            responseBodyCaptured: false,
-            responseBody: undefined,
-          }),
-        )
-        .then(() => flush())
-        .catch(() => {});
-
-      try {
-        if (event && typeof event.waitUntil === 'function') {
-          event.waitUntil(task);
-        }
-      } catch {
-        /* ignore */
-      }
-
-      return out;
+      const response = await handler(request, event);
+      const waitUntil = typeof event?.waitUntil === 'function' ? (task) => event.waitUntil(task) : undefined;
+      // Middleware can't see what the route answers.
+      const meta = { startMs, responseBodyCaptured: false, responseBody: undefined };
+      recordLater(request, response || new Response(null, { status: 200 }), meta, waitUntil);
+      return response;
     };
   }
 
-  ensureInterval();
+  start();
 
   return {
     wrap,
@@ -519,8 +391,6 @@ export function createApiSensor(options = {}) {
     flush,
     /** @internal test helper */
     _buffer: buffer,
-    /** @internal test helper */
-    _cfg: cfg,
   };
 }
 

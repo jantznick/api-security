@@ -17,6 +17,7 @@ async function withCollector(run) {
     req.on('end', () => {
       try {
         const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        if (!body.samples.length) return res.writeHead(202).end('{}'); // the hello at start
         envelopes.push(body);
         if (pending) {
           pending.resolve({ body, headers: req.headers });

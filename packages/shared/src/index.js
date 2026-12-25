@@ -13,7 +13,9 @@ export {
   callerDisplayName,
 } from './caller.js';
 
-export { DEFAULT_AGENT_URL, NO_KEY_MESSAGE, resolveConnection } from './connection.js';
+export { DEFAULT_AGENT_URL, NO_KEY_MESSAGE, PRIVATE_KEY_MESSAGE, resolveConnection } from './connection.js';
+
+export { createSender, resolveSettings } from './sender.js';
 
 export { contentTypeToSend, headerNamesToSend, serviceNameToSend } from './labels.js';
 

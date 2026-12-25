@@ -28,21 +28,7 @@ describe('tryParseJsonBody', () => {
   });
 });
 
-describe('createSampler circuit breaker', () => {
-  it('opens after consecutive failures', () => {
-    const s = createSampler({
-      circuitFailureThreshold: 2,
-      circuitOpenMs: 60_000,
-      apiKey: 'ask_test',
-      agentUrl: 'http://127.0.0.1:9',
-    });
-    assert.equal(s._circuitOpen(), false);
-    s._recordFailure();
-    assert.equal(s._circuitOpen(), false);
-    s._recordFailure();
-    assert.equal(s._circuitOpen(), true);
-  });
-
+describe('createSampler', () => {
   it('enqueue builds envelope-compatible samples via createSample', () => {
     const s = createSampler({ sampleRate: 1, apiKey: 'ask_x', agentUrl: 'http://127.0.0.1:9' });
     s.enqueue({
