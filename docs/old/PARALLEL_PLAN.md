@@ -1,3 +1,5 @@
+> **Old, kept to look back at:** a plan or checklist from August 2026. Things have changed since; what is true now is in the [README](../../README.md).
+
 # Parallel work plan — API Glimpse next
 
 **Audience:** Nick reviews → launches parallel agents.  
@@ -44,13 +46,13 @@ Later / optional: **W6, W7, W8**.
 
 ### N2 — Publish connectors (npm / PyPI / Go)
 
-**Doc:** [CONNECTOR_PUBLISH.md](./CONNECTOR_PUBLISH.md) (overview) · [NPM_PUBLISH.md](./NPM_PUBLISH.md) (npm account/org)  
+**Doc:** [CONNECTOR_PUBLISH.md](../CONNECTOR_PUBLISH.md) (overview) · [NPM_PUBLISH.md](../NPM_PUBLISH.md) (npm account/org)  
 **Steps:** Org `@apiglimpse` + 2FA → publish `shared` then `middleware` + `fastify` → PyPI `apiglimpse` → tag `connectors/go/v0.1.0`.  
 **Done when:** `npm view @apiglimpse/middleware version`, `pip install apiglimpse`, and `go get …@v0.1.0` work outside the repo.
 
 ### N3 — Stripe account + keys
 
-**Doc:** [STRIPE.md](./STRIPE.md) (Railway core variables + webhook URL + Admin plans).
+**Doc:** [STRIPE.md](../STRIPE.md) (Railway core variables + webhook URL + Admin plans).
 
 Create Stripe account; use **Test mode** first; create Pro product/price; set on Railway **core**:
 
@@ -64,7 +66,7 @@ Create Stripe account; use **Test mode** first; create Pro product/price; set on
 ### N4 — Soft-launch smoke
 
 After N1–N2 (+ Phase A deploy): register/login → project → key → middleware → inventory; revoke key → traffic rejected.  
-**Doc:** [TESTING.md](./TESTING.md) / [LAUNCH_NEXT.md](./LAUNCH_NEXT.md).
+**Doc:** [TESTING.md](../TESTING.md) / [LAUNCH_NEXT.md](./LAUNCH_NEXT.md).
 
 ---
 
@@ -141,7 +143,7 @@ After N1–N2 (+ Phase A deploy): register/login → project → key → middlew
 
 **Out of scope:** Marketing pricing page (W4). Protect mode.  
 
-**Decision (locked):** **User-level subscription**; `Plan.endpointLimit` applied to **each** owned project on plan change. Documented in `backend/lib/plans.js` and [STRIPE.md](./STRIPE.md).
+**Decision (locked):** **User-level subscription**; `Plan.endpointLimit` applied to **each** owned project on plan change. Documented in `backend/lib/plans.js` and [STRIPE.md](../STRIPE.md).
 
 ---
 

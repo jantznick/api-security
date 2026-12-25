@@ -60,6 +60,7 @@ export default defineConfig({
         items: [
           { text: 'Architecture', link: '/architecture' },
           { text: 'Concepts', link: '/concepts' },
+          { text: 'Account and team', link: '/account' },
         ],
       },
     ],

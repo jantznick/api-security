@@ -11,7 +11,7 @@
 #   3. Deploy / sync Blueprint once. Auto-sync thereafter applies `routes` from git.
 # After that, no Dashboard Redirects/Rewrites clicks are required.
 #
-# Docs: docs/RENDER.md
+# Docs: docs/old/RENDER.md
 
 services:
   - type: web

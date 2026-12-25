@@ -1,3 +1,5 @@
+> **Old, kept to look back at:** a plan or checklist from August 2026. Things have changed since; what is true now is in the [README](../../README.md).
+
 # Launch next steps (outside Render)
 
 **Single ordered checklist for Nick (Resend, publish, Stripe, ads accounts):** **[NEXT_STEPS.md](./NEXT_STEPS.md)** — use that as the run order. This file keeps the short soft-launch ops detail for Resend / publish / smoke.
@@ -32,10 +34,10 @@ Quick test sender before domain verify: Resend’s `onboarding@resend.dev` only 
 
 ## 2. Publish connectors (npm / PyPI / Go)
 
-Customers need public packages — same role as `npm install` for Express, plus Fastify/Nest/Next, FastAPI/Django/Flask (`pip`), Go (`go get`), and later Maven/NuGet / gateway packaging. Full matrix: **[CONNECTOR_PUBLISH.md](./CONNECTOR_PUBLISH.md)**.
+Customers need public packages — same role as `npm install` for Express, plus Fastify/Nest/Next, FastAPI/Django/Flask (`pip`), Go (`go get`), and later Maven/NuGet / gateway packaging. Full matrix: **[CONNECTOR_PUBLISH.md](../CONNECTOR_PUBLISH.md)**.
 
-- **All languages:** **[CONNECTOR_PUBLISH.md](./CONNECTOR_PUBLISH.md)**
-- **npm deep dive (account / org / 2FA):** **[NPM_PUBLISH.md](./NPM_PUBLISH.md)**
+- **All languages:** **[CONNECTOR_PUBLISH.md](../CONNECTOR_PUBLISH.md)**
+- **npm deep dive (account / org / 2FA):** **[NPM_PUBLISH.md](../NPM_PUBLISH.md)**
 
 Short npm version:
 
@@ -54,7 +56,7 @@ npm view @apiglimpse/fastify version
 
 6. PyPI + Go (see CONNECTOR_PUBLISH): `twine upload` for `apiglimpse`, tag `connectors/go/v0.1.0` for the Go module.
 
-Docs / marketing install snippets should use registry installs from [INTEGRATING.md](./INTEGRATING.md), with:
+Docs / marketing install snippets should use registry installs from [INTEGRATING.md](../INTEGRATING.md), with:
 
 ```bash
 API_SENSOR_AGENT_URL=https://collect.apiglimpse.com
@@ -71,7 +73,7 @@ API_SENSOR_KEY=ask_...
 4. Hit a few routes → inventory appears on the dashboard
 5. `POST https://collect.apiglimpse.com/v1/samples` with no key → rejected (not 2xx)
 
-Local checklist details: [TESTING.md](./TESTING.md).
+Local checklist details: [TESTING.md](../TESTING.md).
 
 ---
 
@@ -89,6 +91,6 @@ Local checklist details: [TESTING.md](./TESTING.md).
 ## Explicitly deferred
 
 - Password reset / change-password flows  
-- Stripe live keys / soft-launch Checkout (scaffold + Admin plans are in-repo — see [STRIPE.md](./STRIPE.md))  
-- Extra connectors beyond [INTEGRATING.md](./INTEGRATING.md) Available set (Hono, Envoy, …)  
+- Stripe live keys / soft-launch Checkout (scaffold + Admin plans are in-repo — see [STRIPE.md](../STRIPE.md))  
+- Extra connectors beyond [INTEGRATING.md](../INTEGRATING.md) Available set (Hono, Envoy, …)  
 

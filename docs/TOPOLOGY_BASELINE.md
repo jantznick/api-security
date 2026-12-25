@@ -3,7 +3,7 @@
 **Version:** `1`  
 **Scope:** Project-level architecture baseline import, observed-graph roll-up, and drift events/alerts.
 
-Related: [SALES_DEMO_PLAN.md](./SALES_DEMO_PLAN.md), SF3 `TrafficEdge`, SF2 `InventoryEvent`.
+Related: [SALES_DEMO_PLAN.md](./old/SALES_DEMO_PLAN.md), SF3 `TrafficEdge`, SF2 `InventoryEvent`.
 
 ---
 

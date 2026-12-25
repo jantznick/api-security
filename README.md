@@ -44,9 +44,10 @@ Both marketing and the dashboard open a tabbed AuthModal (Sign in | Create accou
 | --- | --- |
 | `backend/` | Core API: auth, projects, inventory reads (Express + Prisma) |
 | `ingest/` | Ingest API: API-key upserts |
-| `frontend/` | Dashboard (Vite + React + Tailwind v4) → **Render** → `app.apiglimpse.com` |
-| `marketing/` | Marketing site (Vite + React) → **Render** → `apiglimpse.com` |
-| `docs-site/` | Developer docs (VitePress) → **Render** → `docs.apiglimpse.com` |
+| `frontend/` | Dashboard (Vite + React + Tailwind v4) → `app.apiglimpse.com` |
+| `marketing/` | Marketing site (Vite + React) → `apiglimpse.com` |
+| `docs-site/` | Developer docs (VitePress) → `docs.apiglimpse.com` |
+| `server/` | All of the above as one process, for Railway and the home copy |
 | `packages/middleware` | Express SDK (`@apiglimpse/middleware`) |
 | `packages/fastify` / `nestjs` / `next` | Other Node SDKs |
 | `packages/shared` | Envelope + redaction helpers (`@apiglimpse/shared`) |
@@ -67,22 +68,16 @@ Both marketing and the dashboard open a tabbed AuthModal (Sign in | Create accou
 
 **Internal / ops**
 
-- **[Deploy](docs/DEPLOY.md)** — production checklist (Railway, Render, DNS, npm, verify)
-- **[Settings](docs/SETTINGS.md)** — what the server can be told
-- **[npm publish](docs/NPM_PUBLISH.md)** — the first and every later version of the five packages
+- **[Deploy](docs/DEPLOY.md)** — where to deploy what, and running it on a laptop
 - [Railway](deploy/railway/README.md) — the public host
 - [Home copy](deploy/home/README.md) — private staging
-- [Productization](docs/PRODUCTIZATION.md) — product shape, phases, launch checklist
-- [SaaS plan](docs/SAAS_PLAN.md) — account/usage UX, Org→Project→Service, teams + RBAC
-- [Marketing](docs/MARKETING.md) — site IA, CTAs; brand **API Glimpse**
-- [Marketing GTM plan](docs/MARKETING_PLAN.md) — positioning, ads, channels, multi-agent streams **M0–M8**; security-platform north star
-- [Marketing-ready product plan](docs/MARKETING_READY.md) — dev streams **R1–R6** to clear soft-launch / acquisition bar
-- [**Nick’s next steps**](docs/NEXT_STEPS.md) — **single checklist**: Resend, publish, Stripe, analytics, LinkedIn/Google
-- [Org plan-limit snapshots](docs/ORG_PLAN_LIMITS.md) — catalog edits vs org entitlements
+- **[Settings](docs/SETTINGS.md)** — what the server can be told
+- [Stripe and plans](docs/STRIPE.md)
+- **[npm publish](docs/NPM_PUBLISH.md)** — the first and every later version of the five packages
 - [Architecture](docs/ARCHITECTURE.md) — components and data flow
 - [Decisions](docs/DECISIONS.md) — why these defaults
 - [Testing](docs/TESTING.md) — manual verification checklist
-- [Protect mode](docs/PROTECT_MODE.md) — future opt-in blocking **PM0–PM4**; designed for later, not v0
+- [Old plans](docs/old) — from August 2026, only to look back at
 
 ## Stack
 

@@ -2,7 +2,11 @@
 
 ## Overview
 
-Product path is **API Glimpse cloud** — customers install middleware that talks to our collector. See [PRODUCTIZATION.md](./PRODUCTIZATION.md).
+Product path is **API Glimpse cloud** — customers install middleware that talks to our collector.
+
+In production all of it is **one process** on Railway with one Postgres: `server/index.js` starts the core API, ingest, the
+collector and the three websites and picks one by host name ([deploy/railway](../deploy/railway/README.md)). On a laptop they
+run on their own, on the ports below.
 
 ```mermaid
 flowchart LR
@@ -41,7 +45,7 @@ app.use(apiSensor()) // reads API_SENSOR_KEY
 
 ### 2. Hosted agent (`agent/`)
 
-Public collector on `:8080` (prod: `collect.apiglimpse.com`; soft-launch may use Railway `*.up.railway.app`).
+Public collector on `:8080` (`collect.apiglimpse.com` in production).
 
 1. `POST /v1/samples` — require `X-API-Key` (or envelope `apiKey`)
 2. Validate key via ingest `GET /v1/auth/introspect` (short TTL cache)
@@ -54,7 +58,7 @@ No raw traffic to disk or DB. Debug ring only when `NODE_ENV !== production` and
 
 ### 3. Ingest API (`ingest/`, port 3002)
 
-- **Private** in production (agent-only). Locally bound for POC convenience.
+- **Private**: in production it listens on 127.0.0.1 only, the collector is its one caller.
 - Auth: `X-API-Key` (SHA-256 → `ApiKey.keyHash`)
 - `GET /v1/auth/introspect` — key → project identity
 - `POST /v1/inventory/upsert` — idempotent inventory writes
@@ -71,7 +75,7 @@ No raw traffic to disk or DB. Debug ring only when `NODE_ENV !== production` and
 ### 5. Dashboard (`frontend/`, port 5173)
 
 - Local: Vite proxy `/api` → core
-- Production: static site on **Render** with build-time `VITE_API_URL` → public Railway core ([RENDER.md](./RENDER.md))
+- Production: built into the same image and served by `server/`
 - Login / projects / inventory / endpoint detail
 
 ## Trust boundaries

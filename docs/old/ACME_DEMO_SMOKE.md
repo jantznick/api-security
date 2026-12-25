@@ -1,3 +1,5 @@
+> **Old, kept to look back at:** a plan or checklist from August 2026. Things have changed since; what is true now is in the [README](../../README.md).
+
 # Acme demo — smoke test checklist
 
 Run after **local Docker** or **Railway** deploy. For Railway variable matrix see [RAILWAY_ACME_DEMO.md](./RAILWAY_ACME_DEMO.md).

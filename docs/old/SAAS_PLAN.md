@@ -1,3 +1,5 @@
+> **Old, kept to look back at:** a plan or checklist from August 2026. Things have changed since; what is true now is in the [README](../../README.md).
+
 # SaaS enhancement plan — account, usage, hierarchy, teams/RBAC
 
 **Audience:** Nick reviews → locks decisions → spins workstreams.  
@@ -305,7 +307,7 @@ model Service {
    - Create new `Organization`, `Membership`, new `Project`.
    - For each legacy owner: create personal org + membership(`owner`) + default project `"Default"`; set `Service.projectId`.
    - Copy `User.planSlug` / Stripe ids onto personal org (S5 can finish cutting User billing fields).
-3. Core + ingest both use shared Prisma schema — regenerate both clients; update ingest key lookup to resolve `serviceId` (agent aggregators key off service id). **Production:** migrations apply automatically on Railway boot after merge to `main` (see [DECISIONS.md](./DECISIONS.md#production-migrations--migrate-on-boot)); no manual migrate step.
+3. Core + ingest both use shared Prisma schema — regenerate both clients; update ingest key lookup to resolve `serviceId` (agent aggregators key off service id). **Production:** migrations apply automatically on Railway boot after merge to `main` (see [DECISIONS.md](../DECISIONS.md#production-migrations--migrate-on-boot)); no manual migrate step.
 4. Dual-read period optional: API accepts old project ids as service ids via redirect map if rename is 1:1.
 
 ### Agent / middleware impact
@@ -515,6 +517,6 @@ Do not block Stripe user-billing (current W3/W4) on this epic — **S5 migrates*
 - [PARALLEL_PLAN.md](./PARALLEL_PLAN.md) — near-term W1–W8; W7 points here
 - [NEXT_PHASE.md](./NEXT_PHASE.md) — billing foundation → Stripe; Phase C orgs
 - [PRODUCTIZATION.md](./PRODUCTIZATION.md) — hosted multi-tenant agent path
-- [DECISIONS.md](./DECISIONS.md) — product defaults
-- [STRIPE.md](./STRIPE.md) — Stripe ops
+- [DECISIONS.md](../DECISIONS.md) — product defaults
+- [STRIPE.md](../STRIPE.md) — Stripe ops
 - [DASHBOARD_PLAN.md](./DASHBOARD_PLAN.md) — completed dashboard SaaS pass

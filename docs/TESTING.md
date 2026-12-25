@@ -240,7 +240,7 @@ Point demo `API_SENSOR_AGENT_URL=http://localhost:8080` and `API_SENSOR_KEY=ask_
 
 ## Acme sales demo stack (optional)
 
-Five-service chain under `demo/acme/` for topology compare + sales calls. See [ACME_DEMO_SMOKE.md](./ACME_DEMO_SMOKE.md) and [RAILWAY_ACME_DEMO.md](./RAILWAY_ACME_DEMO.md).
+Five-service chain under `demo/acme/` for topology compare + sales calls. See [ACME_DEMO_SMOKE.md](./old/ACME_DEMO_SMOKE.md) and [RAILWAY_ACME_DEMO.md](./old/RAILWAY_ACME_DEMO.md).
 
 Local:
 

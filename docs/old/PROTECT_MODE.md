@@ -1,3 +1,5 @@
+> **Old, kept to look back at:** a plan or checklist from August 2026. Things have changed since; what is true now is in the [README](../../README.md).
+
 # Protect mode — product roadmap
 
 **v0 / soft-launch is observe-only.** Nothing in the connectors blocks or rewrites responses today.
@@ -137,4 +139,4 @@ Discovery path must remain unchanged: samples still aggregate → ingest → inv
 | Full policy editor / multi-rule | **Not implemented** — roadmap above |
 | Marketing claims for protect | None |
 
-Related: [DECISIONS.md](./DECISIONS.md) · [PRODUCTIZATION.md](./PRODUCTIZATION.md) · [MARKETING_PLAN.md](./MARKETING_PLAN.md) · [WIRE_PROTOCOL.md](./WIRE_PROTOCOL.md) · [SALES_FEATURES_PLAN.md](./SALES_FEATURES_PLAN.md)
+Related: [DECISIONS.md](../DECISIONS.md) · [PRODUCTIZATION.md](./PRODUCTIZATION.md) · [MARKETING_PLAN.md](./MARKETING_PLAN.md) · [WIRE_PROTOCOL.md](../WIRE_PROTOCOL.md) · [SALES_FEATURES_PLAN.md](./SALES_FEATURES_PLAN.md)

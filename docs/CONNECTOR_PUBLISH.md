@@ -34,7 +34,7 @@ Customer install after publish: [INTEGRATING.md](./INTEGRATING.md). Wire format:
 2. Dashboard can mint `ask_…` keys (customers need these regardless of language).
 3. You have maintainer accounts for the registries you are publishing to (npm org, PyPI, GitHub push for tags).
 
-Nick-only accounts (same idea as N2 in [PARALLEL_PLAN.md](./PARALLEL_PLAN.md)):
+Nick-only accounts (same idea as N2 in [PARALLEL_PLAN.md](./old/PARALLEL_PLAN.md)):
 
 | Registry | Account you need |
 | --- | --- |
@@ -269,5 +269,5 @@ Demos in-repo (local paths, good before first publish):
 - [NPM_PUBLISH.md](./NPM_PUBLISH.md) — first-time npm account / org / Express detail
 - [INTEGRATING.md](./INTEGRATING.md) — customer install per framework
 - [WIRE_PROTOCOL.md](./WIRE_PROTOCOL.md) — envelope v1 contract
-- [DEPLOY.md](./DEPLOY.md) — Railway/Render (hosted agent, not SDKs)
-- [LAUNCH_NEXT.md](./LAUNCH_NEXT.md) — ops checklist including package publish
+- [DEPLOY.md](./DEPLOY.md) — the hosted side, not SDKs
+- [LAUNCH_NEXT.md](./old/LAUNCH_NEXT.md) — ops checklist including package publish

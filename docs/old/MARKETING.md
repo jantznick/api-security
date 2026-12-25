@@ -1,3 +1,5 @@
+> **Old, kept to look back at:** a plan or checklist from August 2026. Things have changed since; what is true now is in the [README](../../README.md).
+
 # Marketing site — IA & brand truth
 
 **GTM / ads / multi-agent plan of record:** [MARKETING_PLAN.md](./MARKETING_PLAN.md) (positioning, ICP, LinkedIn + Google, site roadmap, workstreams **M0–M8**; security-platform north star with honest discovery-first public language).  
@@ -5,19 +7,19 @@
 **Your ops checklist (Resend, Stripe, ads accounts):** [NEXT_STEPS.md](./NEXT_STEPS.md).  
 **Future protect / blocking:** [PROTECT_MODE.md](./PROTECT_MODE.md) (**PM0–PM4**).
 
-Product truth: [PRODUCTIZATION.md](./PRODUCTIZATION.md). Install detail: [INTEGRATING.md](./INTEGRATING.md). Public sites live in-repo:
+Product truth: [PRODUCTIZATION.md](./PRODUCTIZATION.md). Install detail: [INTEGRATING.md](../INTEGRATING.md). Public sites live in-repo:
 
 | Surface | Path | Host |
 | --- | --- | --- |
-| Marketing | [`marketing/`](../marketing/) | `apiglimpse.com` |
-| Docs | [`docs-site/`](../docs-site/) | `docs.apiglimpse.com` |
-| Dashboard | [`frontend/`](../frontend/) | `app.apiglimpse.com` |
+| Marketing | [`marketing/`](../../marketing) | `apiglimpse.com` |
+| Docs | [`docs-site/`](../../docs-site) | `docs.apiglimpse.com` |
+| Dashboard | [`frontend/`](../../frontend) | `app.apiglimpse.com` |
 
 Deploy settings: [RENDER.md](./RENDER.md). Nick deploys to Render; this doc is **site IA + content/design truth**. Demand gen, paid ads, and channel strategy live in [MARKETING_PLAN.md](./MARKETING_PLAN.md).
 
 Traffic-based **observe → inventory → risk**: connector (Express / Fastify / Nest / Next / FastAPI / Django / Flask / Go / Spring / ASP.NET / Nginx / Kong / Node sidecar, …) → API Glimpse cloud → dashboard inventory / schemas / signals. Async sampling, schemas and signals (not raw bodies), API-key gated.
 
-**Connector source of truth:** [INTEGRATING.md](./INTEGRATING.md) (and dashboard `installSnippets.js`). Site copy must match that list — **Hono** and **Envoy** remain coming soon.
+**Connector source of truth:** [INTEGRATING.md](../INTEGRATING.md) (and dashboard `installSnippets.js`). Site copy must match that list — **Hono** and **Envoy** remain coming soon.
 
 ---
 
@@ -38,8 +40,8 @@ Traffic-based **observe → inventory → risk**: connector (Express / Fastify /
 **`ENDPOINT_LIMIT`** already exists on ingest:
 
 - Env var on the **ingest** service
-- Implemented in [`ingest/routes/inventory.js`](../ingest/routes/inventory.js) (`endpointLimit()`)
-- Documented in `.env.example`, [ARCHITECTURE.md](./ARCHITECTURE.md), [PRODUCTIZATION.md](./PRODUCTIZATION.md)
+- Implemented in [`ingest/routes/inventory.js`](../../ingest/routes/inventory.js) (`endpointLimit()`)
+- Documented in `.env.example`, [ARCHITECTURE.md](../ARCHITECTURE.md), [PRODUCTIZATION.md](./PRODUCTIZATION.md)
 - **`0` or unset = unlimited**; positive integer = skip *new* endpoints over the cap (existing endpoints still update)
 
 Use this as an **ops / early-access control** when plan limits are not set. Prefer plan caps from billing when explaining limits publicly — do not invent prices or tiers on the client.
@@ -112,7 +114,7 @@ Landing or nav → Get started → npm + env → dashboard for key → verify in
 | --- | --- |
 | **Primary — Sign up** | `https://app.apiglimpse.com` register |
 | **Sign in** | Same app origin, login |
-| **Secondary — Get started / Docs** | Marketing `/docs` or `/get-started` → deep link to [INTEGRATING.md](./INTEGRATING.md) / npm |
+| **Secondary — Get started / Docs** | Marketing `/docs` or `/get-started` → deep link to [INTEGRATING.md](../INTEGRATING.md) / npm |
 | Agent URL | Belongs in install docs / onboarding, not necessarily the hero |
 
 Until custom domains are wired, CTAs may point at the live Render dashboard origin. Do not mix marketing chrome into the dashboard SPA.
@@ -172,7 +174,7 @@ Name is locked — public surfaces use **API Glimpse**, not `api-security`.
 | Marketing | Existing |
 | --- | --- |
 | Sign up / Sign in | Render dashboard (`frontend/`) → Railway core sessions |
-| Install | Short marketing summary + canonical [INTEGRATING.md](./INTEGRATING.md) |
+| Install | Short marketing summary + canonical [INTEGRATING.md](../INTEGRATING.md) |
 | Product truth | [PRODUCTIZATION.md](./PRODUCTIZATION.md) — middleware → API Glimpse cloud → dashboard |
 | Endpoint limits | Ingest `ENDPOINT_LIMIT` (ops / early access), not a pricing story |
 
@@ -232,7 +234,7 @@ Nick’s bar: **names with meaning** (e.g. Traceable = follow the trail; Contras
 2. ~~Marketing + docs static apps~~ → `marketing/`, `docs-site/` (Nick deploys on Render)
 3. ~~Custom domains~~ → wired (`apiglimpse.com` / `docs` / `app` / `collect` / `api`)
 4. Trademark / social handle check still wise (adjacent AppSec brands).
-5. Publish connectors so install CTAs stay honest ([NPM_PUBLISH.md](./NPM_PUBLISH.md), [CONNECTOR_PUBLISH.md](./CONNECTOR_PUBLISH.md)).
+5. Publish connectors so install CTAs stay honest ([NPM_PUBLISH.md](../NPM_PUBLISH.md), [CONNECTOR_PUBLISH.md](../CONNECTOR_PUBLISH.md)).
 6. Execute GTM plan: [MARKETING_PLAN.md](./MARKETING_PLAN.md) (review checklist + agents **M1–M8**).
 7. Clear product readiness gate: [MARKETING_READY.md](./MARKETING_READY.md) (**R1–R6** + Nick publish/Resend).
 8. Protect epic stays future: [PROTECT_MODE.md](./PROTECT_MODE.md) (**PM0–PM4**) — do not advertise blocking early.

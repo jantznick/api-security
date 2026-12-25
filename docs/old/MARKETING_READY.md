@@ -1,3 +1,5 @@
+> **Old, kept to look back at:** a plan or checklist from August 2026. Things have changed since; what is true now is in the [README](../../README.md).
+
 # Marketing-ready product plan
 
 **Audience:** Nick reviews → locks decisions → launches parallel agents.  
@@ -44,7 +46,7 @@ Protect / blocking is **explicitly out of this bar**. North-star security platfo
 - Orgs / invites / RBAC largely in repo (solo path is enough for first marketing)
 - Connectors **in repo** (only the four Node ones are offered; see INTEGRATING.md): Express, Fastify, NestJS, Next.js, FastAPI, Django, Flask, Go (chi), Spring Boot, ASP.NET Core, Nginx/OpenResty, Kong, Node gateway sidecar (`@apiglimpse/gateway-proxy`)
 - **Coming soon:** Hono, Envoy
-- Source of truth: [INTEGRATING.md](./INTEGRATING.md) · dashboard `frontend/src/lib/installSnippets.js`
+- Source of truth: [INTEGRATING.md](../INTEGRATING.md) · dashboard `frontend/src/lib/installSnippets.js`
 
 ### What still blocks “almost ready”
 
@@ -86,20 +88,20 @@ GTM wave (parallel once truth lands): **M1 ∥ M2** then **M3**.
 
 ### N-R2 — Publish connectors
 
-**Doc:** [CONNECTOR_PUBLISH.md](./CONNECTOR_PUBLISH.md) · [NPM_PUBLISH.md](./NPM_PUBLISH.md)  
-Publish `@apiglimpse/shared` → `middleware` → `fastify` → `nestjs` → `next`; PyPI `apiglimpse`; Go module tag; Maven/NuGet when ready; Kong/Nginx packaging notes in [CONNECTOR_PUBLISH.md](./CONNECTOR_PUBLISH.md).  
+**Doc:** [CONNECTOR_PUBLISH.md](../CONNECTOR_PUBLISH.md) · [NPM_PUBLISH.md](../NPM_PUBLISH.md)  
+Publish `@apiglimpse/shared` → `middleware` → `fastify` → `nestjs` → `next`; PyPI `apiglimpse`; Go module tag; Maven/NuGet when ready; Kong/Nginx packaging notes in [CONNECTOR_PUBLISH.md](../CONNECTOR_PUBLISH.md).  
 **Done when:** Fresh machine can install every stack docs mark “Available” (or docs clearly say local/monorepo path until publish).
 
 ### N-R3 — Stripe live (only if marketing Pro $)
 
-**Doc:** [STRIPE.md](./STRIPE.md)  
+**Doc:** [STRIPE.md](../STRIPE.md)  
 Set Price IDs so Admin plans have `hasStripePrice: true` for Pro.  
 **Done when:** Test-mode Checkout completes and webhook sets plan/limits.
 
 ### N-R4 — E2E smoke
 
 Register → service → key → published connector → inventory; bad key → reject.  
-**Doc:** [TESTING.md](./TESTING.md)
+**Doc:** [TESTING.md](../TESTING.md)
 
 ---
 
@@ -120,7 +122,7 @@ Register → service → key → published connector → inventory; bad key → 
 
 **Tasks:**
 
-1. **Offer only what customers can install** — a connector counts as Available once its package is published and its rows in [INTEGRATING.md](./INTEGRATING.md) say so. Code in the repo alone is "Coming soon".  
+1. **Offer only what customers can install** — a connector counts as Available once its package is published and its rows in [INTEGRATING.md](../INTEGRATING.md) say so. Code in the repo alone is "Coming soon".  
 2. Marketing Available: Express, Fastify, NestJS, Next.js. Everything else is "Coming soon".  
 3. **Coming soon only:** Hono, Envoy (and anything not in INTEGRATING).  
 4. Soft-launch honesty: no protect / blocking language.
@@ -210,7 +212,7 @@ Register → service → key → published connector → inventory; bad key → 
 
 1. Walk soft-launch checklist as code review: missing key warning, empty inventory CTA, revoke behavior docs.  
 2. Fix any broken deep links from marketing auth → app services list.  
-3. Add a short **internal** smoke markdown checklist update in [TESTING.md](./TESTING.md) for multiple connectors (Express + at least one non-JS stack; even if Nick runs it).
+3. Add a short **internal** smoke markdown checklist update in [TESTING.md](../TESTING.md) for multiple connectors (Express + at least one non-JS stack; even if Nick runs it).
 
 **Out of scope:** Full lifecycle email product (M8); protect.
 
@@ -303,7 +305,7 @@ Hand off to MARKETING_PLAN M1/M2/M3 for ads readiness
 
 - Protect / blocking implementation  
 - Advertising “API security platform” as current state  
-- New connectors beyond [INTEGRATING.md](./INTEGRATING.md) (Hono / Envoy remain coming soon)  
+- New connectors beyond [INTEGRATING.md](../INTEGRATING.md) (Hono / Envoy remain coming soon)  
 - Password reset  
 - Org billing migration (S5) as a soft-launch blocker  
 - Content mill / competitor attack pages  
