@@ -31,6 +31,16 @@ esac
 if [ -f "$HOME/.config/apiglimpse-railway.env" ]; then
   set -a; . "$HOME/.config/apiglimpse-railway.env"; set +a
 fi
+# This Railway account also holds projects that aren't API Glimpse's. The IDs are repeated here on
+# purpose, checked after every file is read: a wrong ID in targets.env must stop, not deploy.
+case $target:$PROJECT in
+  production:1245b219-9aa3-48a9-89ce-2aed2b12d1ed) ;; # api-glimpse
+  demo:50f2fa44-a1cd-4fe2-bdd5-867654966cea) ;;       # api-glimpse-acme-demo
+  *) echo "stop: $PROJECT is not the API Glimpse $target project" >&2; exit 2 ;;
+esac
+readonly PROJECT
+# Every railway command gets these; without them the CLI uses whatever project a folder is linked
+# to. Calls that take no project (api, by ID) only use IDs read from this project.
 on=(--project "$PROJECT" --environment production)
 
 secret() { ( set +u; set -a; . "$SECRETS"; printf %s "${!1}" ); }          # one value, never echoed
