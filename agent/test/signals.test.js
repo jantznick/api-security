@@ -175,3 +175,9 @@ test('a POST that brings a password is someone signing in, whatever the address 
   const list = object({ rows: { type: 'array', items: [object({ email: text('email') })] } });
   assert.equal(word('/api/export', list, object({ password: text() })), 'none');
 });
+
+test('requests nobody looked at are counted per day, whatever number comes in', () => {
+  const agg = new InventoryAggregator();
+  for (const count of [3, 4, undefined, -1, '9', 1.5]) agg.addLost(count, new Date('2026-12-25T10:00:00Z'));
+  assert.deepEqual(agg.drain().unmatched, [{ status: 'lost', count: 7, lastSeenAt: '2026-12-25T10:00:00.000Z' }]);
+});

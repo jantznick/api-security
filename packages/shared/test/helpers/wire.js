@@ -5,7 +5,7 @@ import http from 'node:http';
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../../fixtures/${name}`, import.meta.url), 'utf8'));
 
-export const SENSOR = { apiKey: 'ask_test', agentUrl: 'http://collector.test', maxBatchSize: 1 };
+export const SENSOR = { apiKey: 'ask_test', agentUrl: 'http://collector.test', maxBatchSize: 1, flushIntervalMs: 1 };
 
 /** Run one request and return the sample it sends. Nothing for the collector reaches the network. */
 export async function sampleOf(request) {

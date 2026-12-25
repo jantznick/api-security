@@ -19,3 +19,10 @@ export function unmatchedText(count) {
     ? 'Last 7 days: 1 request for a page that doesn’t exist. It got no data.'
     : `Last 7 days: ${number(count)} requests for pages that don’t exist. None got data. That’s normal background noise on the internet.`;
 }
+
+/** More requests than the connector could send, or than we could take. */
+export function lostText(count) {
+  return count === 1
+    ? 'Last 7 days: 1 request was not looked at, because your app sent more than we can take in.'
+    : `Last 7 days: ${number(count)} requests were not looked at, because your app sent more than we can take in. The counts here are too low by that much.`;
+}

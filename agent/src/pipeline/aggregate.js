@@ -9,6 +9,9 @@ const MAX_FIELDS = 100;
 const MAX_ENDPOINTS = 2000;
 const MAX_EDGES = 5000;
 
+/** Kept with the requests for pages that don't exist: also no endpoints, and also only a number per day. */
+const LOST = 'lost';
+
 const resultOf = (status) =>
   status >= 200 && status < 300 ? 'ok' : status === 401 || status === 403 ? 'refused' : 'other';
 const sideOf = (signIn) => (signIn === 'none' ? 'notSignedIn' : signIn === 'unsure' ? 'unsure' : 'signedIn');
@@ -51,6 +54,13 @@ export class InventoryAggregator {
 
   get isEmpty() {
     return !this.hello && this.endpoints.size + this.edges.size + this.unmatched.size === 0;
+  }
+
+  /** Requests nobody looked at: the app had more than it could send, or we had no room. */
+  addLost(count, now = new Date()) {
+    if (!Number.isInteger(count) || count < 1) return;
+    const at = now.toISOString();
+    add(this.unmatched, `${at.slice(0, 10)} ${LOST}`, { status: LOST }, { count: Math.min(count, 1_000_000) }).lastSeenAt = at;
   }
 
   /**

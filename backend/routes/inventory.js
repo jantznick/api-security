@@ -32,7 +32,7 @@ router.get('/:serviceId/status', async (req, res) => {
     const { service } = found;
     const [endpoints, unmatched] = await Promise.all([
       prisma.endpoint.findMany({ where: { serviceId: service.id }, orderBy: { firstSeenAt: 'asc' }, include: findingRows() }),
-      prisma.unmatchedDay.count({ where: { serviceId: service.id } }),
+      prisma.unmatchedDay.count({ where: { serviceId: service.id, status: { not: 'lost' } } }),
     ]);
     const [worst] = scoreServicePosture(endpoints).endpoints;
     res.json(connectStatus(service, { endpoints, unmatched, finding: worst?.findings[0] ? { title: worst.findings[0].title } : null }));
@@ -252,8 +252,11 @@ router.get('/:serviceId/endpoints', async (req, res) => {
 
     // What is not in the list, and why.
     const lastWeek = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    const [unmatched, unchecked] = await Promise.all([
-      prisma.unmatchedDay.aggregate({ where: { serviceId: service.id, day: { gte: lastWeek } }, _sum: { count: true } }),
+    const total = (status) =>
+      prisma.unmatchedDay.aggregate({ where: { serviceId: service.id, day: { gte: lastWeek }, status }, _sum: { count: true } });
+    const [unmatched, lost, unchecked] = await Promise.all([
+      total({ not: 'lost' }),
+      total('lost'),
       prisma.uncheckedEndpoint.count({ where: { serviceId: service.id, lastSeenAt: { gte: lastWeek } } }),
     ]);
     const limit = service.endpointLimit || null;
@@ -261,6 +264,7 @@ router.get('/:serviceId/endpoints', async (req, res) => {
     res.json({
       endpoints,
       unmatched: unmatched._sum.count ?? 0,
+      lost: lost._sum.count ?? 0,
       limit,
       unchecked: limit && endpoints.length >= limit ? unchecked : 0,
     });

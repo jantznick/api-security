@@ -10,9 +10,9 @@ export const onlyNotFound = (statusCodes) => {
   return codes.length > 0 && codes.every((code) => code === '404' || code === '405');
 };
 
-/** Requests without an endpoint: one total per service, day and status. */
+/** Requests without an endpoint: one total per service, day and status. "lost": nobody looked at them. */
 export async function addUnmatched(serviceId, status, times, at) {
-  if (!/^[1-5]\d\d$/.test(status) || !count(times)) return;
+  if (!/^([1-5]\d\d|lost)$/.test(status) || !count(times)) return;
   const day = dayOf(at);
   await prisma.unmatchedDay.upsert({
     where: { serviceId_day_status: { serviceId, day, status } },

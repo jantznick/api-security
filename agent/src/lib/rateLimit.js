@@ -1,32 +1,26 @@
 /**
- * Simple fixed-window rate limiter (per key / IP).
- * Fail-open on internal errors; caller decides what to do when limited.
+ * How many messages someone may send (per key / IP). Up to `maxRequests` at once; after that one more
+ * comes free every windowMs / maxRequests, so a busy app waits a moment and not a whole minute.
  */
+export function createRateLimiter({ windowMs = 60_000, maxRequests = 120, now = Date.now } = {}) {
+  const msEach = windowMs / maxRequests;
+  /** @type {Map<string, number>} per key: when all of it is free again */
+  const fullAt = new Map();
 
-export function createRateLimiter({ windowMs = 60_000, maxRequests = 120 } = {}) {
-  /** @type {Map<string, { count: number, resetAt: number }>} */
-  const buckets = new Map();
-
-  function allow(key) {
-    const now = Date.now();
-    let bucket = buckets.get(key);
-    if (!bucket || bucket.resetAt <= now) {
-      bucket = { count: 0, resetAt: now + windowMs };
-      buckets.set(key, bucket);
-    }
-    bucket.count += 1;
-    return bucket.count <= maxRequests;
+  /** @returns {number} 0 when it is fine, otherwise the seconds to wait */
+  function check(key) {
+    const at = now();
+    const full = Math.max(fullAt.get(key) || 0, at) + msEach;
+    if (full - at > windowMs) return Math.ceil((full - at - windowMs) / 1000) || 1;
+    fullAt.set(key, full);
+    return 0;
   }
 
-  /** Occasional cleanup to avoid unbounded map growth */
   function sweep() {
-    const now = Date.now();
-    for (const [k, b] of buckets) {
-      if (b.resetAt <= now) buckets.delete(k);
-    }
+    const at = now();
+    for (const [key, full] of fullAt) if (full <= at) fullAt.delete(key);
   }
-
   setInterval(sweep, Math.max(windowMs, 30_000)).unref?.();
 
-  return { allow, sweep };
+  return { check };
 }

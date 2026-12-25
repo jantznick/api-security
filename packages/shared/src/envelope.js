@@ -70,11 +70,13 @@ export function createSample({
   return sample;
 }
 
-export function createEnvelope({ apiKey, samples }) {
+/** @param {number} [input.lost] requests the connector could not send since the last message that arrived */
+export function createEnvelope({ apiKey, samples, lost = 0 }) {
   return {
     version: ENVELOPE_VERSION,
     apiKey,
     samples: Array.isArray(samples) ? samples : [],
+    ...(lost > 0 ? { lost } : {}),
     sentAt: new Date().toISOString(),
   };
 }

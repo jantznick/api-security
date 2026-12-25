@@ -12,6 +12,12 @@ const DEFAULTS = {
   circuitOpenMs: 15000,
 };
 
+/** The collector takes 2 MB. A few very big answers can fill that before there are 50. */
+const MAX_MESSAGE_BYTES = 1_000_000;
+/** With several copies of an app under one key each sends less often, but never less than this much. */
+const SLOWEST = 8;
+const FASTER_AFTER_MS = 5 * 60_000;
+
 /** A refused key is tried again this often, so a mistake on our side doesn't need a restart of the app. */
 const REFUSED_PAUSE_MS = 5 * 60_000;
 
@@ -52,78 +58,146 @@ function hostOf(url) {
 }
 
 /**
- * Sends samples in batches, in the background. Never throws, never makes the app wait. The first message
- * can be empty: a hello, so the dashboard can say "connected" before any request.
+ * Sends samples in the background: at most one message a second, with up to 50 requests in each. Never
+ * throws, never makes the app wait. What doesn't fit is counted, and the count goes along as `lost`.
+ * The first message can be empty: a hello, so the dashboard can say "connected" before any request.
  *
  * @param {ReturnType<typeof resolveSettings>} cfg
  */
 export function createSender(cfg) {
   const buffer = [];
+  let lost = 0;
   let greeted = false;
   let refused = false;
+  let stopping = false;
   let failures = 0;
   let pausedUntil = 0;
+  /** Time between two messages. Doubles when the collector says it is too much. */
+  const shortest = Math.min(cfg.flushIntervalMs, 1000);
+  let gap = shortest;
+  let nextAt = 0;
+  let tooManyAt = 0;
   let interval = null;
+  let timer = null;
+  let wake = null;
+  /** Someone waits for flush(): only then may a timer keep the app running. */
+  let awaited = false;
   /** @type {Promise<void> | null} */
   let running = null;
 
   const paused = () => Date.now() < pausedUntil;
+  const pause = (ms) => {
+    pausedUntil = Date.now() + ms;
+  };
 
-  function failed() {
+  function failed(count) {
+    lost += count;
     failures += 1;
     if (failures === 2) say(`API Glimpse: can't reach ${hostOf(cfg.agentUrl)}. Will keep trying. Your app is not affected.`);
-    if (failures % cfg.circuitFailureThreshold === 0) pausedUntil = Date.now() + cfg.circuitOpenMs;
+    if (failures % cfg.circuitFailureThreshold === 0) pause(cfg.circuitOpenMs);
   }
 
   /** Not taken in, so nothing is counted twice when it is sent again. */
   function putBack(batch) {
     buffer.unshift(...batch);
-    buffer.splice(0, buffer.length - cfg.maxBufferSize);
-    pausedUntil = Date.now() + cfg.circuitOpenMs;
+    lost += buffer.splice(0, Math.max(0, buffer.length - cfg.maxBufferSize)).length;
+  }
+
+  function tooMany(retryAfter) {
+    tooManyAt = Date.now();
+    gap = Math.min(gap * 2, shortest * SLOWEST);
+    const seconds = Number(retryAfter);
+    pause(seconds > 0 ? Math.min(seconds, 60) * 1000 : cfg.circuitOpenMs);
+  }
+
+  /** The oldest requests that fit in one message. */
+  function takeBatch() {
+    let bytes = 0;
+    let count = 0;
+    while (count < buffer.length && count < cfg.maxBatchSize) {
+      bytes += JSON.stringify(buffer[count]).length;
+      if (count && bytes > MAX_MESSAGE_BYTES) break;
+      count += 1;
+    }
+    return buffer.splice(0, count);
   }
 
   async function send(batch) {
+    const lostBefore = lost;
     let status;
+    let retryAfter;
     try {
+      const envelope = createEnvelope({ apiKey: cfg.apiKey, samples: batch, lost });
       const res = await fetch(`${cfg.agentUrl}/v1/samples`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-API-Key': cfg.apiKey },
-        body: JSON.stringify(createEnvelope({ apiKey: cfg.apiKey, samples: batch })),
+        body: JSON.stringify(envelope),
         signal: AbortSignal.timeout(cfg.requestTimeoutMs),
       });
       status = res.status;
+      retryAfter = res.headers.get('retry-after');
       await res.arrayBuffer(); // frees the connection
     } catch {
-      if (!status) return failed();
+      if (!status) return failed(batch.length);
     }
-    if (status === 503) failed();
-    if (status === 429 || status === 503) return putBack(batch);
-    if (status >= 500) return failed();
+    if (status === 429 || status === 503) {
+      putBack(batch);
+      if (status === 429) return tooMany(retryAfter);
+      failed(0);
+      return pause(cfg.circuitOpenMs);
+    }
+    if (status >= 500) return failed(batch.length);
 
     failures = 0;
     refused = status === 401;
     greeted = !refused;
     if (refused) {
       buffer.length = 0;
-      pausedUntil = Date.now() + REFUSED_PAUSE_MS;
+      pause(REFUSED_PAUSE_MS);
       say('API Glimpse: this key was not accepted. Nothing is being sent. Check API_SENSOR_KEY. Your app is not affected.');
     } else if (status < 300) {
+      lost -= lostBefore;
       say('API Glimpse: connected.', console.log);
+    } else {
+      lost += batch.length;
     }
   }
 
+  const wait = (ms) =>
+    new Promise((done) => {
+      wake = done;
+      timer = setTimeout(done, ms);
+      if (!awaited) timer.unref?.();
+    });
+
   async function sendAll() {
-    do await send(buffer.splice(0, cfg.maxBatchSize));
-    while (buffer.length && !paused());
+    do {
+      const early = nextAt - Date.now();
+      if (early > 0 && !stopping) await wait(early);
+      if (gap > shortest && Date.now() - tooManyAt > FASTER_AFTER_MS) {
+        gap /= 2;
+        tooManyAt = Date.now();
+      }
+      nextAt = Date.now() + gap;
+      await send(takeBatch());
+    } while (buffer.length && !paused());
     running = null;
+    awaited = false;
+  }
+
+  function sendSoon() {
+    if (running) return running;
+    if (!cfg.enabled || paused() || (greeted && !buffer.length && !lost)) return Promise.resolve();
+    running = sendAll();
+    return running;
   }
 
   /** Resolves when all that waited was sent, or can't be sent now. */
   function flush() {
-    if (running) return running;
-    if (!cfg.enabled || paused() || (greeted && !buffer.length)) return Promise.resolve();
-    running = sendAll();
-    return running;
+    const done = sendSoon();
+    awaited = Boolean(running);
+    timer?.ref?.();
+    return done;
   }
 
   return {
@@ -135,24 +209,30 @@ export function createSender(cfg) {
 
     add(sample) {
       if (refused) return;
-      if (buffer.length >= cfg.maxBufferSize) buffer.shift();
+      if (buffer.length >= cfg.maxBufferSize) {
+        buffer.shift();
+        lost += 1;
+      }
       buffer.push(sample);
-      if (buffer.length >= cfg.maxBatchSize) flush();
+      if (buffer.length >= cfg.maxBatchSize) sendSoon();
     },
 
     start() {
       if (interval || !cfg.enabled) return;
       try {
-        interval = setInterval(flush, cfg.flushIntervalMs);
+        interval = setInterval(sendSoon, cfg.flushIntervalMs);
         interval.unref?.(); // never keeps the app running
       } catch {
         /* some edge hosts have no timers here */
       }
     },
 
+    /** The app is closing: send what waits without a pause. */
     stop() {
       clearInterval(interval);
       interval = null;
+      stopping = true;
+      wake?.();
       return flush();
     },
   };
