@@ -116,8 +116,14 @@ setup() {
   echo "$target is set up"
 }
 
-# One command on the database's machine. BACKUP_SSH_KEY names a key file without a passphrase.
+# One command on the database's machine. BACKUP_SSH_KEY: a key file without a passphrase.
 on_db() { railway ssh "${on[@]}" --service "$DB" ${BACKUP_SSH_KEY:+-i "$BACKUP_SSH_KEY"} -- "$@"; }
+
+# pg_restore reads the whole dump, so a cut-off one fails too (-l would only read its contents list).
+readable() {
+  openssl enc -d -aes-256-cbc -pbkdf2 -pass env:BACKUP_PASSPHRASE -in "$1" \
+    | docker run --rm -i postgres:18-alpine pg_restore -f /dev/null
+}
 
 # Dumps hold customer accounts, so they are encrypted on disk. Restore: README.
 backup() {
@@ -130,21 +136,24 @@ backup() {
   fi
   local key=$HOME/.config/apiglimpse-backup.env db out list
   [ -f "$key" ] || ( umask 077; echo "BACKUP_PASSPHRASE=$(openssl rand -hex 32)" >"$key" )
+  set -a; . "$key"; set +a
+  [ -n "${BACKUP_PASSPHRASE:-}" ] || { echo "no BACKUP_PASSPHRASE in $key"; return 1; }
   mkdir -p "$BACKUPS"
-  # An answer that isn't a list of databases is Railway's reason for refusing: show it.
-  if ! out=$(on_db psql -U postgres -Atc "'select datname from pg_database where not datistemplate'") \
-    || ! list=$(tr -d '\r' <<<"$out" | grep -E '^[a-z_]+$'); then
-    echo "no backup: can't reach $DB over SSH: $out"
+  if ! list=$(on_db psql -U postgres -Atc "select datname from pg_database where not datistemplate" | tr -d '\r') || [ -z "$list" ]; then
+    echo "no backup: can't list the databases on $DB over SSH: $list"
     echo "The key must be on the Railway account and work without a passphrase (README, Backups)."; return 1
   fi
   for db in $list; do
+    [[ $db =~ ^[A-Za-z0-9_-]+$ ]] || { echo "no backup: unexpected answer from $DB: $list"; return 1; }
+  done
+  for db in $list; do
     out="$BACKUPS/$target-$db-$(date +%Y%m%d-%H%M%S).dump.enc"
-    ( set -a; . "$key"; set +a
-      on_db sh -c "'pg_dump -U postgres -Fc $db | base64'" | base64 -di \
-        | openssl enc -aes-256-cbc -pbkdf2 -pass env:BACKUP_PASSPHRASE -out "$out"
-      openssl enc -d -aes-256-cbc -pbkdf2 -pass env:BACKUP_PASSPHRASE -in "$out" \
-        | docker run --rm -i postgres:18-alpine pg_restore -l >/dev/null
-    ) || { echo "$db: dump is not readable"; return 1; }
+    # Only a complete, readable dump gets the final name.
+    if ! { on_db bash -c "set -o pipefail; pg_dump -U postgres -Fc $db | base64" | base64 -di \
+        | openssl enc -aes-256-cbc -pbkdf2 -pass env:BACKUP_PASSPHRASE -out "$out.part" \
+        && readable "$out.part" && mv "$out.part" "$out"; }; then
+      rm -f "$out.part"; echo "$db: the dump failed or is not readable"; return 1
+    fi
     echo "backup $out ($(stat -c %s "$out") bytes)"
   done
   # The privacy page promises old copies go: keep 30 days of this target's dumps.
