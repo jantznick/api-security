@@ -44,18 +44,6 @@ def env_float(name: str, default: float) -> float:
         return default
 
 
-def observe_auth(headers: dict[str, str]) -> str:
-    try:
-        auth = headers.get("authorization") or headers.get("Authorization")
-        if auth and str(auth).lower().startswith("bearer "):
-            return "bearer"
-        if headers.get("cookie") or headers.get("Cookie"):
-            return "cookie"
-        return "none"
-    except Exception:
-        return "none"
-
-
 def headers_dict(headers: Any) -> dict[str, str]:
     try:
         return {str(k): str(v) for k, v in headers.items()}

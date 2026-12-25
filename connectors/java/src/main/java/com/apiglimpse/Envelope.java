@@ -9,14 +9,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 /**
  * Sample + envelope builders — mirrors packages/shared/src/envelope.js.
  */
 public final class Envelope {
-
-  private static final Pattern RE_BEARER = Pattern.compile("^Bearer\\s+", Pattern.CASE_INSENSITIVE);
 
   private static final ObjectMapper MAPPER = new ObjectMapper()
       .setSerializationInclusion(JsonInclude.Include.NON_NULL)
@@ -58,7 +55,7 @@ public final class Envelope {
 
     String method = in.method == null || in.method.isBlank() ? "GET" : in.method.toUpperCase(Locale.ROOT);
     String path = in.path == null || in.path.isBlank() ? "/" : in.path;
-    String auth = in.authObserved == null || in.authObserved.isBlank() ? "none" : in.authObserved;
+    String auth = in.authObserved == null || in.authObserved.isBlank() ? "unsure" : in.authObserved;
     String ts = in.timestamp == null || in.timestamp.isBlank() ? isoNow() : in.timestamp;
 
     Map<String, Object> request = new LinkedHashMap<>();
@@ -125,27 +122,6 @@ public final class Envelope {
       return ValidationResult.fail("samples must be an array");
     }
     return ValidationResult.success();
-  }
-
-  /** Classify auth from request headers (pre-redaction). */
-  public static String observeAuth(Map<String, String> headers) {
-    if (headers == null) {
-      return "none";
-    }
-    for (Map.Entry<String, String> e : headers.entrySet()) {
-      if (e.getKey() != null
-          && e.getKey().equalsIgnoreCase("authorization")
-          && e.getValue() != null
-          && RE_BEARER.matcher(e.getValue()).find()) {
-        return "bearer";
-      }
-    }
-    for (Map.Entry<String, String> e : headers.entrySet()) {
-      if (e.getKey() != null && e.getKey().equalsIgnoreCase("cookie")) {
-        return "cookie";
-      }
-    }
-    return "none";
   }
 
   /** Build SF3 caller hints. Explicit service name / X-Service-Name preferred. */

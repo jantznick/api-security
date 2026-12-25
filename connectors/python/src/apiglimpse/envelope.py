@@ -37,7 +37,7 @@ def create_sample(
     response_body: Any = ...,
     response_body_captured: bool | None = None,
     caller: dict[str, Any] | None = None,
-    auth_observed: str = "none",
+    auth_observed: str = "unsure",
     timestamp: str | None = None,
 ) -> dict[str, Any]:
     """Build one traffic sample for the agent (bodies are shape-only).

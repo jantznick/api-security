@@ -236,15 +236,20 @@ func TestValidateEnvelope(t *testing.T) {
 	}
 }
 
-func TestObserveAuth(t *testing.T) {
-	if got := ObserveAuth(map[string]string{"authorization": "Bearer x"}); got != "bearer" {
-		t.Fatalf("got %q", got)
-	}
-	if got := ObserveAuth(map[string]string{"cookie": "a=b"}); got != "cookie" {
-		t.Fatalf("got %q", got)
-	}
-	if got := ObserveAuth(map[string]string{}); got != "none" {
-		t.Fatalf("got %q", got)
+func TestObserveSignIn(t *testing.T) {
+	for _, raw := range loadJSON(t, "sign-in.json")["cases"].([]any) {
+		c := raw.(map[string]any)
+		if c["user"] != nil {
+			continue // net/http has no user of its own
+		}
+		headers := map[string]string{}
+		for k, v := range c["headers"].(map[string]any) {
+			headers[k] = v.(string)
+		}
+		query, _ := c["query"].(string)
+		if got := ObserveSignIn(headers, query); got != c["word"] {
+			t.Errorf("%v: got %q", c, got)
+		}
 	}
 }
 

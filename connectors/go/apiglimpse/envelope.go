@@ -64,7 +64,7 @@ func CreateSample(in SampleInput) Sample {
 	}
 	auth := in.AuthObserved
 	if auth == "" {
-		auth = "none"
+		auth = "unsure"
 	}
 	method := strings.ToUpper(in.Method)
 	if method == "" {
@@ -187,21 +187,6 @@ func lowerNames(names []string) []string {
 		out[i] = strings.ToLower(n)
 	}
 	return out
-}
-
-// ObserveAuth classifies auth from request headers (pre-redaction).
-func ObserveAuth(headers map[string]string) string {
-	for k, v := range headers {
-		if strings.EqualFold(k, "authorization") && reBearer.MatchString(v) {
-			return "bearer"
-		}
-	}
-	for k := range headers {
-		if strings.EqualFold(k, "cookie") {
-			return "cookie"
-		}
-	}
-	return "none"
 }
 
 // ResolveCaller builds SF3 caller hints. Explicit service name / X-Service-Name preferred.

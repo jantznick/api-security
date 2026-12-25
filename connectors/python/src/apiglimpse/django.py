@@ -8,7 +8,6 @@ from typing import Any, Callable
 from ._common import (
     MAX_RESPONSE_CAPTURE_BYTES,
     headers_dict,
-    observe_auth,
     parse_json_bytes,
     resolve_caller,
     resolve_sensor_config,
@@ -16,6 +15,7 @@ from ._common import (
 )
 from .envelope import create_sample
 from .flush import SyncSampleFlusher
+from .sign_in import observe_sign_in
 
 
 def _django_settings_overrides() -> dict[str, Any]:
@@ -149,6 +149,8 @@ class ApiGlimpseDjangoMiddleware:
             except Exception:
                 res_headers = {str(k): str(v) for k, v in response.items()}
 
+            # Set once the app has looked at request.user; asking for it here could query the database.
+            user = getattr(request, "_cached_user", None)
             sample = create_sample(
                 method=method,
                 path=path,
@@ -160,7 +162,7 @@ class ApiGlimpseDjangoMiddleware:
                 response_body=response_body if captured else ...,
                 response_body_captured=captured,
                 caller=resolve_caller(req_headers, self.service_name or None),
-                auth_observed=observe_auth(req_headers),
+                auth_observed=observe_sign_in(req_headers, request.META.get("QUERY_STRING", ""), user),
             )
             self._flusher.enqueue(sample)
         except Exception:

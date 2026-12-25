@@ -115,10 +115,14 @@ class EnvelopeTest {
   }
 
   @Test
-  void observeAuth() {
-    assertEquals("bearer", Envelope.observeAuth(Map.of("authorization", "Bearer x")));
-    assertEquals("cookie", Envelope.observeAuth(Map.of("cookie", "a=b")));
-    assertEquals("none", Envelope.observeAuth(Map.of()));
+  @SuppressWarnings("unchecked")
+  void observeSignIn() throws Exception {
+    for (Object raw : (List<Object>) loadFixture("sign-in.json").get("cases")) {
+      Map<String, Object> c = (Map<String, Object>) raw;
+      assertEquals(c.get("word"),
+          SignIn.observe((Map<String, String>) c.get("headers"), (String) c.get("query"), c.get("user") != null),
+          c.toString());
+    }
   }
 
   @Test

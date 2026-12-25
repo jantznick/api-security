@@ -30,7 +30,6 @@ var SensitiveHeaderNames = map[string]struct{}{
 }
 
 var (
-	reBearer     = regexp.MustCompile(`(?i)^Bearer\s+`)
 	reEmail      = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
 	reJWT        = regexp.MustCompile(`^(?:Bearer\s+)?eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+`)
 	reSSN        = regexp.MustCompile(`^\d{3}-\d{2}-\d{4}$`)

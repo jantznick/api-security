@@ -11,6 +11,7 @@
     "prisma:generate": "prisma generate --schema=../backend/prisma/schema.prisma"
   },
   "dependencies": {
+    "@apiglimpse/shared": "file:../packages/shared",
     "@prisma/client": "^6.19.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",

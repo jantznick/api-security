@@ -311,7 +311,7 @@ model Endpoint {
   firstSeenAt    DateTime @default(now())
   lastSeenAt     DateTime @default(now())
   hitCount       Int      @default(0)
-  /// Observed auth modes: bearer, cookie, none (JSON array)
+  /// How callers who got an answer (2xx) had signed in: none, bearer, basic, cookie, api_key, user, unsure
   authModes      Json     @default("[]")
   /// Status code histogram: { "200": 12, "404": 1 }
   statusCodes    Json     @default("{}")
@@ -325,10 +325,58 @@ model Endpoint {
   updatedAt      DateTime @updatedAt
   signals        Signal[]
   events         InventoryEvent[]
+  answerDays     EndpointAnswerDay[]
+  fieldDays      EndpointFieldDay[]
 
   @@unique([serviceId, method, pathTemplate])
   @@index([serviceId])
   @@index([lastSeenAt])
+}
+
+/// Answers per endpoint, day (UTC) and kind of sign-in. Kept 30 days; what the findings are made of
+/// (packages/shared/src/findings.js). Counts and times only.
+model EndpointAnswerDay {
+  endpointId    String
+  endpoint      Endpoint  @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  day           DateTime  @db.Date
+  /// none | bearer | basic | cookie | api_key | user | unsure
+  signIn        String
+  /// 2xx
+  ok            Int       @default(0)
+  /// 401 or 403
+  refused       Int       @default(0)
+  other         Int       @default(0)
+  /// Status 400 or higher, refusals included
+  errors        Int       @default(0)
+  firstOkAt     DateTime?
+  lastOkAt      DateTime?
+  lastRefusedAt DateTime?
+
+  @@id([endpointId, day, signIn])
+  @@index([day])
+}
+
+/// How often a sensitive field was in an answer, per day (UTC). Kept 30 days.
+model EndpointFieldDay {
+  endpointId  String
+  endpoint    Endpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  day         DateTime @db.Date
+  /// "response.body.users[].email"
+  fieldPath   String
+  /// email | phone | ssn | card | password | secret | token | jwt | pii | error_detail
+  category    String
+  /// Recognized by its value at least once, not only by the field's name
+  byValue     Boolean  @default(false)
+  /// 2xx answers with this field, by who got them
+  notSignedIn Int      @default(0)
+  signedIn    Int      @default(0)
+  unsure      Int      @default(0)
+  /// Answers with status 400 or higher that had it
+  inErrors    Int      @default(0)
+  lastAt      DateTime
+
+  @@id([endpointId, day, fieldPath, category])
+  @@index([day])
 }
 
 model Signal {

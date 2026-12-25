@@ -18,7 +18,7 @@ public sealed class Sample
     public long LatencyMs { get; set; }
 
     [JsonPropertyName("authObserved")]
-    public string AuthObserved { get; set; } = "none";
+    public string AuthObserved { get; set; } = "unsure";
 
     [JsonPropertyName("timestamp")]
     public string Timestamp { get; set; } = string.Empty;
@@ -99,7 +99,7 @@ public static class EnvelopeFactory
         var ts = string.IsNullOrEmpty(input.Timestamp)
             ? DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'")
             : input.Timestamp!;
-        var auth = string.IsNullOrEmpty(input.AuthObserved) ? "none" : input.AuthObserved!;
+        var auth = string.IsNullOrEmpty(input.AuthObserved) ? "unsure" : input.AuthObserved!;
         var method = string.IsNullOrEmpty(input.Method) ? "GET" : input.Method.ToUpperInvariant();
         var path = string.IsNullOrEmpty(input.Path) ? "/" : input.Path;
 
@@ -160,25 +160,6 @@ public static class EnvelopeFactory
         if (env.Version != Redaction.EnvelopeVersion) return (false, "Unsupported envelope version");
         if (env.Samples is null) return (false, "samples must be an array");
         return (true, null);
-    }
-
-    /// <summary>Classify auth from request headers (pre-redaction).</summary>
-    public static string ObserveAuth(IDictionary<string, string>? headers)
-    {
-        if (headers is null) return "none";
-        foreach (var (k, v) in headers)
-        {
-            if (k.Equals("authorization", StringComparison.OrdinalIgnoreCase)
-                && System.Text.RegularExpressions.Regex.IsMatch(v, @"^Bearer\s+", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
-            {
-                return "bearer";
-            }
-        }
-        foreach (var k in headers.Keys)
-        {
-            if (k.Equals("cookie", StringComparison.OrdinalIgnoreCase)) return "cookie";
-        }
-        return "none";
     }
 
     /// <summary>Build SF3 caller hints. Explicit service name / X-Service-Name preferred.</summary>

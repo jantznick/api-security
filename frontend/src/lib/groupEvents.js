@@ -55,7 +55,7 @@ export function groupEvents(events) {
 export function describeGroup(g) {
   const parts = [];
   if (g.discovered) parts.push('New endpoint');
-  if (g.authRegressed) parts.push('Auth dropped to none');
+  if (g.authRegressed) parts.push('Started to answer without sign-in');
   if (g.signalCount > 0) {
     const noun = g.signalCount === 1 ? 'sensitive field' : 'sensitive fields';
     const cats = g.categories.length ? `: ${g.categories.join(', ')}` : '';

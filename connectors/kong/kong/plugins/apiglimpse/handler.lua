@@ -112,17 +112,6 @@ local function try_parse_json_body(raw, content_type, max_bytes)
   return cjson.decode(raw)
 end
 
-local function observe_auth(headers)
-  local auth = headers["authorization"] or headers["Authorization"]
-  if auth and tostring(auth):match("^[Bb]earer%s+") then
-    return "bearer"
-  end
-  if headers["cookie"] or headers["Cookie"] then
-    return "cookie"
-  end
-  return "none"
-end
-
 local function flush(premature)
   if premature then
     return
@@ -284,12 +273,16 @@ function ApiglimpseHandler:log(conf)
 
     local caller = redaction.resolve_caller(req_headers, conf.service_name or "kong-gateway")
 
+    -- Kong's own auth plugins may remove the header after checking it.
+    local signed_in = kong.client and kong.client.get_credential and kong.client.get_credential()
+    local query = kong.request.get_raw_query and kong.request.get_raw_query()
+
     local sample = {
       method = string.upper(tostring(method or "GET")),
       path = path or "/",
       statusCode = tonumber(status) or 0,
       latencyMs = latency_ms,
-      authObserved = observe_auth(req_headers),
+      authObserved = redaction.observe_sign_in(req_headers, query, signed_in),
       timestamp = iso_utc(),
       caller = caller,
       request = build_side(req_headers, req_shape, req_ct),

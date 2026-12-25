@@ -153,7 +153,7 @@ public class ApiGlimpseFilter extends OncePerRequestFilter {
     in.hasResponseBody = responseBodyCaptured;
     in.responseBodyCaptured = responseBodyCaptured;
     in.caller = Envelope.resolveCaller(reqHeaders, props.getServiceName());
-    in.authObserved = Envelope.observeAuth(reqHeaders);
+    in.authObserved = SignIn.observe(reqHeaders, request.getQueryString(), request.getUserPrincipal() != null);
 
     client.enqueue(Envelope.createSample(in));
   }

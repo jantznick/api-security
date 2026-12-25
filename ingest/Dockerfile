@@ -6,6 +6,8 @@ WORKDIR /app
 # and runs the same migrate-on-boot path as core (idempotent / advisory-locked).
 COPY backend/prisma /app/backend/prisma
 COPY backend/scripts/safe-migrate.js /app/backend/scripts/safe-migrate.js
+# file: dependency of ingest
+COPY packages/shared /app/packages/shared
 COPY ingest/package.json ingest/package-lock.json* /app/ingest/
 
 WORKDIR /app/ingest

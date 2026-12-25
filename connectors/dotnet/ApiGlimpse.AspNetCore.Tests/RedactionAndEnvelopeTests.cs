@@ -258,11 +258,16 @@ public class EnvelopeTests
     }
 
     [Fact]
-    public void ObserveAuth_Classifies()
+    public void SignIn_GivesTheSharedWord()
     {
-        Assert.Equal("bearer", EnvelopeFactory.ObserveAuth(new Dictionary<string, string> { ["authorization"] = "Bearer x" }));
-        Assert.Equal("cookie", EnvelopeFactory.ObserveAuth(new Dictionary<string, string> { ["cookie"] = "a=b" }));
-        Assert.Equal("none", EnvelopeFactory.ObserveAuth(new Dictionary<string, string>()));
+        foreach (var c in FixtureLoader.Load("sign-in.json").GetProperty("cases").EnumerateArray())
+        {
+            var headers = c.GetProperty("headers").EnumerateObject().ToDictionary(h => h.Name, h => h.Value.GetString()!);
+            var query = c.TryGetProperty("query", out var q) ? "?" + q.GetString() : null;
+            Assert.True(
+                c.GetProperty("word").GetString() == SignIn.Observe(headers, query, c.TryGetProperty("user", out _)),
+                c.ToString());
+        }
     }
 }
 

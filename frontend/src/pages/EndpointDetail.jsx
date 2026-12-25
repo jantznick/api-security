@@ -101,9 +101,9 @@ export default function EndpointDetail() {
         <>
           <Card className="mt-8 p-5">
             <div className="grid gap-6 sm:grid-cols-3">
-              <MetaBlock label="Auth modes">
+              <MetaBlock label="Answers went to">
                 {(Array.isArray(endpoint.authModes) ? endpoint.authModes : []).join(', ') ||
-                  'None observed'}
+                  'No successful answer yet'}
               </MetaBlock>
               <MetaBlock label="Status codes">
                 <span className="font-mono">

@@ -124,6 +124,7 @@ export function createGatewayProxy(options = {}) {
   function sampleRequest({
     method,
     pathOnly,
+    url,
     statusCode,
     start,
     requestHeaders,
@@ -147,6 +148,7 @@ export function createGatewayProxy(options = {}) {
       sampler.enqueue({
         method,
         path: pathOnly,
+        url,
         statusCode,
         latencyMs: Date.now() - start,
         requestHeaders,
@@ -241,6 +243,7 @@ export function createGatewayProxy(options = {}) {
           sampleRequest({
             method,
             pathOnly,
+            url: clientReq.url,
             statusCode: proxyRes.statusCode || 0,
             start,
             requestHeaders,
@@ -282,6 +285,7 @@ export function createGatewayProxy(options = {}) {
       sampleRequest({
         method,
         pathOnly,
+        url: clientReq.url,
         statusCode: 502,
         start,
         requestHeaders,

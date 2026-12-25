@@ -15,7 +15,17 @@ export {
 
 export { DEFAULT_AGENT_URL, NO_KEY_MESSAGE, resolveConnection } from './connection.js';
 
+export { SIGN_IN_WORDS, observeSignIn } from './signIn.js';
+
 export { createSample, createEnvelope, validateEnvelope } from './envelope.js';
+
+export {
+  FINDING_WINDOW_MS,
+  checkEndpoint,
+  isSignInEndpoint,
+  signInWentMissing,
+  sumAnswers,
+} from './findings.js';
 
 export {
   TOPOLOGY_BASELINE_VERSION,

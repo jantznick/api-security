@@ -1,47 +1,24 @@
 /**
- * SF7 phase 1 — policy suggestions from inventory (detect-only).
- * Sensitive + no auth → suggest deny-unauth rules. Does not enforce.
+ * "Worth a look": the findings of every endpoint, worst first, each with its proof and a fix.
+ * Detect only. A sign-in finding also carries the rule that would refuse those callers.
  */
+import { scoreServicePosture } from './risk.js';
 
-import { neverObservedAuth, isMutatingMethod, isSensitiveRoute, isSignInRoute, categorizeSignals } from './risk.js';
-
-/**
- * @param {object[]} endpoints — with signals
- * @returns {{ suggestions: object[] }}
- */
+/** @param {object[]} endpoints with answerDays and fieldDays */
 export function buildPolicySuggestions(endpoints) {
-  const suggestions = [];
-  for (const ep of endpoints || []) {
-    const method = String(ep.method || '').toUpperCase();
-    const path = String(ep.pathTemplate || '/');
-    const authModes = ep.authModes;
-    const signals = Array.isArray(ep.signals) ? ep.signals : [];
-    const { highCategories, mediumCategories } = categorizeSignals(signals);
-    const noAuth = neverObservedAuth(authModes);
-    const sensitive = isSensitiveRoute(path) || highCategories.length > 0 || mediumCategories.length > 0;
-    const mutating = isMutatingMethod(method);
-
-    if (noAuth && !isSignInRoute(path) && (sensitive || mutating)) {
-      suggestions.push({
-        id: `deny-unauth-${method}-${path}`.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-        title: `Require auth on ${method} ${path}`,
-        reason:
-          highCategories.length > 0
-            ? `No auth observed; sensitive fields: ${highCategories.join(', ')}`
-            : mutating
-              ? 'No auth observed on mutating route'
-              : 'No auth observed on sensitive route',
-        severity: highCategories.length > 0 || mutating ? 'high' : 'medium',
-        rule: {
-          match: {
-            method,
-            pathTemplate: path,
-            authModes: ['none'],
-          },
-          action: 'deny',
-        },
-      });
-    }
-  }
-  return { suggestions };
+  const suggestions = scoreServicePosture(endpoints).endpoints.flatMap(({ method, pathTemplate, findings }) =>
+    findings.map((f) => ({
+      id: `${f.check}-${method}-${pathTemplate}`.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      check: f.check,
+      title: f.title,
+      reason: f.why,
+      proof: f.proof,
+      fix: f.fix,
+      severity: f.severity,
+      ...(f.check === 'secret_in_answer'
+        ? {}
+        : { rule: { match: { method, pathTemplate, authModes: ['none'] }, action: 'deny' } }),
+    })),
+  );
+  return { suggestions: [...suggestions.filter((s) => s.severity === 'high'), ...suggestions.filter((s) => s.severity !== 'high')] };
 }

@@ -66,7 +66,7 @@ jobs:
       - run: npm run test:access
       - run: npm run test:billing
       - working-directory: ingest
-        run: npm ci && npm run test:db
+        run: npm ci && npm ci --prefix ../agent && npm run test:db
 
   # Connectors in other languages. Each tests against the fixtures in packages/shared.
   connectors:

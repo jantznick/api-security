@@ -141,7 +141,8 @@ public sealed class ApiGlimpseMiddleware
                 HasResponseBody = hasRes,
                 ResponseBodyCaptured = hasRes,
                 Caller = EnvelopeFactory.ResolveCaller(reqHeaders, _options.ServiceName),
-                AuthObserved = EnvelopeFactory.ObserveAuth(reqHeaders),
+                AuthObserved = SignIn.Observe(
+                    reqHeaders, context.Request.QueryString.Value, context.User?.Identity?.IsAuthenticated == true),
             });
 
             _sensor.Enqueue(sample);
