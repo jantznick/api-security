@@ -277,6 +277,8 @@ model Service {
   endpoints     Endpoint[]
   events        InventoryEvent[]
   trafficEdges  TrafficEdge[]
+  unmatchedDays      UnmatchedDay[]
+  uncheckedEndpoints UncheckedEndpoint[]
 
   @@index([projectId])
 }
@@ -397,6 +399,32 @@ model Signal {
   @@index([endpointId])
 }
 
+
+/// Requests that match no route of the app, as one total per service, day (UTC) and status. Kept 30
+/// days. Not endpoints: they don't use up the plan.
+model UnmatchedDay {
+  serviceId String
+  service   Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  day       DateTime @db.Date
+  status    String
+  count     Int      @default(0)
+
+  @@id([serviceId, day, status])
+  @@index([day])
+}
+
+/// Called, but not checked because the plan's endpoint limit was reached. Forgotten after 30 days
+/// without a call.
+model UncheckedEndpoint {
+  serviceId    String
+  service      Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  method       String
+  pathTemplate String
+  lastSeenAt   DateTime
+
+  @@id([serviceId, method, pathTemplate])
+  @@index([lastSeenAt])
+}
 
 /// Drift / change alerts from inventory upserts (SF2).
 model InventoryEvent {

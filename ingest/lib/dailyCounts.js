@@ -5,14 +5,20 @@ const KEEP_DAYS = 30;
 const RESULTS = ['ok', 'refused', 'other', 'errors'];
 const SIDES = ['notSignedIn', 'signedIn', 'unsure', 'inErrors'];
 
-const count = (n) => Math.max(0, Math.floor(Number(n) || 0));
-const midnight = (at) => new Date(Math.floor(at.getTime() / DAY) * DAY);
+export const count = (n) => Math.max(0, Math.floor(Number(n) || 0));
+export const dayOf = (at) => new Date(Math.floor(at.getTime() / DAY) * DAY);
 const counts = (row, names) => Object.fromEntries(names.map((name) => [name, count(row?.[name])]));
 const increments = (values) => Object.fromEntries(Object.entries(values).map(([name, increment]) => [name, { increment }]));
 
-/** Add one batch to today's rows. The database does the adding, so batches can overlap. */
-export async function addDailyCounts(endpointId, delta, now = new Date()) {
-  const day = midnight(now);
+/** When a count happened: it may have waited in the collector over midnight. Nonsense counts as now. */
+export function happenedAt(lastSeenAt, now = new Date()) {
+  const at = new Date(lastSeenAt ?? NaN);
+  return at <= now && now - at < 4 * DAY ? at : now;
+}
+
+/** Add one batch to the rows of its day. The database does the adding, so batches can overlap. */
+export async function addDailyCounts(endpointId, delta, now = happenedAt(delta.lastSeenAt)) {
+  const day = dayOf(now);
   for (const answer of Array.isArray(delta.answers) ? delta.answers : []) {
     const signIn = String(answer?.signIn || 'unsure');
     const seen = counts(answer, RESULTS);
@@ -47,10 +53,12 @@ let lastCleanup = 0;
 
 /** Once a day, with the first batch: drop rows older than 30 days. */
 export async function dropOldCounts(now = new Date()) {
-  const today = midnight(now).getTime();
+  const today = dayOf(now).getTime();
   if (lastCleanup === today) return;
   lastCleanup = today;
   const day = { lt: new Date(today - KEEP_DAYS * DAY) };
   await prisma.endpointAnswerDay.deleteMany({ where: { day } });
   await prisma.endpointFieldDay.deleteMany({ where: { day } });
+  await prisma.unmatchedDay.deleteMany({ where: { day } });
+  await prisma.uncheckedEndpoint.deleteMany({ where: { lastSeenAt: day } });
 }

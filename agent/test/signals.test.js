@@ -128,6 +128,10 @@ test('ten digits are a phone, but not in a bank account number', () => {
 
 test('a request the app has no route for is not an endpoint', () => {
   const agg = new InventoryAggregator();
-  agg.ingestSample({ method: 'GET', path: 'unmatched', statusCode: 404, caller: { serviceName: 'web' } });
-  assert.deepEqual(agg.drain(), { endpoints: [], edges: [] });
+  const at = new Date('2026-12-25T10:00:00Z');
+  for (const statusCode of [404, 404, 401]) {
+    agg.ingestSample({ method: 'GET', path: 'unmatched', statusCode, caller: { serviceName: 'web' } }, at);
+  }
+  const unmatched = [{ status: '404', count: 2, lastSeenAt: at.toISOString() }, { status: '401', count: 1, lastSeenAt: at.toISOString() }];
+  assert.deepEqual(agg.drain(), { endpoints: [], edges: [], unmatched });
 });

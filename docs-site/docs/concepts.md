@@ -23,9 +23,13 @@ API Glimpse stores **schemas, counters, and tags** — not long-lived raw reques
 
 A **service** may have an **endpoint limit** (from your org’s plan snapshot):
 
-- New endpoints over the cap are not added
+- New endpoints over the cap are not added. The dashboard says how many were called but aren't checked
 - Existing endpoints continue to update as traffic arrives
 - Admin catalog plan edits change *future* assignments only — your org keeps the limits it received when the plan was assigned
+
+## Pages that don't exist
+
+Requests that match no route of your app, such as a bot trying `/wp-login.php`, are not endpoints and don't use up the limit. An address that only ever answered 404 or 405 counts as one of them. The dashboard shows one total for the last 7 days.
 
 ## Path templating
 
@@ -33,7 +37,7 @@ Stable path templates via classifiers (UUID, numeric, hex, email, opaque tokens)
 
 ## Schema merge
 
-Required fields = intersection across observations; types widen to unions; property fan-out is capped. Merged fragments become the latest view of each endpoint’s fields.
+Required fields = intersection across observations; types widen to unions; property fan-out is capped. Merged fragments become the latest view of each endpoint’s fields. A field that was seen once stays.
 
 ## OpenAPI export
 

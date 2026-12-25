@@ -31,6 +31,8 @@ export {
   sumAnswers,
 } from './findings.js';
 
+export { inferSchemaFromShape, mergeSchemas } from './schema.js';
+
 export {
   TOPOLOGY_BASELINE_VERSION,
   TOPOLOGY_DRIFT_VERSION,

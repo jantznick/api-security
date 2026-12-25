@@ -231,7 +231,20 @@ router.get('/:serviceId/endpoints', async (req, res) => {
       },
     });
 
-    res.json({ endpoints });
+    // What is not in the list, and why.
+    const lastWeek = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const [unmatched, unchecked] = await Promise.all([
+      prisma.unmatchedDay.aggregate({ where: { serviceId: service.id, day: { gte: lastWeek } }, _sum: { count: true } }),
+      prisma.uncheckedEndpoint.count({ where: { serviceId: service.id, lastSeenAt: { gte: lastWeek } } }),
+    ]);
+    const limit = service.endpointLimit || null;
+
+    res.json({
+      endpoints,
+      unmatched: unmatched._sum.count ?? 0,
+      limit,
+      unchecked: limit && endpoints.length >= limit ? unchecked : 0,
+    });
   } catch (error) {
     console.error('List endpoints error:', error);
     res.status(500).json({ error: 'Failed to list endpoints' });

@@ -147,7 +147,7 @@ async function stop() {
     })),
   );
   // Samples the collector has accepted but not written yet.
-  await flushToIngest().catch(() => {});
+  await flushToIngest({ final: true }).catch(() => {});
   ingestServer.close();
   await prisma.$disconnect().catch(() => {});
   process.exit(0);

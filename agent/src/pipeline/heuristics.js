@@ -115,9 +115,8 @@ export function detectSensitiveFields(shape, prefix = 'body') {
   }
 
   if (shape.type === 'array' && Array.isArray(shape.items)) {
-    shape.items.forEach((item, i) => {
-      signals.push(...detectSensitiveFields(item, `${prefix}[${i}]`));
-    });
+    // users[0].email and users[1].email are one field.
+    for (const item of shape.items) signals.push(...detectSensitiveFields(item, `${prefix}[]`));
   }
 
   return signals;
@@ -127,7 +126,7 @@ const ERROR_DETAIL = /^(stack|stack_?trace|traceback|sql_?message|exception)$/i;
 
 /** Names of fields that show the app's own code in an error answer, such as "stack". */
 export function detectErrorDetails(shape, prefix = 'body') {
-  if (shape?.type === 'array') return (shape.items || []).flatMap((item, i) => detectErrorDetails(item, `${prefix}[${i}]`));
+  if (shape?.type === 'array') return (shape.items || []).flatMap((item) => detectErrorDetails(item, `${prefix}[]`));
   if (shape?.type !== 'object') return [];
   return Object.entries(shape.properties || {}).flatMap(([key, child]) => {
     const path = `${prefix}.${key}`;
