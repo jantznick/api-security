@@ -100,6 +100,40 @@ for _, c in ipairs(names.cases) do
   assert_eq(next(want), nil, "missing field name in " .. table.concat(c.object, ","))
 end
 
+for _, step in ipairs(names.requests) do
+  local shape
+  for _ = 1, step.times do
+    shape = redaction.shape_body(step.body, redaction.look("GET " .. step.endpoint .. " response"))
+  end
+  local properties, want = (shape.items and shape.items[1] or shape).properties, {}
+  for _, name in ipairs(step.sent) do
+    want[name] = true
+    assert_true(properties[name], step.why .. ": no " .. name)
+  end
+  for name in pairs(properties) do
+    assert_true(want[name], step.why .. ": " .. name)
+  end
+  if step.format then
+    assert_eq(properties["{key}"].format, step.format, step.why)
+  end
+end
+
+-- labels a caller can fill in freely
+local labels = fixture_of("labels.json")
+local function or_null(value)
+  return value == nil and cjson.null or value
+end
+for _, c in ipairs(labels.serviceNames) do
+  assert_eq(or_null(redaction.resolve_caller({ ["x-service-name"] = c.value }).serviceName), c.sent, "service " .. c.value)
+end
+for _, c in ipairs(labels.contentTypes) do
+  assert_eq(or_null(redaction.content_type_base(c.value)), c.sent, "content type " .. c.value)
+  assert_eq(or_null(redaction.redact_headers({ ["Content-Type"] = c.value })["content-type"]), c.sent, "header " .. c.value)
+end
+for _, c in ipairs(labels.headerNames) do
+  assert_eq(or_null(redaction.header_names({ [c.value] = "1" })[1]), c.sent, "header name " .. c.value)
+end
+
 -- caller
 local c1 = redaction.resolve_caller({ ["user-agent"] = "curl/8.0" }, "nginx-gateway")
 assert_eq(c1.key, "svc:nginx-gateway", "caller svc key")

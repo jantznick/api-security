@@ -33,17 +33,82 @@ function kindOf(key) {
   return isField ? 'ordinary' : 'new';
 }
 
+/** A name we don't know is sent after this many requests to its endpoint, if half of them had it. */
+const ENOUGH = 5;
+/** Counts are halved here, so a field added later doesn't have to catch up with old traffic. */
+const HALVE_AT = 100;
+const MAX_PLACES = 2000;
+const MAX_NAMES = 50;
+
+/**
+ * Remembers, in the app's memory only, which unknown names keep coming back in the same place of the
+ * same endpoint. A field does; a person's name used as a key mostly doesn't. Each process learns for
+ * itself, and a new or short-lived one starts again with {key}: it never guesses.
+ */
+export class FieldMemory {
+  #places = new Map();
+  #requests = 0;
+
+  /**
+   * Call once per request or answer.
+   * @param {string} endpoint
+   * @returns {(where: string) => (name: string) => boolean} for a place in the body: is this name a field?
+   */
+  look(endpoint) {
+    const request = (this.#requests += 1);
+    return (where) => {
+      const place = this.#place(`${endpoint} ${where}`);
+      if (place.last !== request) {
+        place.last = request;
+        place.requests += 1;
+        if (place.requests >= HALVE_AT) halve(place);
+      }
+      return (name) => {
+        const seen = place.names.get(name) || { count: 0, last: 0 };
+        if (seen.last !== request) {
+          // Too many different names for one place: this is data. Forget them and start again.
+          if (seen.count === 0 && place.names.size >= MAX_NAMES) place.names.clear();
+          place.names.set(name, { count: seen.count + 1, last: request });
+        }
+        const { count } = place.names.get(name);
+        return count >= ENOUGH && count * 2 >= place.requests;
+      };
+    };
+  }
+
+  #place(key) {
+    if (!this.#places.has(key)) {
+      if (this.#places.size >= MAX_PLACES) this.#places.clear();
+      this.#places.set(key, { requests: 0, last: 0, names: new Map() });
+    }
+    return this.#places.get(key);
+  }
+}
+
+function halve(place) {
+  place.requests = Math.floor(place.requests / 2);
+  for (const [name, seen] of place.names) {
+    seen.count = Math.floor(seen.count / 2);
+    if (seen.count === 0) place.names.delete(name);
+  }
+}
+
 /**
  * Which names of one object may leave the app. {"jane": 1, "bob": 2} is data used as names, so both
- * become {key}. We can't know every field name in the world, so a new one stays only when most of its
- * neighbours are ordinary field names and none of them is data. That hides too much sometimes.
+ * become {key}. We can't know every field name in the world, so a new one is only sent when most of
+ * its neighbours are ordinary field names, none of them is data, and isField says it keeps coming
+ * back. That hides too much sometimes.
  *
  * @param {string[]} keys
+ * @param {(name: string) => boolean} isField see FieldMemory
  * @returns {string[]} for each key the name to send
  */
-export function namesToSend(keys) {
+export function namesToSend(keys, isField) {
   const kinds = keys.map(kindOf);
   const count = (kind) => kinds.filter((one) => one === kind).length;
   const isMap = count('data') > 0 || count('new') >= count('ordinary');
-  return keys.map((key, i) => (kinds[i] === 'data' || (kinds[i] === 'new' && isMap) ? '{key}' : key));
+  return keys.map((key, i) => {
+    if (kinds[i] === 'ordinary') return key;
+    return kinds[i] === 'new' && !isMap && isField(key) ? key : '{key}';
+  });
 }

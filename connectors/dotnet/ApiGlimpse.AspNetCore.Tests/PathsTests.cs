@@ -46,6 +46,57 @@ public class PathsTests
         }
     }
 
+    private static JsonElement Shared(string name) =>
+        JsonDocument.Parse(File.ReadAllText(Path.Combine("Fixtures", name))).RootElement;
+
+    [Fact]
+    public void ANameWeDoNotKnowIsSentOnceItKeepsComingBack()
+    {
+        foreach (var step in Shared("field-names.json").GetProperty("requests").EnumerateArray())
+        {
+            var shape = new Dictionary<string, object?>();
+            for (var i = 0; i < step.GetProperty("times").GetInt32(); i++)
+            {
+                shape = (Dictionary<string, object?>)EnvelopeFactory.CreateSample(new SampleInput
+                {
+                    Route = step.GetProperty("endpoint").GetString(),
+                    RouteKnown = true,
+                    StatusCode = 200,
+                    ResponseBody = step.GetProperty("body"),
+                    HasResponseBody = true,
+                }).Response.BodyShape!;
+            }
+            if (shape.TryGetValue("items", out var items)) shape = (Dictionary<string, object?>)((List<object?>)items!)[0]!;
+            var properties = (Dictionary<string, object?>)shape["properties"]!;
+            Assert.Equal(step.GetProperty("sent").EnumerateArray().Select(v => v.GetString()!).Order(), properties.Keys.Order());
+            if (step.TryGetProperty("format", out var format))
+            {
+                Assert.Equal(format.GetString(), ((Dictionary<string, object?>)properties["{key}"]!)["format"]);
+            }
+        }
+    }
+
+    [Fact]
+    public void OnlyLabelsInASafeFormatAreSent()
+    {
+        var labels = Shared("labels.json");
+        IoSide Request(string name, string value) =>
+            EnvelopeFactory.CreateSample(new SampleInput { RequestHeaders = new Dictionary<string, string> { [name] = value } }).Request;
+        void Check(string list, Func<string, string?> sent)
+        {
+            foreach (var c in labels.GetProperty(list).EnumerateArray())
+            {
+                Assert.Equal(c.GetProperty("sent").GetString(), sent(c.GetProperty("value").GetString()!));
+            }
+        }
+
+        Check("serviceNames", value => (string?)EnvelopeFactory.ResolveCaller(
+            new Dictionary<string, string> { ["X-Service-Name"] = value }, null)["serviceName"]);
+        Check("contentTypes", value => Request("Content-Type", value).ContentType);
+        Check("contentTypes", value => Request("Content-Type", value).Headers.GetValueOrDefault("content-type"));
+        Check("headerNames", value => Request(value, "1").HeaderNames.SingleOrDefault());
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]

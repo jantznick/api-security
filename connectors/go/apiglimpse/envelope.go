@@ -60,6 +60,9 @@ type SampleInput struct {
 	Timestamp              string
 }
 
+// One for the whole process.
+var fields fieldMemory
+
 // CreateSample builds one traffic sample with redacted headers and shaped bodies.
 func CreateSample(in SampleInput) Sample {
 	ts := in.Timestamp
@@ -88,23 +91,23 @@ func CreateSample(in SampleInput) Sample {
 	reqNames := in.RequestHeaderNames
 	if len(reqNames) == 0 {
 		reqNames = headerNames(reqHeaders)
-	} else {
-		reqNames = lowerNames(reqNames)
 	}
 	resNames := in.ResponseHeaderNames
 	if len(resNames) == 0 {
 		resNames = headerNames(resHeaders)
-	} else {
-		resNames = lowerNames(resNames)
 	}
 
+	endpoint, side := method+" "+path+" ", "response"
+	if in.StatusCode >= 400 {
+		side = "error"
+	}
 	var reqShape any
 	if in.HasRequestBody {
-		reqShape = ShapeBody(in.RequestBody, 0)
+		reqShape = shapeBody(in.RequestBody, fields.look(endpoint+"request"), "", 0)
 	}
 	var resShape any
 	if in.HasResponseBody {
-		resShape = ShapeBody(in.ResponseBody, 0)
+		resShape = shapeBody(in.ResponseBody, fields.look(endpoint+side), "", 0)
 	}
 
 	return Sample{
@@ -118,13 +121,13 @@ func CreateSample(in SampleInput) Sample {
 		Caller:               in.Caller,
 		Request: IOSide{
 			ContentType: contentType(reqHeaders),
-			HeaderNames: reqNames,
+			HeaderNames: headerNamesToSend(reqNames),
 			Headers:     RedactHeaders(reqHeaders),
 			BodyShape:   reqShape,
 		},
 		Response: IOSide{
 			ContentType: contentType(resHeaders),
-			HeaderNames: resNames,
+			HeaderNames: headerNamesToSend(resNames),
 			Headers:     RedactHeaders(resHeaders),
 			BodyShape:   resShape,
 		},
@@ -159,16 +162,9 @@ func ValidateEnvelope(env *Envelope) (ok bool, errMsg string) {
 }
 
 func contentType(headers map[string]string) *string {
-	for _, key := range []string{"content-type", "Content-Type"} {
-		if v, ok := headers[key]; ok && v != "" {
-			ct := strings.TrimSpace(strings.Split(v, ";")[0])
-			return &ct
-		}
-	}
 	for k, v := range headers {
-		if strings.EqualFold(k, "content-type") && v != "" {
-			ct := strings.TrimSpace(strings.Split(v, ";")[0])
-			return &ct
+		if kind := contentTypeToSend(v); strings.EqualFold(k, "content-type") && kind != "" {
+			return &kind
 		}
 	}
 	return nil
@@ -177,26 +173,21 @@ func contentType(headers map[string]string) *string {
 func headerNames(headers map[string]string) []string {
 	names := make([]string, 0, len(headers))
 	for k := range headers {
-		names = append(names, strings.ToLower(k))
+		names = append(names, k)
 	}
 	return names
 }
 
-func lowerNames(names []string) []string {
-	out := make([]string, len(names))
-	for i, n := range names {
-		out[i] = strings.ToLower(n)
-	}
-	return out
-}
-
-// ResolveCaller builds SF3 caller hints. Explicit service name / X-Service-Name preferred.
+// ResolveCaller builds SF3 caller hints. A service name in a safe format is preferred.
 func ResolveCaller(headers map[string]string, serviceName string) map[string]any {
 	lower := map[string]string{}
 	for k, v := range headers {
 		lower[strings.ToLower(k)] = v
 	}
-	explicit := strings.TrimSpace(firstNonEmpty(lower["x-service-name"], lower["x-client-name"], serviceName))
+	explicit := firstNonEmpty(serviceNameToSend(lower["x-service-name"]), serviceNameToSend(lower["x-client-name"]), serviceName)
+	if len(explicit) > 64 {
+		explicit = strings.ToValidUTF8(explicit[:64], "")
+	}
 	ua := strings.ToLower(lower["user-agent"])
 	family := "unknown"
 	switch {

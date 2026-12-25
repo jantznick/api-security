@@ -164,3 +164,66 @@ func TestSendsTheRoute(t *testing.T) {
 		}
 	}
 }
+
+func TestANameWeDoNotKnowIsSentOnceItKeepsComingBack(t *testing.T) {
+	for _, item := range loadJSON(t, "field-names.json")["requests"].([]any) {
+		step := item.(map[string]any)
+		var shape map[string]any
+		for i := 0; i < int(step["times"].(float64)); i++ {
+			shape = CreateSample(SampleInput{
+				Route: step["endpoint"].(string), RouteKnown: true, StatusCode: 200,
+				ResponseBody: step["body"], HasResponseBody: true,
+			}).Response.BodyShape.(map[string]any)
+		}
+		if items, ok := shape["items"].([]any); ok {
+			shape = items[0].(map[string]any)
+		}
+		properties := shape["properties"].(map[string]any)
+		sent := step["sent"].([]any)
+		if len(sent) != len(properties) {
+			t.Errorf("%v: %v", step["why"], properties)
+		}
+		for _, name := range sent {
+			if properties[name.(string)] == nil {
+				t.Errorf("%v: no %v in %v", step["why"], name, properties)
+			}
+		}
+		if step["format"] != nil && properties["{key}"].(map[string]any)["format"] != step["format"] {
+			t.Errorf("%v: %v", step["why"], properties)
+		}
+	}
+}
+
+func TestOnlyLabelsInASafeFormatAreSent(t *testing.T) {
+	f := loadJSON(t, "labels.json")
+	check := func(list string, sent func(value string) any) {
+		for _, item := range f[list].([]any) {
+			c := item.(map[string]any)
+			if got := sent(c["value"].(string)); got != c["sent"] {
+				t.Errorf("%s %v: %v", list, c, got)
+			}
+		}
+	}
+	request := func(name, value string) IOSide {
+		return CreateSample(SampleInput{RequestHeaders: map[string]string{name: value}}).Request
+	}
+	check("serviceNames", func(value string) any {
+		return ResolveCaller(map[string]string{"X-Service-Name": value}, "")["serviceName"]
+	})
+	check("contentTypes", func(value string) any {
+		side := request("Content-Type", value)
+		if side.ContentType == nil {
+			if len(side.Headers) > 0 {
+				return side.Headers
+			}
+			return nil
+		}
+		return *side.ContentType
+	})
+	check("headerNames", func(value string) any {
+		if names := request(value, "1").HeaderNames; len(names) > 0 {
+			return names[0]
+		}
+		return nil
+	})
+}

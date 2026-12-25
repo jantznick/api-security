@@ -37,14 +37,17 @@ export const send = (port, { method = 'GET', path = '/', headers = {} }) =>
       .end();
   });
 
+/** What a caller can write freely: none of it may arrive at the collector. */
+const PERSONAL = { 'x-service-name': 'jane@example.com', 'content-type': 'text/jane smith', 'x-user-5550104477': '1' };
+
 /** @param {(request: { path: string, headers: object, user: boolean }) => Promise<unknown>} request */
 export async function checkSignIn(request, { knowsUser = true } = {}) {
   const { cases, neverSent } = fixture('sign-in.json');
   for (const c of cases) {
     if (c.user && !knowsUser) continue;
-    const sample = await sampleOf(() => request({ path: `/x${c.query ? `?${c.query}` : ''}`, headers: c.headers, user: Boolean(c.user) }));
+    const sample = await sampleOf(() => request({ path: `/x${c.query ? `?${c.query}` : ''}`, headers: { ...PERSONAL, ...c.headers }, user: Boolean(c.user) }));
     assert.equal(sample.authObserved, c.word, JSON.stringify(c));
-    for (const value of neverSent) assert.ok(!JSON.stringify(sample).includes(value), `${value} was sent`);
+    for (const value of [...neverSent, 'jane', '5550104477']) assert.ok(!JSON.stringify(sample).includes(value), `${value} was sent`);
   }
 }
 

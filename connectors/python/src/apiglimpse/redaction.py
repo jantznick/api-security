@@ -9,7 +9,8 @@ import math
 import re
 from typing import Any
 
-from .field_names import names_to_send
+from .field_names import Look, names_to_send
+from .labels import content_type_to_send
 
 ENVELOPE_VERSION = 1
 
@@ -25,10 +26,6 @@ SENSITIVE_HEADER_NAMES = frozenset(
     }
 )
 
-# The only headers whose values are sent. Every other header is a name in headerNames.
-_SENT_HEADER_VALUES = frozenset({"content-type"})
-
-_MAX_HEADER_VAL = 128
 _MAX_DEPTH = 4
 _MAX_KEYS = 40
 _MAX_ARRAY_ITEMS = 5
@@ -42,16 +39,14 @@ _RE_PHONE = re.compile(r"\+?[0-9\s().-]{10,20}")
 
 
 def redact_headers(headers: dict[str, Any] | None = None) -> dict[str, str]:
-    """content-type as is, credentials as "[REDACTED]" so it is clear they were there, no others."""
+    """The content type, credentials as "[REDACTED]" so it is clear they were there, no others."""
     out: dict[str, str] = {}
     for raw_key, raw_val in (headers or {}).items():
         key = str(raw_key).lower()
         if key in SENSITIVE_HEADER_NAMES:
             out[key] = "[REDACTED]"
-        elif key in _SENT_HEADER_VALUES:
-            if isinstance(raw_val, (list, tuple)):
-                raw_val = raw_val[0] if raw_val else None
-            out[key] = ("" if raw_val is None else str(raw_val))[:_MAX_HEADER_VAL]
+        elif key == "content-type" and (kind := content_type_to_send(raw_val)):
+            out[key] = kind
     return out
 
 
@@ -98,9 +93,14 @@ def _scalar(type_name: str, value: Any) -> dict[str, Any]:
     return {"type": type_name, "format": fmt} if fmt else {"type": type_name}
 
 
-def shape_body(body: Any, depth: int = 0) -> dict[str, Any]:
+def _no_memory(_where: str):
+    return lambda _name: False
+
+
+def shape_body(body: Any, look: Look = _no_memory, where: str = "", depth: int = 0) -> dict[str, Any]:
     """Describe a JSON body: names, types and, for sensitive-looking values, a format such as
-    "email". The values themselves are never part of the result."""
+    "email". The values themselves are never part of the result. Without a memory (``look``) every
+    field name we don't know becomes {key}."""
     if body is None:
         return {"type": "null"}
     if depth >= _MAX_DEPTH:
@@ -120,16 +120,20 @@ def shape_body(body: Any, depth: int = 0) -> dict[str, Any]:
         return {
             "type": "array",
             "length": len(body),
-            "items": [shape_body(item, depth + 1) for item in body[:_MAX_ARRAY_ITEMS]],
+            "items": [shape_body(item, look, f"{where}[]", depth + 1) for item in body[:_MAX_ARRAY_ITEMS]],
         }
 
     if isinstance(body, dict):
         properties: dict[str, Any] = {}
         keys = list(body)[:_MAX_KEYS]
-        for key, name in zip(keys, names_to_send([str(key) for key in keys])):
+        for key, name in zip(keys, names_to_send([str(key) for key in keys], look(where))):
             # Maps keyed by an email, a card number or a person: the key is a value too.
             fmt = detect_format(str(key))
-            properties[f"{{{fmt}}}" if fmt else name] = shape_body(body[key], depth + 1)
+            name = f"{{{fmt}}}" if fmt else name
+            shape = shape_body(body[key], look, f"{where}.{name}", depth + 1)
+            # Several keys can become one {key}: an email among them must not get lost.
+            if "format" not in properties.get(name, {}) or "format" in shape:
+                properties[name] = shape
         return {
             "type": "object",
             "properties": properties,

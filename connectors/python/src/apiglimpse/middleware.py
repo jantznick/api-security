@@ -34,8 +34,10 @@ def _route_of(scope: dict[str, Any]) -> str | None:
 
     def find(routes: Any, scope: dict[str, Any]) -> str | None:
         for route in routes:
-            if hasattr(route, "effective_candidates"):  # include_router in newer FastAPI versions
-                found = find(route.effective_candidates(), scope)
+            # include_router in newer FastAPI versions
+            included = getattr(route, "effective_route_contexts", None) or getattr(route, "effective_candidates", None)
+            if included:
+                found = find(included(), scope)
                 if found is not None:
                     return found
                 continue

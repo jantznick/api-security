@@ -5,10 +5,14 @@ from pathlib import Path
 
 import pytest
 
+from apiglimpse._common import resolve_caller
+from apiglimpse.envelope import create_sample
 from apiglimpse.redaction import shape_body
 from apiglimpse.words import FIELD_WORDS
 
-FIXTURE = json.loads((Path(__file__).parents[3] / "packages/shared/fixtures/field-names.json").read_text())
+FIXTURES = Path(__file__).parents[3] / "packages/shared/fixtures"
+FIXTURE = json.loads((FIXTURES / "field-names.json").read_text())
+LABELS = json.loads((FIXTURES / "labels.json").read_text())
 
 
 @pytest.mark.parametrize("case", FIXTURE["cases"], ids=lambda case: ",".join(case["object"]))
@@ -18,3 +22,25 @@ def test_data_used_as_a_field_name_never_leaves_the_app(case):
 
 def test_the_word_list_is_the_shared_one():
     assert FIELD_WORDS.split() == FIXTURE["words"].split()
+
+
+def test_a_name_we_do_not_know_is_sent_once_it_keeps_coming_back():
+    for step in FIXTURE["requests"]:
+        for _ in range(step["times"]):
+            sample = create_sample(route=step["endpoint"], status_code=200, response_body=step["body"])
+        shape = sample["response"]["bodyShape"]
+        properties = shape.get("items", [shape])[0]["properties"]
+        assert set(properties) == set(step["sent"]), step["why"]
+        if "format" in step:
+            assert properties["{key}"]["format"] == step["format"], step["why"]
+
+
+def test_only_labels_in_a_safe_format_are_sent():
+    for case in LABELS["serviceNames"]:
+        assert resolve_caller({"X-Service-Name": case["value"]}, None)["serviceName"] == case["sent"], case
+    for case in LABELS["contentTypes"]:
+        request = create_sample(request_headers={"Content-Type": case["value"]})["request"]
+        assert request["contentType"] == request["headers"].get("content-type") == case["sent"], case
+    for case in LABELS["headerNames"]:
+        names = create_sample(request_headers={case["value"]: "1"})["request"]["headerNames"]
+        assert names == ([case["sent"]] if case["sent"] else []), case

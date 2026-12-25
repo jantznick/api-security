@@ -1,0 +1,30 @@
+{
+  "about": "What a caller can write freely in headers. `value` arrives, `sent` leaves the app; null means it doesn't. serviceNames arrive as X-Service-Name and are sent as caller.serviceName, contentTypes as request.contentType, headerNames in request.headerNames.",
+  "serviceNames": [
+    { "value": "checkout", "sent": "checkout" },
+    { "value": "Billing-API.v2", "sent": "Billing-API.v2" },
+    { "value": "team/orders_worker", "sent": "team/orders_worker" },
+    { "value": "jane@example.com", "sent": null },
+    { "value": "Jane Smith", "sent": null },
+    { "value": "+1 555 010 4477", "sent": null },
+    { "value": "customer-104233", "sent": null },
+    { "value": "Jürgen", "sent": null },
+    { "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "sent": null }
+  ],
+  "contentTypes": [
+    { "value": "application/json", "sent": "application/json" },
+    { "value": "Application/JSON; charset=utf-8", "sent": "application/json" },
+    { "value": "application/vnd.shop.v2+json", "sent": "application/vnd.shop.v2+json" },
+    { "value": "multipart/form-data; boundary=jane", "sent": "multipart/form-data" },
+    { "value": "jane@example.com", "sent": null },
+    { "value": "jane/smith", "sent": null },
+    { "value": "text/jane smith", "sent": null },
+    { "value": "text/tok5550104477", "sent": null }
+  ],
+  "headerNames": [
+    { "value": "X-Request-Id", "sent": "x-request-id" },
+    { "value": "x-b3-traceid", "sent": "x-b3-traceid" },
+    { "value": "x-user-5550104477", "sent": null },
+    { "value": "x.jane", "sent": null }
+  ]
+}

@@ -8,6 +8,8 @@ import os
 import random
 from typing import Any
 
+from .labels import service_name_to_send
+
 DEFAULTS = {
     "agent_url": "https://collect.apiglimpse.com",
     "api_key": "",
@@ -61,10 +63,12 @@ def parse_json_bytes(raw: bytes | None) -> Any:
 
 
 def resolve_caller(headers: dict[str, str], service_name: str | None) -> dict[str, Any]:
-    """Mirror packages/shared resolveCallerHints (explicit service name preferred)."""
+    """Mirror packages/shared resolveCallerHints (a service name in a safe format preferred)."""
     lower = {str(k).lower(): v for k, v in (headers or {}).items()}
     explicit = (
-        str(lower.get("x-service-name") or lower.get("x-client-name") or service_name or "").strip()
+        service_name_to_send(lower.get("x-service-name"))
+        or service_name_to_send(lower.get("x-client-name"))
+        or str(service_name or "").strip()[:64]
         or None
     )
     ua = str(lower.get("user-agent") or "").lower()

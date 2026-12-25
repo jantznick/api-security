@@ -100,6 +100,9 @@ public sealed class SampleInput
 /// <summary>Builders for envelope v1 samples.</summary>
 public static class EnvelopeFactory
 {
+    // One for the whole process.
+    private static readonly FieldNames.Memory Fields = new();
+
     public static Sample CreateSample(SampleInput input)
     {
         var ts = string.IsNullOrEmpty(input.Timestamp)
@@ -112,15 +115,13 @@ public static class EnvelopeFactory
         var reqHeaders = input.RequestHeaders ?? new Dictionary<string, string>();
         var resHeaders = input.ResponseHeaders ?? new Dictionary<string, string>();
 
-        var reqNames = input.RequestHeaderNames is { Count: > 0 }
-            ? input.RequestHeaderNames.Select(n => n.ToLowerInvariant()).ToList()
-            : reqHeaders.Keys.Select(k => k.ToLowerInvariant()).ToList();
-        var resNames = input.ResponseHeaderNames is { Count: > 0 }
-            ? input.ResponseHeaderNames.Select(n => n.ToLowerInvariant()).ToList()
-            : resHeaders.Keys.Select(k => k.ToLowerInvariant()).ToList();
+        var reqNames = Labels.HeaderNames(input.RequestHeaderNames is { Count: > 0 } req ? req : reqHeaders.Keys);
+        var resNames = Labels.HeaderNames(input.ResponseHeaderNames is { Count: > 0 } res ? res : resHeaders.Keys);
 
-        object? reqShape = input.HasRequestBody ? Redaction.ShapeBody(input.RequestBody) : null;
-        object? resShape = input.HasResponseBody ? Redaction.ShapeBody(input.ResponseBody) : null;
+        object? Shape(string side, object? body) =>
+            Redaction.ShapeBody(body, Fields.At($"{method} {path} {side}"), string.Empty, 0);
+        var reqShape = input.HasRequestBody ? Shape("request", input.RequestBody) : null;
+        var resShape = input.HasResponseBody ? Shape(input.StatusCode >= 400 ? "error" : "response", input.ResponseBody) : null;
 
         return new Sample
         {
@@ -168,7 +169,7 @@ public static class EnvelopeFactory
         return (true, null);
     }
 
-    /// <summary>Build SF3 caller hints. Explicit service name / X-Service-Name preferred.</summary>
+    /// <summary>Build SF3 caller hints. A service name in a safe format is preferred.</summary>
     public static Dictionary<string, object?> ResolveCaller(IDictionary<string, string>? headers, string? serviceName)
     {
         var lower = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -179,7 +180,8 @@ public static class EnvelopeFactory
 
         lower.TryGetValue("x-service-name", out var xSvc);
         lower.TryGetValue("x-client-name", out var xClient);
-        var explicitName = FirstNonEmpty(xSvc, xClient, serviceName);
+        var explicitName = FirstNonEmpty(Labels.ServiceName(xSvc), Labels.ServiceName(xClient), serviceName);
+        if (explicitName?.Length > 64) explicitName = explicitName[..64];
         lower.TryGetValue("user-agent", out var uaRaw);
         var ua = (uaRaw ?? string.Empty).ToLowerInvariant();
 
@@ -225,10 +227,7 @@ public static class EnvelopeFactory
     {
         foreach (var (k, v) in headers)
         {
-            if (k.Equals("content-type", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(v))
-            {
-                return v.Split(';')[0].Trim();
-            }
+            if (k.Equals("content-type", StringComparison.OrdinalIgnoreCase)) return Labels.ContentType(v);
         }
         return null;
     }

@@ -13,7 +13,6 @@ import (
 const EnvelopeVersion = 1
 
 const (
-	maxHeaderVal  = 128
 	maxDepth      = 4
 	maxKeys       = 40
 	maxArrayItems = 5
@@ -39,7 +38,7 @@ var (
 	notDigit     = regexp.MustCompile(`\D`)
 )
 
-// RedactHeaders keeps content-type as is and credentials as "[REDACTED]", so it is clear they
+// RedactHeaders keeps the content type and credentials as "[REDACTED]", so it is clear they
 // were there. Every other header is only a name in HeaderNames. Keys are lowercased.
 func RedactHeaders(headers map[string]string) map[string]string {
 	out := map[string]string{}
@@ -48,10 +47,9 @@ func RedactHeaders(headers map[string]string) map[string]string {
 		if _, sens := SensitiveHeaderNames[key]; sens {
 			out[key] = "[REDACTED]"
 		} else if key == "content-type" {
-			if len(val) > maxHeaderVal {
-				val = val[:maxHeaderVal]
+			if kind := contentTypeToSend(val); kind != "" {
+				out[key] = kind
 			}
-			out[key] = val
 		}
 	}
 	return out
@@ -132,7 +130,10 @@ func shapeFloat(v float64) map[string]any {
 // ShapeBody describes a decoded JSON body: field names, types and, for sensitive-looking values,
 // a format such as "email". The values themselves are never part of the result.
 // Mirrors shapeBody in packages/shared; both are tested against fixtures/no-values.json.
-func ShapeBody(body any, depth int) map[string]any {
+// Used alone it has no memory, so every field name we don't know becomes {key}.
+func ShapeBody(body any, depth int) map[string]any { return shapeBody(body, noMemory, "", depth) }
+
+func shapeBody(body any, look lookup, where string, depth int) map[string]any {
 	if body == nil {
 		return typed("null")
 	}
@@ -149,7 +150,7 @@ func ShapeBody(body any, depth int) map[string]any {
 		limit := min(len(v), maxArrayItems)
 		items := make([]any, 0, limit)
 		for _, item := range v[:limit] {
-			items = append(items, ShapeBody(item, depth+1))
+			items = append(items, shapeBody(item, look, where+"[]", depth+1))
 		}
 		return map[string]any{
 			"type":   "array",
@@ -164,14 +165,18 @@ func ShapeBody(body any, depth int) map[string]any {
 		sort.Strings(keys) // so the same body always gives the same 40 keys
 		properties := map[string]any{}
 		keys = keys[:min(len(keys), maxKeys)]
-		names := namesToSend(keys)
+		names := namesToSend(keys, look(where))
 		for i, key := range keys {
 			// Maps keyed by an email, a card number or a person: the key is a value too.
 			name := names[i]
 			if f := DetectFormat(key); f != "" {
 				name = "{" + f + "}"
 			}
-			properties[name] = ShapeBody(v[key], depth+1)
+			shape := shapeBody(v[key], look, where+"."+name, depth+1)
+			// Several keys can become one {key}: an email among them must not get lost.
+			if old, _ := properties[name].(map[string]any); old["format"] == nil || shape["format"] != nil {
+				properties[name] = shape
+			}
 		}
 		return map[string]any{
 			"type":          "object",
