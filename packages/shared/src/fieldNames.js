@@ -33,6 +33,19 @@ function kindOf(key) {
   return isField ? 'ordinary' : 'new';
 }
 
+const kinds = new Map();
+
+/** kindOf, remembered: most apps send the same few names all the time. */
+function cachedKind(key) {
+  let kind = kinds.get(key);
+  if (!kind) {
+    if (kinds.size >= 5000) kinds.clear();
+    kind = kindOf(key);
+    kinds.set(key, kind);
+  }
+  return kind;
+}
+
 /** A name we don't know is sent after this many requests to its endpoint, if half of them had it. */
 const ENOUGH = 5;
 /** Counts are halved here, so a field added later doesn't have to catch up with old traffic. */
@@ -104,11 +117,11 @@ function halve(place) {
  * @returns {string[]} for each key the name to send
  */
 export function namesToSend(keys, isField) {
-  const kinds = keys.map(kindOf);
-  const count = (kind) => kinds.filter((one) => one === kind).length;
+  const kindsHere = keys.map(cachedKind);
+  const count = (kind) => kindsHere.filter((one) => one === kind).length;
   const isMap = count('data') > 0 || count('new') >= count('ordinary');
   return keys.map((key, i) => {
-    if (kinds[i] === 'ordinary') return key;
-    return kinds[i] === 'new' && !isMap && isField(key) ? key : '{key}';
+    if (kindsHere[i] === 'ordinary') return key;
+    return kindsHere[i] === 'new' && !isMap && isField(key) ? key : '{key}';
   });
 }

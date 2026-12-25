@@ -49,7 +49,7 @@ export function inferSchemaFromShape(shape) {
  * Merge multiple schemas into one that converges (union types, optional fields).
  * Newer ones come last. Caps property fan-out to avoid unbounded growth.
  */
-const MAX_PROPERTIES = 80;
+const MAX_PROPERTIES = 200;
 /** A connector's stand-in for a field name it holds back, see fieldNames.js. */
 const HELD_BACK = '{key}';
 

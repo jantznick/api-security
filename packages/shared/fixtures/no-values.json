@@ -55,7 +55,17 @@
       },
       "plainword",
       7781
-    ]
+    ],
+    "barcode": "5901234123457",
+    "ip": "192.168.100.200",
+    "isbn": "978-0-306-40615-7",
+    "home_phone": "(612) 555-0142",
+    "mobilePhone": "0207 946 0958",
+    "title": "",
+    "supportEmail": "support@example.com",
+    "taxNumber": "000-12-3456",
+    "ssnMasked": "***-**-1120",
+    "tracking_number": 411111111111112
   },
   "sentRequestHeaders": {
     "content-type": "application/json",
@@ -129,7 +139,8 @@
         "type": "integer"
       },
       "orderNo": {
-        "type": "string"
+        "type": "string",
+        "format": "digits"
       },
       "nested": {
         "type": "object",
@@ -141,7 +152,13 @@
                 "type": "object",
                 "properties": {
                   "value": {
-                    "type": "truncated"
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "string"
+                      }
+                    },
+                    "truncatedKeys": false
                   }
                 },
                 "truncatedKeys": false
@@ -196,6 +213,41 @@
             "type": "integer"
           }
         ]
+      },
+      "barcode": {
+        "type": "string"
+      },
+      "ip": {
+        "type": "string"
+      },
+      "isbn": {
+        "type": "string"
+      },
+      "home_phone": {
+        "type": "string",
+        "format": "phone"
+      },
+      "mobilePhone": {
+        "type": "string",
+        "format": "phone"
+      },
+      "title": {
+        "type": "string",
+        "format": "empty"
+      },
+      "supportEmail": {
+        "type": "string"
+      },
+      "taxNumber": {
+        "type": "string"
+      },
+      "ssnMasked": {
+        "type": "string",
+        "format": "masked"
+      },
+      "tracking_number": {
+        "type": "integer",
+        "format": "digits"
       }
     },
     "truncatedKeys": false

@@ -18,27 +18,45 @@ const API_KEY_HEADERS = ['x-api-key', 'x-apikey', 'api-key', 'apikey', 'x-auth-t
 const API_KEY_SCHEMES = ['apikey', 'api-key', 'token'];
 const API_KEY_QUERY = ['api_key', 'api-key', 'apikey', 'access_token'];
 const UNSURE_QUERY = ['key', 'token', 'auth', 'jwt', 'sig', 'signature'];
-const MAYBE_HEADER = ['sign', 'token', 'key', 'auth', 'jwt'];
+/** Whole words in a header name, so x-design-version is not a signature. */
+const MAYBE_WORDS = [
+  'sign', 'signed', 'signature', 'key', 'apikey', 'jwt', 'user', 'userid', 'username', 'cert', 'certificate',
+  'principal', 'license', 'licence', 'credential', 'credentials', 'identity', 'sid',
+];
+/** Also as a part of a word: x-authtoken, x-sessionid. */
+const MAYBE_PARTS = ['token', 'auth', 'session', 'secret', 'passw'];
+/** Added by hosts to every request. */
+const HOST_HEADERS = ['x-vercel-', 'sec-'];
+/** What web apps send when there is no sign-in: "Bearer null", or a user name and password that are empty. */
+const NO_VALUE = ['null', 'undefined', 'none', 'nil', 'false', 'nan', '[object', 'og=='];
 
 /** Sent by browsers and libraries whether or not anyone is signed in. */
-const NOT_A_SIGN_IN = ['csrf', 'xsrf', 'antiforgery', 'idempotency', 'websocket', 'authority', 'callback-url'];
+const NOT_A_SIGN_IN = ['csrf', 'xsrf', 'antiforgery', 'idempotency', 'websocket', 'authority', 'callback-url', 'user-agent'];
 const EVERYDAY_COOKIES = [
   '_ga', '_gid', '_gcl', '_fb', '_hj', '_pk_', '_ym', '__utm', '__cf', '_cf', 'cf_', '__stripe', 'ajs_',
-  'mp_', 'amp_', 'ph_', 'intercom', 'optanon', 'cookie', 'consent', 'theme', 'lang', 'locale', 'i18n',
+  'mp_', 'amp_', 'ph_', 'intercom', 'hubspot', 'messagesutk', 'optanon', 'cookie', 'consent', 'theme', 'lang', 'locale', 'i18n',
 ];
-const SESSION_COOKIE = ['sess', 'auth', 'token', 'jwt', 'identity', 'remember', 'aspnetcore.cookies'];
+const SESSION_COOKIE = ['session', 'sessid', 'auth', 'token', 'jwt', 'identity', 'remember', 'aspnetcore.cookies'];
 const VISITOR_COOKIE = ['anon', 'guest', 'visitor'];
+
+/** An id of a visit, a device or an ad click. "user_id" could be a sign-in, "assessment_id" is not. */
+const isPlainId = (name) => /[._-]id$/.test(name) && !/user|account|acct|member|customer|client|login|emp|person|uid/.test(name);
+
+const isValue = (text) => text !== '' && !NO_VALUE.includes(text.toLowerCase().split(/\s+/)[0]);
+/** An author is not a sign-in, and "unauth" says there is none. "authorized" stays. */
+const withoutAuthor = (name) => name.replaceAll('authoriz', 'authz').replaceAll('author', '').replaceAll('unauth', '');
 
 function cookieWord(header) {
   let word = 'none';
   for (const pair of header.split(';')) {
     const at = pair.indexOf('=');
-    const name = pair.slice(0, at).trim().toLowerCase();
-    if (at < 1 || !name || !pair.slice(at + 1).trim()) continue;
+    const name = withoutAuthor(pair.slice(0, at).trim().toLowerCase().replace(/^__(host|secure)-/, ''));
+    if (at < 1 || !name || !isValue(pair.slice(at + 1).trim())) continue;
     if (has(name, NOT_A_SIGN_IN) || EVERYDAY_COOKIES.some((start) => name.startsWith(start))) continue;
-    const session = has(name, SESSION_COOKIE) || name === 'sid' || has(name.slice(-4), ['.sid', '_sid', '-sid']);
+    const session = has(name, SESSION_COOKIE) || /(^|[._-])(sess|sid$)/.test(name);
     if (session && !has(name, VISITOR_COOKIE)) return 'cookie';
-    word = 'unsure';
+    // Names that start with _ belong to analytics and ads.
+    if (session || !(name.startsWith('_') || isPlainId(name))) word = 'unsure';
   }
   return word;
 }
@@ -48,12 +66,32 @@ function queryWord(query) {
   for (const pair of query.split('&')) {
     const [rawName, value] = pair.split('=');
     const name = rawName.toLowerCase();
-    if (!value || has(name, NOT_A_SIGN_IN)) continue;
+    if (!value || !isValue(value) || has(name, NOT_A_SIGN_IN)) continue;
     if (API_KEY_QUERY.includes(name)) return 'api_key';
     if (UNSURE_QUERY.includes(name) || name.endsWith('signature') || name.endsWith('token')) word = 'unsure';
   }
   return word;
 }
+
+const GUEST = /^(anon(ymous)?|guest|visitor)\b/i;
+const WHO = ['id', '_id', 'uid', 'sub', 'email', 'username', 'userId', 'user_id', 'login', 'name'];
+
+/** What the app itself says. Some apps give every visitor a user, such as { role: 'guest' }. */
+function userWord(user) {
+  if (!user) return 'none';
+  if (typeof user !== 'object') return GUEST.test(String(user)) ? 'none' : 'user';
+  const off = [user.isAuthenticated, user.authenticated].includes(false);
+  const guest = [user.isAnonymous, user.anonymous, user.isGuest, user.guest].includes(true);
+  const words = ['role', 'roles', 'type', 'kind', 'name', 'username'].flatMap((name) => user[name] ?? []);
+  if (off || guest || words.some((word) => typeof word === 'string' && GUEST.test(word))) return 'none';
+  return WHO.some((name) => user[name] !== undefined && user[name] !== null) ? 'user' : 'unsure';
+}
+
+const maybeHeader = (name) => {
+  if (has(name, NOT_A_SIGN_IN) || HOST_HEADERS.some((start) => name.startsWith(start))) return false;
+  const plain = withoutAuthor(name);
+  return has(plain, MAYBE_PARTS) || plain.split(/[-_.]/).some((word) => MAYBE_WORDS.includes(word));
+};
 
 /**
  * @param {{ headers?: Record<string, unknown>, url?: string, user?: unknown }} request
@@ -65,11 +103,12 @@ export function observeSignIn({ headers = {}, url = '', user } = {}) {
     const sent = {};
     for (const [name, value] of Object.entries(headers || {})) {
       const text = String((Array.isArray(value) ? value.join('; ') : value) ?? '').trim();
-      if (text) sent[name.toLowerCase()] = text;
+      if (isValue(text)) sent[name.toLowerCase()] = text;
     }
 
     const [scheme, credentials] = (sent.authorization || '').toLowerCase().split(/\s+/);
-    if (credentials) {
+    if (credentials && !isValue(credentials)) delete sent.authorization;
+    else if (credentials) {
       if (scheme === 'bearer' || scheme === 'basic') return scheme;
       if (API_KEY_SCHEMES.includes(scheme)) return 'api_key';
     }
@@ -80,10 +119,11 @@ export function observeSignIn({ headers = {}, url = '', user } = {}) {
     if (query === 'api_key') return 'api_key';
     const cookie = cookieWord(sent.cookie || '');
     if (cookie === 'cookie') return 'cookie';
-    if (user) return 'user';
+    const known = userWord(user);
+    if (known === 'user') return 'user';
 
-    const maybe = Object.keys(sent).some((name) => has(name, MAYBE_HEADER) && !has(name, NOT_A_SIGN_IN));
-    return maybe || query === 'unsure' || cookie === 'unsure' ? 'unsure' : 'none';
+    const unsure = [query, cookie, known].includes('unsure') || Object.keys(sent).some(maybeHeader);
+    return unsure ? 'unsure' : 'none';
   } catch {
     return 'unsure';
   }

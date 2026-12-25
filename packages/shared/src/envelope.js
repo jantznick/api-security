@@ -1,7 +1,7 @@
 import { FieldMemory } from './fieldNames.js';
 import { contentTypeToSend, headerNamesToSend } from './labels.js';
 import { pathToSend } from './paths.js';
-import { ENVELOPE_VERSION, redactHeaders, shapeBody } from './redaction.js';
+import { ENVELOPE_VERSION, redactHeaders, shapeBody, valuesIn } from './redaction.js';
 
 /** One for the whole process, whatever number of sensors it has. */
 const fields = new FieldMemory();
@@ -36,7 +36,8 @@ export function createSample({
   const verb = String(method || 'GET').toUpperCase();
   const sentPath = pathToSend({ route, path, statusCode });
   // Errors look different from good answers, so they are learned apart.
-  const shape = (side, body) => (body === undefined ? null : shapeBody(body, fields.look(`${verb} ${sentPath} ${side}`)));
+  const shape = (side, body, sent) => (body === undefined ? null : shapeBody(body, fields.look(`${verb} ${sentPath} ${side}`), sent));
+  const sent = requestBody && responseBody ? valuesIn(requestBody) : undefined;
 
   const sample = {
     method: verb,
@@ -55,7 +56,7 @@ export function createSample({
       contentType: contentType(responseHeaders),
       headerNames: headerNamesToSend(Object.keys(responseHeaders)),
       headers: redactHeaders(responseHeaders),
-      bodyShape: shape(Number(statusCode) >= 400 ? 'error' : 'response', responseBody),
+      bodyShape: shape(Number(statusCode) >= 400 ? 'error' : 'response', responseBody, sent),
     },
   };
 

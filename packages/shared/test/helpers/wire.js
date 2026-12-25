@@ -38,7 +38,7 @@ export const send = (port, { method = 'GET', path = '/', headers = {} }) =>
   });
 
 /** What a caller can write freely: none of it may arrive at the collector. */
-const PERSONAL = { 'x-service-name': 'jane@example.com', 'content-type': 'text/jane smith', 'x-user-5550104477': '1' };
+const PERSONAL = { 'x-service-name': 'jane@example.com', 'content-type': 'text/jane smith', 'x-ref-5550104477': '1' };
 
 /** @param {(request: { path: string, headers: object, user: boolean }) => Promise<unknown>} request */
 export async function checkSignIn(request, { knowsUser = true } = {}) {
