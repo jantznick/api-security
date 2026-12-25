@@ -1,18 +1,25 @@
 /**
- * Contact-form leads. The company side reads them from GET /api/company/leads (it asks this
- * app; this app never calls it). LEADS_NOTIFY_EMAIL also sends each one by email at once.
+ * What comes in through the contact form. It is saved under the person who wrote (lib/crm.js), and
+ * the owner gets an email at once: LEADS_NOTIFY_EMAIL, or else ADMIN_EMAIL. The company's own tools
+ * read it from /api/company; this app never calls them.
+ *
+ * Everything here was typed by a stranger, under an address nobody has checked.
  */
 import prisma from './prisma.js';
+import { getAdminEmail } from './admin.js';
+import { personUrl } from './crm.js';
+import { line, text } from './plainText.js';
 import { sendLeadEmail } from '../services/email/resend.js';
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** What a browser takes as an address. No commas or brackets, so it can't be read as two addresses. */
+const EMAIL = /^[\w.!#$%&'*+/=?^`{|}~-]+@[a-z\d-]+(\.[a-z\d-]+)+$/i;
 const LINK = /https?:\/\/|www\./i;
 const SOURCES = ['billing', 'marketing', 'contact', 'landing', 'other'];
 /** Nobody types a name, email and message this fast. */
 const MIN_FILL_MS = 2000;
 
-const line = (v) => String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
-const text = (v) => String(v ?? '').replace(/[\u0000-\u0009\u000b-\u001f\u007f]+/g, ' ').trim();
+/** Resend's free plan sends 100 emails a day, and sign-in codes need them more. */
+export const EMAILS_A_DAY = 30;
 
 /** Returns { lead }, { error } for the person to fix, or { spam: true }. */
 export function parseLead(body = {}) {
@@ -47,22 +54,45 @@ export function parseLead(body = {}) {
 /** Save it, unless the same person sent the same thing in the last day (double click, retry). */
 export async function saveLead(lead) {
   const select = { id: true, createdAt: true };
+  const dayAgo = new Date(Date.now() - 24 * 60 * 60_000);
   const same = await prisma.contactLead.findFirst({
-    where: {
-      email: lead.email,
-      message: lead.message,
-      createdAt: { gt: new Date(Date.now() - 24 * 60 * 60_000) },
-    },
+    where: { email: lead.email, message: lead.message, createdAt: { gt: dayAgo } },
     select,
   });
   if (same) return same;
 
-  const saved = await prisma.contactLead.create({ data: lead, select });
-  const to = process.env.LEADS_NOTIFY_EMAIL?.trim();
-  if (to) {
-    sendLeadEmail({ to, lead }).catch((err) => {
-      console.error('Lead email failed (the lead is saved):', err.message);
+  const now = new Date();
+  // The name stays as it was first given: anyone can write under someone else's address.
+  const person = await prisma.leadPerson.upsert({
+    where: { email: lead.email },
+    create: { email: lead.email, name: lead.name, company: lead.company, lastMessageAt: now },
+    update: { lastMessageAt: now },
+  });
+  if (person.status === 'lost') {
+    await prisma.leadPerson.update({
+      where: { id: person.id },
+      data: {
+        status: 'new',
+        lostReason: null,
+        notes: { create: { author: 'API Glimpse', text: `Wrote again. Was lost: ${person.lostReason}` } },
+      },
     });
   }
+  const saved = await prisma.contactLead.create({ data: { ...lead, personId: person.id }, select });
+  notify(lead, person.id, dayAgo).catch((err) => {
+    console.error('Lead email failed (the message is saved):', err.message);
+  });
   return saved;
+}
+
+async function notify(lead, personId, dayAgo) {
+  const to = process.env.LEADS_NOTIFY_EMAIL?.trim() || getAdminEmail();
+  if (!to) return;
+  const today = await prisma.contactLead.count({ where: { createdAt: { gt: dayAgo } } });
+  if (today > EMAILS_A_DAY) {
+    console.warn('Lead email not sent: the limit for a day is reached (the message is saved)');
+    return;
+  }
+  const sent = await sendLeadEmail({ to, lead, url: personUrl(personId), last: today === EMAILS_A_DAY });
+  if (sent.skipped) console.warn('Lead email not sent: no email provider (the message is saved)');
 }

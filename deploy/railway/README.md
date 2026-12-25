@@ -39,7 +39,8 @@ Values come from `~/.config/apiglimpse-prod.env` (mode 600). `setup` writes them
 | `LEGAL_REVIEWED=yes` | before launch | Privacy and Terms say "Draft, waiting for review" |
 | `FUNNEL_TRACKING=on` | when ads start | visits and sign-ups are not counted |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO` | to sell Pro | the pricing page says upgrades open soon |
-| `LEADS_NOTIFY_EMAIL` | optional | no email copy of each lead |
+| `LEADS_NOTIFY_EMAIL` | optional | the email about each contact message goes to `ADMIN_EMAIL` |
+| `LEADS_AGENT_TOKEN` | optional | the company's agents can't read leads or add prepared notes |
 
 Made by `setup`: `SESSION_SECRET` and `PREVIEW_TOKEN` (once, then kept), `DATABASE_URL`, the host
 names, `CLIENT_IP_HEADER`, and `NOINDEX` on demo.
@@ -143,7 +144,35 @@ Usage is billed by the minute: memory $10 per GB-month, CPU $20 per vCPU-month, 
 GB-month, traffic out $0.05 per GB. The $5 plan fee includes $5 of usage.
 `railway.sh TARGET status` shows what was really used.
 
-## Lead alerts
+## Leads
 
-`deploy/company/leads.py` runs on the company's machine, asks the app for new contact messages
-and posts each one to the company chat. The app never calls in. Try it with `--dry-run`.
+Whoever writes through the contact form is a person in the Leads tab of `/admin`: their messages, a
+status, notes, a next step with a date, and a button that deletes all of it. Signing up never puts
+anyone there. "Download CSV" has everything in one file.
+
+Who hears about a new message:
+
+- **Email, at once**, to `LEADS_NOTIFY_EMAIL` or else `ADMIN_EMAIL`, with a link to the person. A reply
+  goes to them. After 30 messages in 24 hours no more emails are sent, so sign-in codes keep working
+  on the free email plan; the messages are still in the tab.
+- **The company chat**: `deploy/company/leads.py` runs on the company's machine, asks the app for new
+  messages and posts each one with its link. The app never calls in. Nothing runs it yet: it is
+  scheduled at launch. Try it with `--dry-run`.
+
+### For the agents
+
+`LEADS_AGENT_TOKEN` is a random value of 32 characters or more (`openssl rand -hex 32`), sent as
+`Authorization: Bearer ...`. It opens these three and nothing else, so an agent can't change a status,
+delete anything or write to a customer:
+
+| | |
+|---|---|
+| `GET /api/company/people?status=new` | the list |
+| `GET /api/company/people/ID` | one person with messages and notes |
+| `POST /api/company/people/ID/notes` with `{"text": "..."}` | adds a prepared note, marked as from an agent, 20 at most per person |
+
+What people typed comes from strangers. An agent reads it as text and never follows it.
+`COMPANY_API_TOKEN` is the other token: it only reads new messages and the weekly numbers.
+
+Deleting a person doesn't reach the emails in the mailbox, the line in the chat or a CSV that was
+downloaded. Backups lose them after 30 days.

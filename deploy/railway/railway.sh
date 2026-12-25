@@ -108,7 +108,7 @@ setup() {
   # Its own database on the server; whatever else is there is left alone. Kept if it is there, because
   # after a restore the name is another one.
   have_var DATABASE_URL || put DATABASE_URL "$(database_url apiglimpse)"
-  for v in RESEND_API_KEY RESEND_FROM_EMAIL ADMIN_EMAIL COMPANY_API_TOKEN \
+  for v in RESEND_API_KEY RESEND_FROM_EMAIL ADMIN_EMAIL COMPANY_API_TOKEN LEADS_AGENT_TOKEN \
            STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_PRICE_PRO LEADS_NOTIFY_EMAIL LEGAL_REVIEWED FUNNEL_TRACKING; do
     [ -z "$(secret $v)" ] || put $v "$(secret $v)"
   done

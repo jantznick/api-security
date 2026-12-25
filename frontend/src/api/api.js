@@ -309,6 +309,9 @@ export const invitesAPI = {
   redeem: (token) => request(`/invites/${token}/redeem`, { method: 'POST' }),
 };
 
+/** A plain download link: the browser sends the session cookie itself. */
+export const leadsCsvUrl = () => `${API_BASE}/admin/leads.csv`;
+
 export const adminAPI = {
   overview: () => request('/admin/overview'),
   listUsers: (params = {}) => {
@@ -334,14 +337,12 @@ export const adminAPI = {
   removeUserMembership: (userId, orgId) =>
     request(`/admin/users/${userId}/memberships/${orgId}`, { method: 'DELETE' }),
   deleteUser: (userId) => request(`/admin/users/${userId}`, { method: 'DELETE' }),
-  listLeads: (params = {}) => {
-    const qs = new URLSearchParams();
-    if (params.plan) qs.set('plan', params.plan);
-    if (params.limit != null) qs.set('limit', String(params.limit));
-    if (params.offset != null) qs.set('offset', String(params.offset));
-    const suffix = qs.toString() ? `?${qs}` : '';
-    return request(`/admin/leads${suffix}`);
-  },
+  listLeads: ({ status, today }) => request(`/admin/leads?${new URLSearchParams({ status, today })}`),
+  getLead: (id) => request(`/admin/leads/${encodeURIComponent(id)}`),
+  updateLead: (id, body) => request(`/admin/leads/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteLead: (id) => request(`/admin/leads/${id}`, { method: 'DELETE' }),
+  addLeadNote: (id, text) => request(`/admin/leads/${id}/notes`, { method: 'POST', body: JSON.stringify({ text }) }),
+  deleteLeadNote: (id, noteId) => request(`/admin/leads/${id}/notes/${noteId}`, { method: 'DELETE' }),
   listPlans: () => request('/admin/plans'),
   updatePlans: (plans) =>
     request('/admin/plans', { method: 'PUT', body: JSON.stringify({ plans }) }),

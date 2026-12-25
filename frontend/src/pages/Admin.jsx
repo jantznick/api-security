@@ -6,7 +6,9 @@ import useAuthStore from '../store/authStore';
 import AppLayout from '../components/AppLayout';
 import PageHeader from '../components/PageHeader';
 import Button from '../components/Button';
+import AdminLeads from '../components/AdminLeads';
 import AdminUserDetail from '../components/AdminUserDetail';
+import { localDay } from '../lib/leads';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -19,7 +21,7 @@ const TAB_IDS = new Set(TABS.map((t) => t.id));
 
 const TAB_DESCRIPTIONS = {
   overview: 'Accounts, revenue, signups, and platform usage.',
-  leads: 'Contact-sales inquiries from the Enterprise form.',
+  leads: 'Who wrote to us, and what to do next.',
   users: 'Search accounts and assign plans.',
   plans: 'Catalog templates only — saving does not change existing org limits.',
 };
@@ -118,7 +120,7 @@ function Section({ title, description, children, actions, className = '' }) {
   );
 }
 
-function AdminTabs({ active, onChange, leadsTotal }) {
+function AdminTabs({ active, onChange, leadsWaiting }) {
   return (
     <div
       className="mt-6 flex gap-1 overflow-x-auto border-b border-ink-200"
@@ -128,7 +130,7 @@ function AdminTabs({ active, onChange, leadsTotal }) {
       {TABS.map((tab) => {
         const selected = active === tab.id;
         const count =
-          tab.id === 'leads' && leadsTotal > 0 ? formatInt(leadsTotal) : null;
+          tab.id === 'leads' && leadsWaiting > 0 ? formatInt(leadsWaiting) : null;
         return (
           <button
             key={tab.id}
@@ -146,7 +148,10 @@ function AdminTabs({ active, onChange, leadsTotal }) {
             <span className="inline-flex items-center gap-2">
               {tab.label}
               {count ? (
-                <span className="rounded bg-ink-100 px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-ink-600">
+                <span
+                  className="rounded bg-ink-100 px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-ink-600"
+                  title="New, or with a next step that is due"
+                >
                   {count}
                 </span>
               ) : null}
@@ -229,8 +234,8 @@ export default function Admin() {
   const [drafts, setDrafts] = useState([]);
   const [users, setUsers] = useState([]);
   const [usersTotal, setUsersTotal] = useState(0);
-  const [leads, setLeads] = useState([]);
-  const [leadsTotal, setLeadsTotal] = useState(0);
+  const [leads, setLeads] = useState(null);
+  const [leadStatus, setLeadStatus] = useState('');
   const [userQuery, setUserQuery] = useState('');
   const [userPlanFilter, setUserPlanFilter] = useState('');
   const [loading, setLoading] = useState(true);
@@ -271,23 +276,24 @@ export default function Admin() {
   const loadLeads = useCallback(async () => {
     setLeadsLoading(true);
     try {
-      const data = await adminAPI.listLeads({ limit: 100 });
-      setLeads(data.leads || []);
-      setLeadsTotal(data.total ?? 0);
+      setLeads(await adminAPI.listLeads({ status: leadStatus, today: localDay() }));
     } catch (err) {
       toast.error(err.message || 'Failed to load leads');
     } finally {
       setLeadsLoading(false);
     }
-  }, []);
+  }, [leadStatus]);
 
   useEffect(() => {
     if (user?.isAdmin) {
       loadOverviewAndPlans();
       loadUsers();
-      loadLeads();
     }
-  }, [user?.isAdmin, loadOverviewAndPlans, loadUsers, loadLeads]);
+  }, [user?.isAdmin, loadOverviewAndPlans, loadUsers]);
+
+  useEffect(() => {
+    if (user?.isAdmin) loadLeads();
+  }, [user?.isAdmin, loadLeads]);
 
   const planFilterOptions = useMemo(() => {
     const fromOverview = (overview?.plans || []).map((p) => p.slug);
@@ -390,7 +396,7 @@ export default function Admin() {
         }
       />
 
-      <AdminTabs active={activeTab} onChange={setActiveTab} leadsTotal={leadsTotal} />
+      <AdminTabs active={activeTab} onChange={setActiveTab} leadsWaiting={leads?.waiting ?? 0} />
 
       <div
         className="mt-6"
@@ -570,67 +576,7 @@ export default function Admin() {
         ) : null}
 
         {activeTab === 'leads' ? (
-          <Section
-            title="Sales leads"
-            description={`${formatInt(leadsTotal)} contact-sales inquiries.`}
-            className="mt-0"
-          >
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[48rem] border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-ink-200 text-ink-500">
-                    <th className="py-2 pr-3 font-medium">When</th>
-                    <th className="py-2 pr-3 font-medium">Name</th>
-                    <th className="py-2 pr-3 font-medium">Email</th>
-                    <th className="py-2 pr-3 font-medium">Company</th>
-                    <th className="py-2 pr-3 font-medium">Plan</th>
-                    <th className="py-2 pr-3 font-medium">Source</th>
-                    <th className="py-2 font-medium">Message</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {leads.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="py-6 text-ink-500">
-                        {leadsLoading
-                          ? 'Loading leads…'
-                          : 'No inquiries yet. They’ll show up when someone submits Contact sales.'}
-                      </td>
-                    </tr>
-                  ) : (
-                    leads.map((lead) => (
-                      <tr key={lead.id} className="border-b border-ink-100 align-top">
-                        <td className="whitespace-nowrap py-2.5 pr-3 text-ink-600">
-                          {formatDate(lead.createdAt)}
-                        </td>
-                        <td className="py-2.5 pr-3 font-medium text-ink-900">{lead.name}</td>
-                        <td className="py-2.5 pr-3">
-                          <a
-                            href={`mailto:${lead.email}`}
-                            className="text-signal-600 hover:text-signal-800"
-                          >
-                            {lead.email}
-                          </a>
-                        </td>
-                        <td className="py-2.5 pr-3 text-ink-700">{lead.company || '—'}</td>
-                        <td className="py-2.5 pr-3 font-mono text-xs text-ink-700">
-                          {lead.planSlug || '—'}
-                        </td>
-                        <td className="py-2.5 pr-3 text-ink-600">{lead.source || '—'}</td>
-                        <td className="max-w-xs py-2.5 text-ink-600">
-                          {lead.message ? (
-                            <span className="line-clamp-3 whitespace-pre-wrap">{lead.message}</span>
-                          ) : (
-                            '—'
-                          )}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </Section>
+          <AdminLeads data={leads} loading={leadsLoading} status={leadStatus} onStatus={setLeadStatus} />
         ) : null}
 
         {activeTab === 'users' ? (

@@ -75,14 +75,14 @@ export async function sendOrgInviteEmail({
   });
 }
 
-/** Tell the owner about a new contact-form lead; replying answers the person directly. */
-export async function sendLeadEmail({ to, lead }) {
+/** Tell the owner about a new contact message; replying answers the person directly. */
+export async function sendLeadEmail({ to, lead, url, last }) {
   if (!isResendConfigured()) return { skipped: true };
-  const { html, text } = leadEmail(lead);
+  const { html, text } = leadEmail({ ...lead, url, last });
   const who = `${lead.name}${lead.company ? `, ${lead.company}` : ''}`.replace(/\s+/g, ' ');
   return sendResendEmail({
     to,
-    subject: `New API Glimpse lead: ${who.slice(0, 120)}`,
+    subject: `New message on API Glimpse: ${who.slice(0, 120)}`,
     html,
     text,
     replyTo: lead.email,

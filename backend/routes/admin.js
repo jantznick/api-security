@@ -10,6 +10,7 @@ import {
   adminUpdateMembership,
   getAdminUser,
 } from '../lib/adminUsers.js';
+import { addNote, deleteNote, deletePerson, exportPeople, getPerson, listPeople, updatePerson } from '../lib/crm.js';
 
 const router = express.Router();
 
@@ -178,44 +179,51 @@ router.put('/users/:id/plan', async (req, res) => {
   }
 });
 
-/** GET /api/admin/leads — contact-sales inquiries (newest first) */
-router.get('/leads', async (req, res) => {
+/** People who wrote to us through the contact form (lib/crm.js). */
+const lead = (handler) => async (req, res) => {
   try {
-    const take = Math.min(Math.max(Number(req.query.limit) || 100, 1), 200);
-    const skip = Math.max(Number(req.query.offset) || 0, 0);
-    const plan = String(req.query.plan || '')
-      .trim()
-      .toLowerCase();
-
-    const where = plan ? { planSlug: plan } : {};
-
-    const [total, leads] = await Promise.all([
-      prisma.contactLead.count({ where }),
-      prisma.contactLead.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-        take,
-        skip,
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          company: true,
-          message: true,
-          planSlug: true,
-          userId: true,
-          source: true,
-          createdAt: true,
-        },
-      }),
-    ]);
-
-    res.json({ total, limit: take, offset: skip, leads });
+    res.set('Cache-Control', 'no-store');
+    await handler(req, res);
   } catch (error) {
-    console.error('Admin list leads error:', error);
-    res.status(500).json({ error: 'Failed to list leads' });
+    if (!error.status) console.error('Admin leads error:', error);
+    res.status(error.status || 500).json({ error: error.status ? error.message : 'Something went wrong' });
   }
-});
+};
+
+/** GET /api/admin/leads?status=&today=YYYY-MM-DD */
+router.get('/leads', lead(async (req, res) => {
+  res.json(await listPeople({ status: req.query.status, today: req.query.today }));
+}));
+
+router.get('/leads.csv', lead(async (_req, res) => {
+  res.set('Content-Type', 'text/csv; charset=utf-8');
+  res.set('Content-Disposition', 'attachment; filename="api-glimpse-leads.csv"');
+  res.send(await exportPeople());
+}));
+
+router.get('/leads/:id', lead(async (req, res) => {
+  res.json({ person: await getPerson(req.params.id) });
+}));
+
+/** PATCH { status, lostReason } and/or { nextStep, nextStepOn } */
+router.patch('/leads/:id', lead(async (req, res) => {
+  res.json({ person: await updatePerson(req.params.id, req.body) });
+}));
+
+router.delete('/leads/:id', lead(async (req, res) => {
+  await deletePerson(req.params.id);
+  res.json({ ok: true });
+}));
+
+router.post('/leads/:id/notes', lead(async (req, res) => {
+  const note = await addNote(req.params.id, { text: req.body.text, author: req.adminUser.email });
+  res.status(201).json({ note });
+}));
+
+router.delete('/leads/:id/notes/:noteId', lead(async (req, res) => {
+  await deleteNote(req.params.id, req.params.noteId);
+  res.json({ ok: true });
+}));
 
 /** GET /api/admin/plans — all plans (including inactive) */
 router.get('/plans', async (_req, res) => {

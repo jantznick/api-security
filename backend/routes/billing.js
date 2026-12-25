@@ -3,6 +3,7 @@ import Stripe from 'stripe';
 import prisma from '../lib/prisma.js';
 import { requireAuth } from '../middleware/auth.js';
 import { parseLead, saveLead } from '../lib/leads.js';
+import { appBaseUrl } from '../lib/appUrl.js';
 import { rateLimit } from '../lib/rateLimit.js';
 import {
   applyPlanToUser,
@@ -25,18 +26,6 @@ function getStripe() {
   // Test keys may talk to a stand-in for Stripe (test/db/billing.js); a live key never does.
   const mock = key.startsWith('sk_test_') && process.env.STRIPE_MOCK_PORT;
   return new Stripe(key, mock ? { host: '127.0.0.1', port: mock, protocol: 'http' } : {});
-}
-
-function appBaseUrl() {
-  const fromList = (process.env.FRONTEND_URLS || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return (
-    process.env.FRONTEND_URL?.trim() ||
-    fromList[0] ||
-    'http://localhost:5173'
-  ).replace(/\/$/, '');
 }
 
 function publicPlan(plan) {

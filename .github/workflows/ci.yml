@@ -64,6 +64,7 @@ jobs:
       - run: npm ci
       - run: npx prisma generate && npx prisma migrate deploy
       - run: npm run test:access
+      - run: npm run test:leads
       - run: npm run test:billing
       - run: npm run test:connect
       - working-directory: ingest

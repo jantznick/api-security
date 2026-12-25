@@ -35,7 +35,7 @@ function emailButton(href, label) {
   `;
 }
 
-function emailLayout({ title, preheader, bodyHtml }) {
+function emailLayout({ title, preheader, bodyHtml, footer = "If you didn't request this email, you can safely ignore it." }) {
   const safeTitle = escapeHtml(title);
   const safePreheader = escapeHtml(preheader || title);
 
@@ -66,7 +66,7 @@ function emailLayout({ title, preheader, bodyHtml }) {
           <tr>
             <td style="padding:24px 8px 0;text-align:center;font-size:12px;line-height:1.6;color:#5c7268;">
               <p style="margin:0;">${escapeHtml(APP_NAME)} · ${escapeHtml(APP_DOMAIN)}</p>
-              <p style="margin:8px 0 0;">If you didn&apos;t request this email, you can safely ignore it.</p>
+              <p style="margin:8px 0 0;">${escapeHtml(footer)}</p>
             </td>
           </tr>
         </table>
@@ -157,26 +157,39 @@ This invite expires in ${expiresDays} days.`;
   return { html, text };
 }
 
-export function leadEmail({ name, email, company, message, planSlug, source }) {
+/** What a stranger typed: mail programs must not make a link of it. */
+const noLinks = (value) => String(value).replace(/:\/\//g, ': //').replace(/\bwww\./gi, 'www .');
+
+/** To the owner. Our own link comes first; what the person typed is marked as theirs. */
+export function leadEmail({ name, email, company, message, planSlug, source, url, last }) {
   const rows = [
     ['Name', name],
     ['Email', email],
     ['Company', company],
     ['Plan', planSlug],
-    ['Came from', source],
+    ['Form', source],
     ['Message', message],
-  ].filter(([, v]) => v);
+  ]
+    .filter(([, v]) => v)
+    .map(([k, v]) => [k, noLinks(v)]);
+  const limit = last ? 'That was the last email for now: many messages came in today. New ones are only in the Leads tab.' : '';
   const html = emailLayout({
-    title: 'New lead',
+    title: 'New message',
+    footer: 'Typed by a visitor. Nobody has checked the name or the address. Your reply goes to them.',
     bodyHtml: `
-      <h1 style="margin:0 0 12px;font-size:22px;font-weight:600;color:${BRAND.pine900};">New lead</h1>
+      <h1 style="margin:0;font-size:22px;font-weight:600;color:${BRAND.pine900};">New message from the contact form</h1>
+      ${limit ? `<p style="margin:12px 0 0;font-size:15px;color:#3d5248;">${limit}</p>` : ''}
+      ${emailButton(url, 'Open in API Glimpse')}
+      <div style="margin:28px 0 0;padding:4px 0 4px 16px;border-left:3px solid ${BRAND.pine100};">
       ${rows
         .map(
           ([k, v]) =>
-            `<p style="margin:0 0 10px;font-size:15px;line-height:1.6;color:#3d5248;white-space:pre-wrap;"><strong>${k}:</strong> ${escapeHtml(v)}</p>`,
+            `<p style="margin:0 0 10px;font-size:15px;line-height:1.6;color:#3d5248;white-space:pre-wrap;word-break:break-word;"><strong>${k}:</strong> <bdi>${escapeHtml(v)}</bdi></p>`,
         )
         .join('')}
+      </div>
     `,
   });
-  return { html, text: rows.map(([k, v]) => `${k}: ${v}`).join('\n') };
+  const quoted = rows.map(([k, v]) => `${k}: ${v}`).join('\n').replace(/^/gm, '> ');
+  return { html, text: `Open in API Glimpse: ${url}\n${limit ? `${limit}\n` : ''}\nWhat they typed:\n${quoted}` };
 }
