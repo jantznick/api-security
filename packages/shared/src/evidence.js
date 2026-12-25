@@ -49,6 +49,10 @@ export function isSignInEndpoint(method, pathTemplate) {
 /** In a list at the top of an answer: "response.body[].email", "response.body.rows[].email". One's own data isn't. */
 export const inListOfRecords = (fieldPath) => /^response\.body(\[\]|\.[^.[]+\[\]\.)/.test(fieldPath);
 
+/** A token per record: nobody lists other people's tokens on purpose, so the name is enough. */
+const isTokenInList = ({ fieldPath, category }) =>
+  category === 'token' && inListOfRecords(fieldPath) && /\b(session|access|refresh|auth|bearer|login|id) token$/.test(wordsOf(fieldPath.split('.').pop()).join(' '));
+
 /** A cart belongs to whoever filled it: its token is theirs, and changing it needs no sign-in. */
 const CART = new Set(['cart', 'carts', 'basket', 'baskets', 'checkout', 'checkouts', 'wishlist', 'wishlists']);
 export const isCart = (path) => about(path, CART);
@@ -82,7 +86,7 @@ export function weighFields(fields, method, path, responseSchema) {
   return fields.flatMap((field) => {
     if (field.category === 'long_number') return [];
     const one = { ...field, ownData: isOwnData(field, method, path) };
-    if (field.category !== 'card' || !field.byValue) return [{ ...one, sure: Boolean(field.byValue) }];
+    if (field.category !== 'card' || !field.byValue) return [{ ...one, sure: Boolean(field.byValue) || isTokenInList(field) }];
     if (isPayment || about(field.fieldPath, MONEY)) return [{ ...one, sure: true }];
     const cards = count(field);
     const likely = cards >= 3 && cards / (cards + (long.get(field.fieldPath) || 0)) >= 0.9;
@@ -168,7 +172,8 @@ export const secretFields = (fields, method, path) =>
   fields.filter(
     (field) =>
       (field.category === 'password' && (field.byValue || !about(path, TEXTS))) ||
-      (field.category === 'secret' && !isShownOnce(field, method, path)),
+      (field.category === 'secret' && !isShownOnce(field, method, path)) ||
+      isTokenInList(field),
   );
 
 const FOR_BROWSERS = /\b(config|configuration|init|settings|env|public|bootstrap|client|maps?|recaptcha|firebase|algolia|search|pusher|analytics|segment|mapbox|places)\b/;

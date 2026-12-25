@@ -19,9 +19,17 @@ _MAYBE_WORDS = frozenset(
     "credential credentials identity sid".split()
 )
 # Also as a part of a word: x-authtoken, x-sessionid.
-_MAYBE_PARTS = ("token", "auth", "session", "secret", "passw")
+_MAYBE_PARTS = ("token", "auth", "session", "secret", "passw", "init-data", "dpop")
 # Added by hosts to every request.
 _HOST_HEADERS = ("x-vercel-", "sec-")
+# Words in names of headers that are often long, but say nothing about who is calling.
+_NOT_ABOUT_WHO = frozenset(
+    "accept agent ua trace traceparent tracestate traceid baggage span b3 request correlation id etag "
+    "match range referer origin url uri path host forwarded via version build content digest tree action "
+    "rsc cookie sentry newrelic datadog fingerprint device client".split()
+)
+_UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
+_RUN = re.compile(r"[A-Za-z0-9+/_-]{32,}")
 # What web apps send when there is no sign-in: "Bearer null", or a user name and password that are empty.
 _NO_VALUE = ("null", "undefined", "none", "nil", "false", "nan", "[object", "og==")
 
@@ -63,6 +71,20 @@ def _maybe_header(name: str) -> bool:
         return False
     plain = _without_author(name)
     return _has(plain, _MAYBE_PARTS) or any(word in _MAYBE_WORDS for word in re.split(r"[-_.]", plain))
+
+
+def _maybe_value(name: str, value: str) -> bool:
+    """A long value that was made by a computer, such as a signature, under a name that we don't know."""
+    if len(value) < 32 or name.startswith(_HOST_HEADERS):
+        return False
+    if re.match(r"eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.", value):
+        return True
+    if any(word in _NOT_ABOUT_WHO for word in re.split(r"[-_.]", name)):
+        return False
+    return any(
+        len(re.findall("[0-9]", run)) >= 4 and len(re.findall("[A-Za-z]", run)) >= 4
+        for run in _RUN.findall(_UUID.sub(" ", value))
+    )
 
 
 def _cookie_word(header: str) -> str:
@@ -117,7 +139,7 @@ def observe_sign_in(headers: dict[str, str], query: str = "", user: Any = None) 
             return by_cookie
         if user is not None and getattr(user, "is_authenticated", False):
             return "user"
-        maybe = any(_maybe_header(name) for name in sent)
+        maybe = any(_maybe_header(name) or _maybe_value(name, value) for name, value in sent.items())
         return "unsure" if maybe or "unsure" in (by_query, by_cookie) else "none"
     except Exception:
         return "unsure"

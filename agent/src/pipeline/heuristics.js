@@ -47,6 +47,8 @@ const FORMAT_RULES = {
 /** Texts about a field instead of the field: errors.password, labels.email. */
 const ABOUT_FIELDS =
   /\b(errors?|violations?|validations?|issues|labels?|placeholders?|hints?|tooltips?|translations?|i18n|locales?|messages|rules|permissions)\b/;
+/** What a form shows in an empty field: "you@example.com". */
+const FILLED_IN_EXAMPLE = new Set(['placeholder', 'example', 'examples', 'hint', 'help text', 'pattern', 'mask', 'input mask']);
 /** { "DB_PASSWORD": { "value": "..." } }: the name is one level up. */
 const VALUE_OF = new Set(['value', 'val', 'current', 'current value', 'raw', 'plaintext', 'plain text', 'raw value']);
 
@@ -131,6 +133,7 @@ export function detectSensitiveFields(shape, prefix = 'body', names = []) {
 
 function describeField(child, fieldPath, names) {
   const { format } = child;
+  if (FILLED_IN_EXAMPLE.has(spaced(names.at(-1)))) return [];
   if (format === 'digits') return [{ type: LONG_NUMBER, fieldPath, category: LONG_NUMBER, severity: 'info', byValue: true }, ...byNameOnly()];
   if (NOTHING_IN_IT.has(format)) return [];
 

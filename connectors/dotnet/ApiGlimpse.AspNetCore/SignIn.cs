@@ -21,9 +21,21 @@ public static class SignIn
         "principal", "license", "licence", "credential", "credentials", "identity", "sid",
     ];
     // Also as a part of a word: x-authtoken, x-sessionid.
-    private static readonly string[] MaybeParts = ["token", "auth", "session", "secret", "passw"];
+    private static readonly string[] MaybeParts = ["token", "auth", "session", "secret", "passw", "init-data", "dpop"];
     // Added by hosts to every request.
     private static readonly string[] HostHeaders = ["x-vercel-", "sec-"];
+    // Words in names of headers that are often long, but say nothing about who is calling.
+    private static readonly HashSet<string> NotAboutWho =
+    [
+        "accept", "agent", "ua", "trace", "traceparent", "tracestate", "traceid", "baggage", "span", "b3",
+        "request", "correlation", "id", "etag", "match", "range", "referer", "origin", "url", "uri", "path",
+        "host", "forwarded", "via", "version", "build", "content", "digest", "tree", "action", "rsc", "cookie",
+        "sentry", "newrelic", "datadog", "fingerprint", "device", "client",
+    ];
+    private static readonly Regex Uuid =
+        new("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex LongRun = new("[A-Za-z0-9+/_-]{32,}", RegexOptions.Compiled);
+    private static readonly Regex StartsAsJwt = new(@"^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.", RegexOptions.Compiled);
     // What web apps send when there is no sign-in: "Bearer null", or a user name and password that are empty.
     private static readonly string[] NoValue = ["null", "undefined", "none", "nil", "false", "nan", "[object", "og=="];
 
@@ -61,6 +73,16 @@ public static class SignIn
         if (Has(name, NotASignIn) || StartsWith(name, HostHeaders)) return false;
         var plain = WithoutAuthor(name);
         return Has(plain, MaybeParts) || plain.Split('-', '_', '.').Any(MaybeWords.Contains);
+    }
+
+    /// <summary>A long value that was made by a computer, such as a signature, under a name that we don't know.</summary>
+    private static bool IsMaybeValue(string name, string value)
+    {
+        if (value.Length < 32 || StartsWith(name, HostHeaders)) return false;
+        if (StartsAsJwt.IsMatch(value)) return true;
+        if (name.Split('-', '_', '.').Any(NotAboutWho.Contains)) return false;
+        return LongRun.Matches(Uuid.Replace(value, " ")).Any(run =>
+            run.Value.Count(char.IsAsciiDigit) >= 4 && run.Value.Count(char.IsAsciiLetter) >= 4);
     }
 
     private static bool Has(string text, string[] parts) =>
@@ -131,7 +153,7 @@ public static class SignIn
         var byCookie = CookieWord(sent.GetValueOrDefault("cookie", ""));
         if (byCookie == "cookie") return byCookie;
         if (user) return "user";
-        var maybe = sent.Keys.Any(IsMaybeHeader);
+        var maybe = sent.Any(header => IsMaybeHeader(header.Key) || IsMaybeValue(header.Key, header.Value));
         return maybe || byQuery == "unsure" || byCookie == "unsure" ? "unsure" : "none";
     }
 }

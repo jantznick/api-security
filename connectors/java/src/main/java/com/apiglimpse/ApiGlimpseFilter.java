@@ -27,7 +27,7 @@ import org.springframework.web.util.ContentCachingResponseWrapper;
 @Order(Ordered.HIGHEST_PRECEDENCE + 20)
 public class ApiGlimpseFilter extends OncePerRequestFilter {
 
-  static final int MAX_BODY_BYTES = 64 * 1024;
+  static final int MAX_BODY_BYTES = 1024 * 1024;
 
   private final ApiGlimpseProperties props;
   private final ApiGlimpseClient client;

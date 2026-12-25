@@ -131,6 +131,23 @@ describe('Fastify apiSensor onSend response capture', () => {
     );
   });
 
+  it('reads up to 1 MB of JSON, and of more only the beginning', async () => {
+    await withApp(
+      (app) => {
+        app.get('/big/:n', async (req) => Array.from({ length: Number(req.params.n) }, (_, i) => ({ id: i, email: `ann${i}@example.com` })));
+      },
+      async ({ request }) => {
+        for (const n of [10, 3000, 50_000]) {
+          const { text, sample } = await request('GET', `/big/${n}`);
+          assert.equal(JSON.parse(text).length, n);
+          assert.equal(sample.responseBodyCaptured, true);
+          assert.equal(sample.response.bodyShape.items[0].properties.email.format, 'email');
+          assert.equal(Boolean(sample.response.bodyShape.partly), n > 10);
+        }
+      },
+    );
+  });
+
   it('empty / nullish body → responseBodyCaptured false', async () => {
     await withApp(
       (app) => {

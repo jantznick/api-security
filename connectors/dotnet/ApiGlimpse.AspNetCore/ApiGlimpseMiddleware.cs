@@ -13,7 +13,7 @@ namespace ApiGlimpse.AspNetCore;
 /// </summary>
 public sealed class ApiGlimpseMiddleware
 {
-    private const int MaxBodyBytes = 64 * 1024;
+    private const int MaxBodyBytes = 1024 * 1024;
     private readonly RequestDelegate _next;
     private readonly ApiGlimpseSensor _sensor;
     private readonly ApiGlimpseOptions _options;

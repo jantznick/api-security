@@ -42,7 +42,7 @@ Compose runs OpenResty → echo upstream + a mock collector that records `POST /
 | Topic | Behavior |
 | --- | --- |
 | Fail-open | Collector outages never break client traffic |
-| Bodies | JSON shape only, 64 KiB cap; no raw retention |
+| Bodies | JSON shape only, 1 MB cap; no raw retention |
 | Protect mode | Not enforced at the gateway |
 | Stock Nginx | Unsupported without Lua |
 

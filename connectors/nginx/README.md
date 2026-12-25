@@ -18,7 +18,7 @@ It never blocks requests (use a WAF for that).
 
 Enterprise APIs often sit behind a gateway. Instrumenting the edge discovers
 traffic without per-app SDKs. Body shapes are best-effort (JSON only, size-capped
-at 64 KiB); method / path / status always ship.
+at 1 MB); method / path / status always ship.
 
 ## Env vars
 
@@ -28,7 +28,7 @@ at 64 KiB); method / path / status always ship.
 | `API_SENSOR_KEY` | Service API key (`ask_…`) |
 | `API_SENSOR_CALLERS` | Names your other services send in `X-Service-Name`, such as `web,billing-api`. A name that isn't listed is not sent |
 | `API_SENSOR_SAMPLE_RATE` | Optional `0`–`1` (default `1`) |
-| `API_SENSOR_MAX_BODY_BYTES` | Optional JSON body cap (default `65536`) |
+| `API_SENSOR_MAX_BODY_BYTES` | Optional JSON body cap (default `1048576`, 1 MB) |
 
 Declare env vars Nginx may read:
 

@@ -27,7 +27,7 @@ connectors/kong/
 | `api_key` | `API_SENSOR_KEY` | Service API key (`ask_…`) |
 | `callers` | `API_SENSOR_CALLERS` | Names other services send in `X-Service-Name`, such as `web,billing-api`. A name that isn't listed is not sent |
 | `sample_rate` | `API_SENSOR_SAMPLE_RATE` | 0–1 |
-| `max_body_bytes` | `API_SENSOR_MAX_BODY_BYTES` | JSON shape cap (default 64 KiB) |
+| `max_body_bytes` | `API_SENSOR_MAX_BODY_BYTES` | JSON shape cap (default 1 MB) |
 
 ## Enable (Admin API)
 

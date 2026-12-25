@@ -357,8 +357,8 @@ func (w *captureWriter) WriteHeader(code int) {
 }
 
 func (w *captureWriter) Write(b []byte) (int, error) {
-	if len(w.body) < 64*1024 {
-		remain := 64*1024 - len(w.body)
+	if len(w.body) < maxBodyBytes {
+		remain := maxBodyBytes - len(w.body)
 		if len(b) <= remain {
 			w.body = append(w.body, b...)
 		} else {
@@ -368,15 +368,17 @@ func (w *captureWriter) Write(b []byte) (int, error) {
 	return w.ResponseWriter.Write(b)
 }
 
-// peekRequestBody returns up to 64 KB of the body for shaping (nil if there is more) and a request
+// maxBodyBytes: a bigger body is not looked at.
+const maxBodyBytes = 1024 * 1024
+
+// peekRequestBody returns up to 1 MB of the body for shaping (nil if there is more) and a request
 // whose body still reads in full: what was read here, then the rest, errors included.
 func peekRequestBody(r *http.Request) ([]byte, *http.Request) {
 	if r.Body == nil {
 		return nil, r
 	}
-	const max = 64 * 1024
 	orig := r.Body
-	buf, err := io.ReadAll(io.LimitReader(orig, max+1))
+	buf, err := io.ReadAll(io.LimitReader(orig, maxBodyBytes+1))
 	var rest io.Reader = orig
 	if err != nil {
 		rest = errReader{err}
@@ -385,7 +387,7 @@ func peekRequestBody(r *http.Request) ([]byte, *http.Request) {
 		io.Reader
 		io.Closer
 	}{io.MultiReader(bytes.NewReader(buf), rest), orig}
-	if err != nil || len(buf) > max {
+	if err != nil || len(buf) > maxBodyBytes {
 		return nil, r
 	}
 	return buf, r

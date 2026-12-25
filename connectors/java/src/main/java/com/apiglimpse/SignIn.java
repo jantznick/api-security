@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -24,9 +25,19 @@ final class SignIn {
       "sign", "signed", "signature", "key", "apikey", "jwt", "user", "userid", "username", "cert", "certificate",
       "principal", "license", "licence", "credential", "credentials", "identity", "sid");
   /** Also as a part of a word: x-authtoken, x-sessionid. */
-  private static final List<String> MAYBE_PARTS = List.of("token", "auth", "session", "secret", "passw");
+  private static final List<String> MAYBE_PARTS = List.of("token", "auth", "session", "secret", "passw", "init-data", "dpop");
   /** Added by hosts to every request. */
   private static final List<String> HOST_HEADERS = List.of("x-vercel-", "sec-");
+  /** Words in names of headers that are often long, but say nothing about who is calling. */
+  private static final Set<String> NOT_ABOUT_WHO = Set.of(
+      "accept", "agent", "ua", "trace", "traceparent", "tracestate", "traceid", "baggage", "span", "b3",
+      "request", "correlation", "id", "etag", "match", "range", "referer", "origin", "url", "uri", "path",
+      "host", "forwarded", "via", "version", "build", "content", "digest", "tree", "action", "rsc", "cookie",
+      "sentry", "newrelic", "datadog", "fingerprint", "device", "client");
+  private static final Pattern UUID =
+      Pattern.compile("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", Pattern.CASE_INSENSITIVE);
+  private static final Pattern LONG_RUN = Pattern.compile("[A-Za-z0-9+/_-]{32,}");
+  private static final Pattern STARTS_AS_JWT = Pattern.compile("^eyJ[\\w-]+\\.[\\w-]+\\.");
   /** What web apps send when there is no sign-in: "Bearer null", or a user name and password that are empty. */
   private static final List<String> NO_VALUE =
       List.of("null", "undefined", "none", "nil", "false", "nan", "[object", "og==");
@@ -64,6 +75,21 @@ final class SignIn {
     }
     String plain = withoutAuthor(name);
     return has(plain, MAYBE_PARTS) || Arrays.stream(plain.split("[-_.]")).anyMatch(MAYBE_WORDS::contains);
+  }
+
+  /** A long value that was made by a computer, such as a signature, under a name that we don't know. */
+  private static boolean isMaybeValue(String name, String value) {
+    if (value.length() < 32 || HOST_HEADERS.stream().anyMatch(name::startsWith)) {
+      return false;
+    }
+    if (STARTS_AS_JWT.matcher(value).find()) {
+      return true;
+    }
+    if (Arrays.stream(name.split("[-_.]")).anyMatch(NOT_ABOUT_WHO::contains)) {
+      return false;
+    }
+    return LONG_RUN.matcher(UUID.matcher(value).replaceAll(" ")).results().map(run -> run.group()).anyMatch(run ->
+        run.replaceAll("[^0-9]", "").length() >= 4 && run.replaceAll("[^A-Za-z]", "").length() >= 4);
   }
 
   private static boolean has(String text, List<String> parts) {
@@ -151,7 +177,8 @@ final class SignIn {
     if (user) {
       return "user";
     }
-    boolean maybe = sent.keySet().stream().anyMatch(SignIn::isMaybeHeader);
+    boolean maybe = sent.entrySet().stream()
+        .anyMatch(header -> isMaybeHeader(header.getKey()) || isMaybeValue(header.getKey(), header.getValue()));
     return maybe || byQuery.equals("unsure") || byCookie.equals("unsure") ? "unsure" : "none";
   }
 }
