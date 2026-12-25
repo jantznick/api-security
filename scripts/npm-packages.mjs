@@ -16,7 +16,8 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const LICENSE = join(ROOT, 'LICENSE');
+/** For the packages only, not for the rest of the repo. */
+const LICENSE = join(ROOT, 'packages/LICENSE');
 /** In this order: each one only needs those before it. */
 const NAMES = ['shared', 'middleware', 'fastify', 'nestjs', 'next'];
 
@@ -68,7 +69,7 @@ function isPublished(name, version) {
 }
 
 function publish() {
-  if (!existsSync(LICENSE)) fail('There is no LICENSE file yet. The packages say MIT, so it goes in first.');
+  if (!existsSync(LICENSE)) fail('There is no packages/LICENSE yet. The packages say MIT, so it goes in first.');
   const version = commonVersion();
   const files = pack(mkdtempSync(join(tmpdir(), 'npm-publish-')));
   NAMES.forEach((name, i) => {
