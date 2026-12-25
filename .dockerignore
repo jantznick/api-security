@@ -12,5 +12,6 @@ frontend/dist
 demo/**
 !demo/acme/
 !demo/acme/**
+!demo/nginx-openresty/openresty/nginx.conf
 docs
 **/.DS_Store

@@ -1,6 +1,7 @@
 services:
   mock-collector:
     image: node:22-alpine
+    user: node
     working_dir: /app
     volumes:
       - ./mock-collector:/app:ro
@@ -20,8 +21,9 @@ services:
       HTTPS_PORT: "8443"
 
   openresty:
-    image: openresty/openresty:1.25.3.2-0-alpine
-    # Optional image build (bakes Lua + lua-resty-http): see openresty/Dockerfile
+    build:
+      context: ../..
+      dockerfile: demo/nginx-openresty/openresty/Dockerfile
     ports:
       - "18000:80"
     environment:
@@ -29,14 +31,6 @@ services:
       API_SENSOR_KEY: ask_demo_nginx
       API_SENSOR_SERVICE_NAME: nginx-openresty-demo
       API_SENSOR_SAMPLE_RATE: "1"
-    volumes:
-      - ../../connectors/nginx/apiglimpse.lua:/etc/nginx/lua/apiglimpse.lua:ro
-      - ../../connectors/nginx/redaction.lua:/etc/nginx/lua/redaction.lua:ro
-      - ./openresty/nginx.conf:/usr/local/openresty/nginx/conf/nginx.conf:ro
-    command:
-      - /bin/sh
-      - -c
-      - opm get ledgetech/lua-resty-http && exec /usr/local/openresty/bin/openresty -g 'daemon off;'
     depends_on:
       mock-collector:
         condition: service_healthy

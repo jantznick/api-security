@@ -70,7 +70,7 @@ jobs:
         include:
           - { name: python, image: "python:3.12-slim", run: "cd connectors/python && pip install -q -e '.[dev]' && pytest -q" }
           - { name: go, image: "golang:1.25-alpine", run: "cd connectors/go && go vet ./... && go test ./..." }
-          - { name: java, image: "maven:3.9-eclipse-temurin-17", run: "cd connectors/java && mvn -B -q test" }
+          - { name: java, image: "maven:3.9-eclipse-temurin-17", run: "cd connectors/java && mvn -B test && mvn -B surefire:test -Dspring-boot.version=3.5.16" }
           - { name: dotnet, image: "mcr.microsoft.com/dotnet/sdk:8.0", run: "cd connectors/dotnet && dotnet test" }
           - { name: lua, image: "ubuntu:24.04", run: "apt-get update -qq && apt-get install -yqq lua5.1 lua-cjson && bash connectors/nginx/test/run_tests.sh && bash connectors/kong/test/run_tests.sh" }
     name: connector (${{ matrix.name }})
@@ -85,6 +85,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash deploy/railway/test.sh
+      - name: No image runs as root
+        run: '! git ls-files "*Dockerfile" | xargs grep -L "^USER " | grep .'
 
   build:
     runs-on: ubuntu-latest

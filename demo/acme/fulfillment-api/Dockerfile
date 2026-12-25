@@ -12,5 +12,6 @@ FROM alpine:3.20
 WORKDIR /app
 COPY --from=build /fulfillment-api .
 ENV PORT=4013
+USER nobody
 EXPOSE 4013
 CMD ["./fulfillment-api"]

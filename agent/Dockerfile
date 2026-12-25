@@ -13,6 +13,7 @@ COPY agent/src /app/agent/src
 
 ENV NODE_ENV=production
 ENV PORT=8080
+USER node
 EXPOSE 8080
 
 CMD ["node", "src/server.js"]
