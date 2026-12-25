@@ -97,6 +97,8 @@ describe('reports', () => {
   it('an endpoint that lets some in and turns others away', () => {
     assert.deepEqual(check('GET /api/orders/{id}', [answers('none', { ok: 3, refused: 3 })]), [`${SOMETIMES} medium`]);
     assert.deepEqual(check('GET /api/orders/{id}', [answers('none', { ok: 3, refused: 2 })]), []);
+    // Hidden words: one of these routes can be open and another locked.
+    assert.deepEqual(check('GET /api/{value}', [answers('none', { ok: 9, refused: 9 })]), []);
   });
 
   it('a sign-in that went missing', () => {

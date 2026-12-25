@@ -16,8 +16,9 @@ npm install @apiglimpse/next
 // app/api/users/route.js
 import { withApiSensor } from '@apiglimpse/next';
 
-export const GET = withApiSensor(async () => {
-  return Response.json({ users: [] });
+export const GET = withApiSensor(async (request) => {
+  const page = new URL(request.url).searchParams.get('page');
+  return Response.json({ users: [], page });
 });
 
 export const POST = withApiSensor(async (request) => {
@@ -28,6 +29,8 @@ export const POST = withApiSensor(async (request) => {
 });
 ```
 
+Next.js answers a `GET` that never reads the request from a stored copy after `next build`. Your code doesn't run then, so there is no call to see. In `next dev` it does run.
+
 Or share one sensor instance:
 
 ```js
@@ -35,7 +38,7 @@ import { createApiSensor } from '@apiglimpse/next';
 
 const sensor = createApiSensor(); // reads API_SENSOR_KEY
 
-export const GET = sensor.wrap(async () => Response.json({ ok: true }));
+export const GET = sensor.wrap(async (request) => Response.json({ from: request.headers.get('origin') }));
 ```
 
 Environment:
@@ -93,6 +96,10 @@ Capture uses `response.clone()` + `text()` with a **64 KiB** cap. Oversized or n
 ### Serverless hosts
 
 Some hosts, such as Vercel, stop your function right after the answer. The sensor asks the host to wait until the sample is sent, through the `waitUntil` that Next.js uses for `after()`. Your answer doesn't wait. On a host that stops functions but offers no `waitUntil`, some samples may not arrive.
+
+### Which route it was
+
+We send the route Next.js chose, such as `/api/shops/{shop}`, never the address. Tried with Next.js 14, 15 and 16, Webpack and Turbopack. In middleware, and should a later version keep the route to itself, we look the address up in the list Next.js writes at build time, and else send a cleaned address in which unusual words are `{value}`.
 
 ### Pages Router
 

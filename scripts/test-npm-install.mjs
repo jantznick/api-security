@@ -107,7 +107,12 @@ await app.listen({ port: Number(process.env.PORT), host: '127.0.0.1' });
 export const GET = withApiSensor(async (_request: Request, _context: { params: Promise<{ id: string }> }) =>
   Response.json({ id: 1, email: 'jane@example.com' }));
 `,
+      // A word that is not in our list: the route must come from Next.js itself.
+      'app/gizmos/route.ts': `import { withApiSensor } from '@apiglimpse/next';
+export const GET = withApiSensor(async (request: Request) => Response.json({ from: request.headers.get('origin') }));
+`,
     },
+    also: '/gizmos',
     build: ['npx', 'next', 'build'],
     start: ['node', 'node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1'],
   },
@@ -136,7 +141,7 @@ async function freePort() {
 }
 
 async function check(name, tarballs) {
-  const { install, ours, files, build, start, startEnv } = APPS[name];
+  const { install, ours, files, also, build, start, startEnv } = APPS[name];
   const folder = mkdtempSync(join(tmpdir(), `install-${name}-`));
   const messages = [];
   const collector = http.createServer(async (req, res) => {
@@ -189,6 +194,11 @@ async function check(name, tarballs) {
     assert.equal(messages[0].key, 'ask_test');
     assert.equal(sample.path, '/users/{id}');
     assert.equal(sample.response.bodyShape.properties.email.format, 'email');
+    if (also) {
+      await fetch(`http://127.0.0.1:${env.PORT}${also}`);
+      for (let i = 0; i < 50 && samples().length < 2; i += 1) await wait(100);
+      assert.equal(samples()[1]?.path, also);
+    }
     assert.ok(!JSON.stringify(messages).includes('jane'), 'no value was sent');
     await wait(200);
     assert.equal(output.match(/API Glimpse: connected\./g)?.length, 1, 'one line in the log');

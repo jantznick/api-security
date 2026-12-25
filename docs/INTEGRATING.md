@@ -252,8 +252,13 @@ npm install @apiglimpse/next
 ```js
 import { withApiSensor } from '@apiglimpse/next';
 
-export const GET = withApiSensor(async () => Response.json({ ok: true }));
+export const GET = withApiSensor(async (request) => {
+  const page = new URL(request.url).searchParams.get('page');
+  return Response.json({ ok: true, page });
+});
 ```
+
+Next.js answers a `GET` that never reads the request from a stored copy after `next build`. Your code doesn't run then, so there is no call to see. In `next dev` it does run.
 
 See package README for body-read / Edge / streaming limitations. Demo: [`demo/next-app`](../demo/next-app).
 
