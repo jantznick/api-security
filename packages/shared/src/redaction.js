@@ -35,16 +35,38 @@ export function redactHeaders(headers = {}) {
   return out;
 }
 
+/** 13 to 19 digits that start like a card and pass its check digit. Timestamps and ids don't. */
+function isCard(v) {
+  if (!/^[\d -]{13,30}$/.test(v)) return false;
+  const digits = v.replace(/[ -]/g, '');
+  if (!/^[2-6]\d{12,18}$/.test(digits)) return false;
+  let sum = 0;
+  for (let i = 0; i < digits.length; i += 1) {
+    const d = Number(digits[digits.length - 1 - i]) * (i % 2 ? 2 : 1);
+    sum += d > 9 ? d - 9 : d;
+  }
+  return sum % 10 === 0;
+}
+
+function isPhone(v) {
+  const digits = v.replace(/\D/g, '').length;
+  return /^\+?[\d\s().-]{10,20}$/.test(v) && digits >= 10 && digits <= 15;
+}
+
 const FORMATS = [
   ['email', (v) => v.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)],
   ['jwt', (v) => /^(?:Bearer\s+)?eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/.test(v)],
   ['ssn', (v) => /^\d{3}-\d{2}-\d{4}$/.test(v)],
-  ['card', (v) => /^\d{13,19}$/.test(v.replace(/[ -]/g, '')) && /^[\d -]{13,30}$/.test(v)],
-  ['phone', (v) => /^\+?[\d\s().-]{10,20}$/.test(v) && v.replace(/\D/g, '').length >= 10],
+  ['card', isCard],
+  ['phone', isPhone],
 ];
 
-/** What kind of sensitive value this looks like, decided inside the customer's app. */
+/**
+ * What kind of sensitive value this looks like, decided inside the customer's app. A bare number
+ * is only ever a card: ten digits are more often a timestamp or an id than a phone.
+ */
 export function detectFormat(value) {
+  if (typeof value === 'number') return isCard(String(value)) ? 'card' : null;
   const v = String(value);
   return FORMATS.find(([, test]) => test(v))?.[0] || null;
 }

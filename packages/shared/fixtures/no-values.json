@@ -1,0 +1,228 @@
+{
+  "about": "Every connector must turn requestHeaders, responseHeaders and body into sentRequestHeaders, sentResponseHeaders and bodyShape, and no string in neverSent may be anywhere in the sample.",
+  "requestHeaders": {
+    "content-type": "application/json",
+    "authorization": "Bearer abc.def",
+    "cookie": "sid=s3ss10n",
+    "x-api-key": "k3y-live",
+    "x-forwarded-for": "203.0.113.9",
+    "referer": "https://shop.example/u/ada"
+  },
+  "responseHeaders": {
+    "content-type": "application/json; charset=utf-8",
+    "set-cookie": "sid=s3ss10n",
+    "location": "/orders/ord_7781"
+  },
+  "body": {
+    "name": "Ada Lovelace",
+    "password": "hunter2",
+    "api_token": "tok_live",
+    "age": 36417,
+    "price": 99.125,
+    "active": true,
+    "deleted": null,
+    "email": "ada@example.com",
+    "phone": "+1 (555) 010-4477",
+    "ssn": "078-05-1120",
+    "pan": "4111 1111 1111 1111",
+    "panNumber": 4111111111111111,
+    "jwt": "eyJhbGciOi.eyJzdWIi.sig",
+    "bearer": "Bearer eyJhbGciOi.eyJzdWIi.sig",
+    "note": "call ada@example.com or 078-05-1120",
+    "createdAt": 1735689600123,
+    "createdSec": 1735689600,
+    "orderNo": "4111111111111112000",
+    "nested": {
+      "deep": {
+        "er": {
+          "cut": {
+            "x": "toodeep"
+          }
+        }
+      }
+    },
+    "byOwner": {
+      "grace@example.com": {
+        "id": "usr_9"
+      }
+    },
+    "byCard": {
+      "4111111111111111": true
+    },
+    "list": [
+      {
+        "city": "Turin"
+      },
+      "plainword",
+      7781
+    ]
+  },
+  "sentRequestHeaders": {
+    "content-type": "application/json",
+    "authorization": "[REDACTED]",
+    "cookie": "[REDACTED]",
+    "x-api-key": "[REDACTED]"
+  },
+  "sentResponseHeaders": {
+    "content-type": "application/json; charset=utf-8",
+    "set-cookie": "[REDACTED]"
+  },
+  "bodyShape": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "password": {
+        "type": "string"
+      },
+      "api_token": {
+        "type": "string"
+      },
+      "age": {
+        "type": "integer"
+      },
+      "price": {
+        "type": "number"
+      },
+      "active": {
+        "type": "boolean"
+      },
+      "deleted": {
+        "type": "null"
+      },
+      "email": {
+        "type": "string",
+        "format": "email"
+      },
+      "phone": {
+        "type": "string",
+        "format": "phone"
+      },
+      "ssn": {
+        "type": "string",
+        "format": "ssn"
+      },
+      "pan": {
+        "type": "string",
+        "format": "card"
+      },
+      "panNumber": {
+        "type": "integer",
+        "format": "card"
+      },
+      "jwt": {
+        "type": "string",
+        "format": "jwt"
+      },
+      "bearer": {
+        "type": "string",
+        "format": "jwt"
+      },
+      "note": {
+        "type": "string"
+      },
+      "createdAt": {
+        "type": "integer"
+      },
+      "createdSec": {
+        "type": "integer"
+      },
+      "orderNo": {
+        "type": "string"
+      },
+      "nested": {
+        "type": "object",
+        "properties": {
+          "deep": {
+            "type": "object",
+            "properties": {
+              "er": {
+                "type": "object",
+                "properties": {
+                  "cut": {
+                    "type": "truncated"
+                  }
+                },
+                "truncatedKeys": false
+              }
+            },
+            "truncatedKeys": false
+          }
+        },
+        "truncatedKeys": false
+      },
+      "byOwner": {
+        "type": "object",
+        "properties": {
+          "{email}": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              }
+            },
+            "truncatedKeys": false
+          }
+        },
+        "truncatedKeys": false
+      },
+      "byCard": {
+        "type": "object",
+        "properties": {
+          "{card}": {
+            "type": "boolean"
+          }
+        },
+        "truncatedKeys": false
+      },
+      "list": {
+        "type": "array",
+        "length": 3,
+        "items": [
+          {
+            "type": "object",
+            "properties": {
+              "city": {
+                "type": "string"
+              }
+            },
+            "truncatedKeys": false
+          },
+          {
+            "type": "string"
+          },
+          {
+            "type": "integer"
+          }
+        ]
+      }
+    },
+    "truncatedKeys": false
+  },
+  "neverSent": [
+    "Ada",
+    "hunter2",
+    "tok_live",
+    "36417",
+    "99.125",
+    "ada@",
+    "010-4477",
+    "078-05",
+    "4111",
+    "eyJ",
+    "sig",
+    "1735689600",
+    "Turin",
+    "plainword",
+    "7781",
+    "toodeep",
+    "grace",
+    "usr_9",
+    "abc.def",
+    "s3ss10n",
+    "k3y-live",
+    "203.0.113.9",
+    "shop.example"
+  ]
+}

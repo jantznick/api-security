@@ -83,8 +83,8 @@ def test_django_json_response_shape(transport):
 
     sample = _wait_envelope(transport)["samples"][0]
     assert sample["responseBodyCaptured"] is True
-    assert sample["response"]["bodyShape"]["properties"]["id"]["sample"] == "1"
-    assert sample["response"]["bodyShape"]["properties"]["email"]["sample"] == "a@b.co"
+    assert sample["response"]["bodyShape"]["properties"]["id"] == {"type": "string"}
+    assert sample["response"]["bodyShape"]["properties"]["email"] == {"type": "string", "format": "email"}
     assert sample["method"] == "GET"
     assert sample["path"] == "/json"
 
@@ -101,8 +101,8 @@ def test_django_request_body_shape(transport):
     assert res.status_code == 201
 
     sample = _wait_envelope(transport)["samples"][0]
-    assert sample["request"]["bodyShape"]["properties"]["password"]["sample"] == "[REDACTED]"
-    assert sample["request"]["bodyShape"]["properties"]["email"]["sample"] == "ada@example.com"
+    assert sample["request"]["bodyShape"]["properties"]["password"] == {"type": "string"}
+    assert sample["request"]["bodyShape"]["properties"]["email"] == {"type": "string", "format": "email"}
 
 
 def test_django_empty_and_binary_not_captured(transport):

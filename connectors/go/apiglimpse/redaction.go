@@ -2,7 +2,10 @@ package apiglimpse
 
 import (
 	"math"
+	"reflect"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -10,14 +13,13 @@ import (
 const EnvelopeVersion = 1
 
 const (
-	maxString     = 64
 	maxHeaderVal  = 128
 	maxDepth      = 4
 	maxKeys       = 40
 	maxArrayItems = 5
 )
 
-// SensitiveHeaderNames are always redacted before leaving the app process.
+// SensitiveHeaderNames carry credentials: their values never leave the app, names do.
 var SensitiveHeaderNames = map[string]struct{}{
 	"authorization":       {},
 	"cookie":              {},
@@ -28,117 +30,131 @@ var SensitiveHeaderNames = map[string]struct{}{
 }
 
 var (
-	reBearer = regexp.MustCompile(`(?i)^Bearer\s+`)
-	reJWT    = regexp.MustCompile(`^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+`)
-	reSSN    = regexp.MustCompile(`\b\d{3}-\d{2}-\d{4}\b`)
-	reCard   = regexp.MustCompile(`\b(?:\d[ -]*?){13,19}\b`)
+	reBearer     = regexp.MustCompile(`(?i)^Bearer\s+`)
+	reEmail      = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
+	reJWT        = regexp.MustCompile(`^(?:Bearer\s+)?eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+`)
+	reSSN        = regexp.MustCompile(`^\d{3}-\d{2}-\d{4}$`)
+	reCard       = regexp.MustCompile(`^[\d -]{13,30}$`)
+	reCardDigits = regexp.MustCompile(`^[2-6]\d{12,18}$`)
+	rePhone      = regexp.MustCompile(`^\+?[\d\s().-]{10,20}$`)
+	notDigit     = regexp.MustCompile(`\D`)
 )
 
-// TruncateString truncates to max bytes like the JS helper.
-func TruncateString(value string, max int) string {
-	if max <= 0 {
-		max = maxString
-	}
-	if len(value) <= max {
-		return value
-	}
-	return value[:max] + "…"
-}
-
-// RedactHeaders redacts sensitive header values; keys are lowercased.
+// RedactHeaders keeps content-type as is and credentials as "[REDACTED]", so it is clear they
+// were there. Every other header is only a name in HeaderNames. Keys are lowercased.
 func RedactHeaders(headers map[string]string) map[string]string {
-	out := make(map[string]string, len(headers))
-	for rawKey, rawVal := range headers {
+	out := map[string]string{}
+	for rawKey, val := range headers {
 		key := strings.ToLower(rawKey)
 		if _, sens := SensitiveHeaderNames[key]; sens {
 			out[key] = "[REDACTED]"
-			continue
+		} else if key == "content-type" {
+			if len(val) > maxHeaderVal {
+				val = val[:maxHeaderVal]
+			}
+			out[key] = val
 		}
-		out[key] = TruncateString(rawVal, maxHeaderVal)
 	}
 	return out
 }
 
-// RedactValue applies best-effort secret pattern redaction for strings.
-func RedactValue(value string) string {
-	if reBearer.MatchString(value) {
-		return "Bearer [REDACTED]"
+// isCard: 13 to 19 digits that start like a card and pass its check digit.
+func isCard(v string) bool {
+	if !reCard.MatchString(v) {
+		return false
 	}
-	if reJWT.MatchString(value) {
-		return "[REDACTED_JWT]"
+	digits := notDigit.ReplaceAllString(v, "")
+	if !reCardDigits.MatchString(digits) {
+		return false
 	}
-	if reSSN.MatchString(value) {
-		return "[REDACTED_SSN]"
+	sum := 0
+	for i := range digits {
+		d := int(digits[len(digits)-1-i] - '0')
+		if i%2 == 1 {
+			d *= 2
+		}
+		if d > 9 {
+			d -= 9
+		}
+		sum += d
 	}
-	if reCard.MatchString(value) {
-		return "[REDACTED_CARD]"
-	}
-	return TruncateString(value, maxString)
+	return sum%10 == 0
 }
 
-func isSecretKey(key string) bool {
-	lower := strings.ToLower(key)
-	if lower == "cvv" || lower == "cvc" {
-		return true
-	}
-	return strings.Contains(lower, "password") ||
-		strings.Contains(lower, "secret") ||
-		strings.Contains(lower, "token") ||
-		strings.Contains(lower, "ssn")
+func isPhone(v string) bool {
+	n := len(notDigit.ReplaceAllString(v, ""))
+	return n >= 10 && n <= 15 && rePhone.MatchString(v)
 }
 
-// ShapeBody converts a JSON-like value into a truncated shape sample.
-// Mirrors packages/shared shapeBody caps and secret-key redaction.
+// DetectFormat says what kind of sensitive value a string looks like ("" for none), decided
+// inside the customer's app.
+func DetectFormat(v string) string {
+	switch {
+	case len(v) <= 320 && reEmail.MatchString(v):
+		return "email"
+	case reJWT.MatchString(v):
+		return "jwt"
+	case reSSN.MatchString(v):
+		return "ssn"
+	case isCard(v):
+		return "card"
+	case isPhone(v):
+		return "phone"
+	}
+	return ""
+}
+
+func typed(name string) map[string]any { return map[string]any{"type": name} }
+
+func shapeString(v string) map[string]any {
+	out := typed("string")
+	if f := DetectFormat(v); f != "" {
+		out["format"] = f
+	}
+	return out
+}
+
+// A bare number is only ever a card: ten digits are more often a timestamp or an id than a phone.
+func shapeInteger(digits string) map[string]any {
+	out := typed("integer")
+	if isCard(digits) {
+		out["format"] = "card"
+	}
+	return out
+}
+
+func shapeFloat(v float64) map[string]any {
+	if v == math.Trunc(v) && math.Abs(v) < math.MaxInt64 {
+		return shapeInteger(strconv.FormatInt(int64(v), 10))
+	}
+	return typed("number")
+}
+
+// ShapeBody describes a decoded JSON body: field names, types and, for sensitive-looking values,
+// a format such as "email". The values themselves are never part of the result.
+// Mirrors shapeBody in packages/shared; both are tested against fixtures/no-values.json.
 func ShapeBody(body any, depth int) map[string]any {
 	if body == nil {
-		return map[string]any{"type": "null"}
+		return typed("null")
 	}
 	if depth >= maxDepth {
-		return map[string]any{"type": "truncated"}
+		return typed("truncated")
 	}
 
 	switch v := body.(type) {
 	case string:
-		return map[string]any{"type": "string", "sample": RedactValue(v)}
+		return shapeString(v)
 	case bool:
-		return map[string]any{"type": "boolean", "sample": v}
-	case int:
-		return map[string]any{"type": "integer", "sample": v}
-	case int8:
-		return map[string]any{"type": "integer", "sample": int(v)}
-	case int16:
-		return map[string]any{"type": "integer", "sample": int(v)}
-	case int32:
-		return map[string]any{"type": "integer", "sample": int(v)}
-	case int64:
-		return map[string]any{"type": "integer", "sample": v}
-	case uint:
-		return map[string]any{"type": "integer", "sample": v}
-	case uint8:
-		return map[string]any{"type": "integer", "sample": uint(v)}
-	case uint16:
-		return map[string]any{"type": "integer", "sample": uint(v)}
-	case uint32:
-		return map[string]any{"type": "integer", "sample": uint(v)}
-	case uint64:
-		return map[string]any{"type": "integer", "sample": v}
-	case float32:
-		return shapeFloat(float64(v))
-	case float64:
-		return shapeFloat(v)
+		return typed("boolean")
 	case []any:
-		n := len(v)
-		limit := n
-		if limit > maxArrayItems {
-			limit = maxArrayItems
-		}
+		limit := min(len(v), maxArrayItems)
 		items := make([]any, 0, limit)
-		for i := 0; i < limit; i++ {
-			items = append(items, ShapeBody(v[i], depth+1))
+		for _, item := range v[:limit] {
+			items = append(items, ShapeBody(item, depth+1))
 		}
 		return map[string]any{
 			"type":   "array",
-			"length": n,
+			"length": len(v),
 			"items":  items,
 		}
 	case map[string]any:
@@ -146,30 +162,30 @@ func ShapeBody(body any, depth int) map[string]any {
 		for k := range v {
 			keys = append(keys, k)
 		}
-		if len(keys) > maxKeys {
-			keys = keys[:maxKeys]
-		}
-		properties := make(map[string]any, len(keys))
-		for _, key := range keys {
-			if isSecretKey(key) {
-				properties[key] = map[string]any{"type": "string", "sample": "[REDACTED]"}
-			} else {
-				properties[key] = ShapeBody(v[key], depth+1)
+		sort.Strings(keys) // so the same body always gives the same 40 keys
+		properties := map[string]any{}
+		for _, key := range keys[:min(len(keys), maxKeys)] {
+			// Maps keyed by an email or card number: the key is a value too.
+			name := key
+			if f := DetectFormat(key); f != "" {
+				name = "{" + f + "}"
 			}
+			properties[name] = ShapeBody(v[key], depth+1)
 		}
 		return map[string]any{
 			"type":          "object",
 			"properties":    properties,
 			"truncatedKeys": len(v) > maxKeys,
 		}
-	default:
-		return map[string]any{"type": "unknown"}
 	}
-}
 
-func shapeFloat(v float64) map[string]any {
-	if !math.IsNaN(v) && !math.IsInf(v, 0) && v == math.Trunc(v) && v >= float64(math.MinInt64) && v <= float64(math.MaxInt64) {
-		return map[string]any{"type": "integer", "sample": int64(v)}
+	switch rv := reflect.ValueOf(body); {
+	case rv.CanInt():
+		return shapeInteger(strconv.FormatInt(rv.Int(), 10))
+	case rv.CanUint():
+		return shapeInteger(strconv.FormatUint(rv.Uint(), 10))
+	case rv.CanFloat():
+		return shapeFloat(rv.Float())
 	}
-	return map[string]any{"type": "number", "sample": v}
+	return typed("unknown")
 }

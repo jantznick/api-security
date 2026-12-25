@@ -1,5 +1,6 @@
 package com.apiglimpse;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -9,12 +10,14 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Client-side redaction + body shaping — mirrors packages/shared/src/redaction.js.
+ * What leaves the app: field names, types and formats, never values. Mirrors
+ * packages/shared/src/redaction.js; both are tested against fixtures/no-values.json.
  */
 public final class Redaction {
 
   public static final int ENVELOPE_VERSION = 1;
 
+  /** Headers that carry credentials (their values never leave the app; names do). */
   public static final Set<String> SENSITIVE_HEADER_NAMES = Set.of(
       "authorization",
       "cookie",
@@ -24,191 +27,160 @@ public final class Redaction {
       "proxy-authorization"
   );
 
-  static final int MAX_STRING = 64;
+  /** The only headers whose values are sent. Every other header is a name in headerNames. */
+  private static final Set<String> SENT_HEADER_VALUES = Set.of("content-type");
+
   static final int MAX_HEADER_VAL = 128;
   static final int MAX_DEPTH = 4;
   static final int MAX_KEYS = 40;
   static final int MAX_ARRAY_ITEMS = 5;
 
-  private static final Pattern RE_BEARER = Pattern.compile("^Bearer\\s+", Pattern.CASE_INSENSITIVE);
+  private static final Pattern RE_EMAIL = Pattern.compile("[^\\s@]+@[^\\s@]+\\.[^\\s@]+");
   private static final Pattern RE_JWT =
-      Pattern.compile("^eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+");
-  private static final Pattern RE_SSN = Pattern.compile("\\b\\d{3}-\\d{2}-\\d{4}\\b");
-  private static final Pattern RE_CARD = Pattern.compile("\\b(?:\\d[ -]*?){13,19}\\b");
+      Pattern.compile("(?:Bearer\\s+)?eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+");
+  private static final Pattern RE_SSN = Pattern.compile("[0-9]{3}-[0-9]{2}-[0-9]{4}");
+  private static final Pattern RE_CARD = Pattern.compile("[0-9 -]{13,30}");
+  private static final Pattern RE_CARD_DIGITS = Pattern.compile("[2-6][0-9]{12,18}");
+  private static final Pattern RE_PHONE = Pattern.compile("\\+?[0-9\\s().-]{10,20}");
 
   private Redaction() {}
 
-  public static String truncateString(Object value, int max) {
-    String s = value == null ? "" : String.valueOf(value);
-    if (s.length() <= max) {
-      return s;
-    }
-    return s.substring(0, max) + "…";
-  }
-
-  public static String truncateString(Object value) {
-    return truncateString(value, MAX_STRING);
-  }
-
   /**
-   * Redact sensitive header values; keys are lowercased.
+   * content-type as is, credentials as "[REDACTED]" so it is clear they were there, no others.
+   * Keys are lowercased.
    */
-  public static Map<String, String> redactHeaders(Map<String, ?> headers) {
+  public static Map<String, String> redactHeaders(Map<String, String> headers) {
     Map<String, String> out = new LinkedHashMap<>();
     if (headers == null) {
       return out;
     }
-    for (Map.Entry<String, ?> entry : headers.entrySet()) {
+    for (Map.Entry<String, String> entry : headers.entrySet()) {
       String key = entry.getKey() == null ? "" : entry.getKey().toLowerCase(Locale.ROOT);
-      Object rawVal = entry.getValue();
       if (SENSITIVE_HEADER_NAMES.contains(key)) {
         out.put(key, "[REDACTED]");
-        continue;
+      } else if (SENT_HEADER_VALUES.contains(key)) {
+        String val = entry.getValue() == null ? "" : entry.getValue();
+        out.put(key, val.substring(0, Math.min(val.length(), MAX_HEADER_VAL)));
       }
-      String val;
-      if (rawVal instanceof Iterable<?> iterable) {
-        StringBuilder sb = new StringBuilder();
-        boolean first = true;
-        for (Object item : iterable) {
-          if (!first) {
-            sb.append(", ");
-          }
-          sb.append(item == null ? "" : String.valueOf(item));
-          first = false;
-        }
-        val = sb.toString();
-      } else if (rawVal == null) {
-        val = "";
-      } else if (rawVal.getClass().isArray()) {
-        Object[] arr = (Object[]) rawVal;
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < arr.length; i++) {
-          if (i > 0) {
-            sb.append(", ");
-          }
-          sb.append(arr[i] == null ? "" : String.valueOf(arr[i]));
-        }
-        val = sb.toString();
-      } else {
-        val = String.valueOf(rawVal);
-      }
-      out.put(key, truncateString(val, MAX_HEADER_VAL));
     }
     return out;
   }
 
-  /** Best-effort value redaction for known secret-ish patterns. */
-  public static Object redactValue(Object value) {
-    if (!(value instanceof String s)) {
-      return value;
+  /** 13 to 19 digits that start like a card and pass its check digit. */
+  private static boolean isCard(String v) {
+    if (!RE_CARD.matcher(v).matches()) {
+      return false;
     }
-    if (RE_BEARER.matcher(s).find()) {
-      return "Bearer [REDACTED]";
+    String digits = v.replaceAll("[ -]", "");
+    if (!RE_CARD_DIGITS.matcher(digits).matches()) {
+      return false;
     }
-    if (RE_JWT.matcher(s).find()) {
-      return "[REDACTED_JWT]";
+    int sum = 0;
+    for (int i = 0; i < digits.length(); i++) {
+      int d = (digits.charAt(digits.length() - 1 - i) - '0') * (i % 2 == 1 ? 2 : 1);
+      sum += d > 9 ? d - 9 : d;
     }
-    if (RE_SSN.matcher(s).find()) {
-      return "[REDACTED_SSN]";
-    }
-    if (RE_CARD.matcher(s).find()) {
-      return "[REDACTED_CARD]";
-    }
-    return truncateString(s);
+    return sum % 10 == 0;
   }
 
-  static boolean isSecretKey(String key) {
-    String lower = key.toLowerCase(Locale.ROOT);
-    if ("cvv".equals(lower) || "cvc".equals(lower)) {
-      return true;
-    }
-    return lower.contains("password")
-        || lower.contains("secret")
-        || lower.contains("token")
-        || lower.contains("ssn");
+  private static boolean isPhone(String v) {
+    int digits = v.replaceAll("[^0-9]", "").length();
+    return digits >= 10 && digits <= 15 && RE_PHONE.matcher(v).matches();
   }
 
   /**
-   * Convert a JSON-like body into a truncated shape sample (types + short values).
-   * Caps: string 64 / depth 4 / keys 40 / array items 5.
+   * What kind of sensitive value this looks like, or null, decided inside the customer's app.
    */
-  @SuppressWarnings("unchecked")
+  public static String detectFormat(String v) {
+    if (v.length() <= 320 && RE_EMAIL.matcher(v).matches()) {
+      return "email";
+    }
+    if (RE_JWT.matcher(v).lookingAt()) {
+      return "jwt";
+    }
+    if (RE_SSN.matcher(v).matches()) {
+      return "ssn";
+    }
+    if (isCard(v)) {
+      return "card";
+    }
+    return isPhone(v) ? "phone" : null;
+  }
+
+  /**
+   * Describe a JSON body: field names, types and, for sensitive-looking values, a format such as
+   * "email". The values themselves are never part of the result.
+   */
   public static Map<String, Object> shapeBody(Object body) {
     return shapeBody(body, 0);
   }
 
-  @SuppressWarnings("unchecked")
-  public static Map<String, Object> shapeBody(Object body, int depth) {
+  static Map<String, Object> shapeBody(Object body, int depth) {
     if (body == null) {
-      return mapOf("type", "null");
+      return typed("null", null);
     }
     if (depth >= MAX_DEPTH) {
-      return mapOf("type", "truncated");
+      return typed("truncated", null);
     }
-
     if (body instanceof String s) {
-      return mapOf("type", "string", "sample", redactValue(s));
+      return typed("string", detectFormat(s));
     }
-    if (body instanceof Boolean b) {
-      return mapOf("type", "boolean", "sample", b);
+    if (body instanceof Boolean) {
+      return typed("boolean", null);
     }
-    if (body instanceof Integer || body instanceof Long || body instanceof Short || body instanceof Byte) {
-      return mapOf("type", "integer", "sample", ((Number) body).longValue());
+    if (body instanceof Integer || body instanceof Long || body instanceof Short
+        || body instanceof Byte || body instanceof BigInteger) {
+      return shapeInteger(body.toString());
     }
     if (body instanceof Number n) {
       double d = n.doubleValue();
-      if (Double.isNaN(d) || Double.isInfinite(d)) {
-        return mapOf("type", "number", "sample", null);
-      }
-      if (d == Math.rint(d) && !Double.isInfinite(d) && d >= Long.MIN_VALUE && d <= Long.MAX_VALUE) {
-        return mapOf("type", "integer", "sample", (long) d);
-      }
-      return mapOf("type", "number", "sample", d);
+      return d == Math.rint(d) && Math.abs(d) < Long.MAX_VALUE
+          ? shapeInteger(Long.toString((long) d))
+          : typed("number", null);
     }
 
     if (body instanceof List<?> list) {
-      int n = list.size();
-      int limit = Math.min(n, MAX_ARRAY_ITEMS);
-      List<Object> items = new ArrayList<>(limit);
-      for (int i = 0; i < limit; i++) {
-        items.add(shapeBody(list.get(i), depth + 1));
+      List<Object> items = new ArrayList<>();
+      for (Object item : list.subList(0, Math.min(list.size(), MAX_ARRAY_ITEMS))) {
+        items.add(shapeBody(item, depth + 1));
       }
-      Map<String, Object> out = new LinkedHashMap<>();
-      out.put("type", "array");
-      out.put("length", n);
+      Map<String, Object> out = typed("array", null);
+      out.put("length", list.size());
       out.put("items", items);
       return out;
     }
 
     if (body instanceof Map<?, ?> map) {
-      List<String> allKeys = new ArrayList<>(map.size());
-      for (Object k : map.keySet()) {
-        allKeys.add(String.valueOf(k));
-      }
-      List<String> keys =
-          allKeys.size() > MAX_KEYS ? allKeys.subList(0, MAX_KEYS) : allKeys;
       Map<String, Object> properties = new LinkedHashMap<>();
-      for (String key : keys) {
-        if (isSecretKey(key)) {
-          properties.put(key, mapOf("type", "string", "sample", "[REDACTED]"));
-        } else {
-          properties.put(key, shapeBody(map.get(key), depth + 1));
+      int seen = 0;
+      for (Map.Entry<?, ?> entry : map.entrySet()) {
+        if (seen++ == MAX_KEYS) {
+          break;
         }
+        // Maps keyed by an email or card number: the key is a value too.
+        String key = String.valueOf(entry.getKey());
+        String format = detectFormat(key);
+        properties.put(format == null ? key : "{" + format + "}", shapeBody(entry.getValue(), depth + 1));
       }
-      Map<String, Object> out = new LinkedHashMap<>();
-      out.put("type", "object");
+      Map<String, Object> out = typed("object", null);
       out.put("properties", properties);
       out.put("truncatedKeys", map.size() > MAX_KEYS);
       return out;
     }
 
-    return mapOf("type", "unknown");
+    return typed("unknown", null);
   }
 
-  private static Map<String, Object> mapOf(Object... kv) {
+  /** A bare number is only ever a card: ten digits are more often a timestamp than a phone. */
+  private static Map<String, Object> shapeInteger(String digits) {
+    return typed("integer", isCard(digits) ? "card" : null);
+  }
+
+  private static Map<String, Object> typed(String type, String format) {
     Map<String, Object> m = new LinkedHashMap<>();
-    for (int i = 0; i < kv.length; i += 2) {
-      m.put(String.valueOf(kv[i]), kv[i + 1]);
+    m.put("type", type);
+    if (format != null) {
+      m.put("format", format);
     }
     return m;
   }

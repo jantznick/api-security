@@ -14,30 +14,26 @@
     ],
     "headers": {
       "content-type": "application/json",
-      "authorization": "[REDACTED]",
-      "x-request-id": "req-abc-123"
+      "authorization": "[REDACTED]"
     },
     "bodyShape": {
       "type": "object",
       "properties": {
         "email": {
           "type": "string",
-          "sample": "user@example.com"
+          "format": "email"
         },
         "password": {
-          "type": "string",
-          "sample": "[REDACTED]"
+          "type": "string"
         },
         "profile": {
           "type": "object",
           "properties": {
             "name": {
-              "type": "string",
-              "sample": "Ada"
+              "type": "string"
             },
             "age": {
-              "type": "integer",
-              "sample": 36
+              "type": "integer"
             }
           },
           "truncatedKeys": false
@@ -60,16 +56,14 @@
       "type": "object",
       "properties": {
         "id": {
-          "type": "string",
-          "sample": "usr_01"
+          "type": "string"
         },
         "email": {
           "type": "string",
-          "sample": "user@example.com"
+          "format": "email"
         },
         "token": {
-          "type": "string",
-          "sample": "[REDACTED]"
+          "type": "string"
         }
       },
       "truncatedKeys": false

@@ -2,6 +2,7 @@ package com.apiglimpse;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -32,71 +33,62 @@ class RedactionTest {
   }
 
   @Test
-  void truncateString() {
-    assertEquals("short", Redaction.truncateString("short"));
-    String longStr = "x".repeat(100);
-    String out = Redaction.truncateString(longStr, 64);
-    assertTrue(out.endsWith("…"));
-    assertEquals(65, out.length());
+  void noValueIsEverInASample() throws Exception {
+    Map<String, Object> f = loadFixture("no-values.json");
+    Envelope.SampleInput in = new Envelope.SampleInput();
+    in.method = "POST";
+    in.path = "/x";
+    in.statusCode = 200;
+    in.timestamp = "now";
+    in.requestHeaders = headers(f, "requestHeaders");
+    in.responseHeaders = headers(f, "responseHeaders");
+    in.requestBody = f.get("body");
+    in.responseBody = f.get("body");
+    in.hasRequestBody = true;
+    in.hasResponseBody = true;
+    Map<String, Object> sample = Envelope.createSample(in);
+
+    Map<?, ?> request = (Map<?, ?>) sample.get("request");
+    Map<?, ?> response = (Map<?, ?>) sample.get("response");
+    assertJsonEqual(f.get("sentRequestHeaders"), request.get("headers"));
+    assertJsonEqual(f.get("sentResponseHeaders"), response.get("headers"));
+    assertJsonEqual(f.get("bodyShape"), request.get("bodyShape"));
+    assertJsonEqual(f.get("bodyShape"), response.get("bodyShape"));
+    String sent = mapper.writeValueAsString(sample);
+    for (Object v : (List<?>) f.get("neverSent")) {
+      assertFalse(sent.contains((String) v), v + " leaked");
+    }
+    assertTrue(((List<?>) request.get("headerNames")).contains("referer"));
+  }
+
+  @SuppressWarnings("unchecked")
+  private static Map<String, String> headers(Map<String, Object> fixture, String name) {
+    return (Map<String, String>) fixture.get(name);
   }
 
   @Test
-  void redactHeaders() {
-    Map<String, String> headers = new LinkedHashMap<>();
-    headers.put("Authorization", "Bearer secret-token");
-    headers.put("Content-Type", "application/json");
-    headers.put("X-Request-Id", "req-1");
-    headers.put("Cookie", "session=abc");
-
-    Map<String, String> out = Redaction.redactHeaders(headers);
-    assertEquals("[REDACTED]", out.get("authorization"));
-    assertEquals("[REDACTED]", out.get("cookie"));
-    assertEquals("application/json", out.get("content-type"));
-    assertEquals("req-1", out.get("x-request-id"));
-  }
-
-  @Test
-  void redactValuePatterns() {
-    assertEquals("Bearer [REDACTED]", Redaction.redactValue("Bearer abc.def"));
-    assertEquals(
-        "[REDACTED_JWT]",
-        Redaction.redactValue("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.payload.signature"));
-    assertEquals("[REDACTED_SSN]", Redaction.redactValue("ssn 123-45-6789 here"));
-    assertEquals("[REDACTED_CARD]", Redaction.redactValue("4111 1111 1111 1111"));
-    assertEquals("hello", Redaction.redactValue("hello"));
+  void detectFormat() {
+    assertEquals("email", Redaction.detectFormat("ada@example.com"));
+    assertNull(Redaction.detectFormat("ada@example.com\n"));
+    assertEquals("jwt", Redaction.detectFormat("eyJhbGciOiJIUzI1NiJ9.payload.signature"));
+    assertEquals("ssn", Redaction.detectFormat("123-45-6789"));
+    assertEquals("card", Redaction.detectFormat("4111-1111-1111-1111"));
+    assertNull(Redaction.detectFormat("4111 1111 1111 1112"));
+    assertEquals("phone", Redaction.detectFormat("+1 (555) 010-4477"));
+    assertNull(Redaction.detectFormat("2026-12-24"));
+    assertNull(Redaction.detectFormat("hello"));
   }
 
   @Test
   void shapeBodyPrimitives() {
-    assertEquals("null", Redaction.shapeBody(null).get("type"));
-    assertEquals("hi", Redaction.shapeBody("hi").get("sample"));
-    assertEquals(true, Redaction.shapeBody(true).get("sample"));
-    assertEquals("integer", Redaction.shapeBody(42).get("type"));
-    assertEquals("number", Redaction.shapeBody(3.14).get("type"));
-  }
-
-  @Test
-  void shapeBodySecretKeys() {
-    Map<String, Object> body = new LinkedHashMap<>();
-    body.put("email", "user@example.com");
-    body.put("password", "hunter2");
-    body.put("api_token", "tok_live");
-    body.put("ssn", "123-45-6789");
-    body.put("cvv", "123");
-    Map<String, Object> profile = new LinkedHashMap<>();
-    profile.put("name", "Ada");
-    profile.put("age", 36);
-    body.put("profile", profile);
-
-    Map<String, Object> shaped = Redaction.shapeBody(body);
-    @SuppressWarnings("unchecked")
-    Map<String, Object> props = (Map<String, Object>) shaped.get("properties");
-    assertEquals("[REDACTED]", ((Map<?, ?>) props.get("password")).get("sample"));
-    assertEquals("[REDACTED]", ((Map<?, ?>) props.get("api_token")).get("sample"));
-    assertEquals("[REDACTED]", ((Map<?, ?>) props.get("ssn")).get("sample"));
-    assertEquals("[REDACTED]", ((Map<?, ?>) props.get("cvv")).get("sample"));
-    assertEquals("user@example.com", ((Map<?, ?>) props.get("email")).get("sample"));
-    assertEquals(false, shaped.get("truncatedKeys"));
+    assertEquals(Map.of("type", "null"), Redaction.shapeBody(null));
+    assertEquals(Map.of("type", "string"), Redaction.shapeBody("hi"));
+    assertEquals(Map.of("type", "boolean"), Redaction.shapeBody(true));
+    assertEquals(Map.of("type", "integer"), Redaction.shapeBody(1735689600));
+    assertEquals(Map.of("type", "integer"), Redaction.shapeBody(2.0));
+    assertEquals(Map.of("type", "integer", "format", "card"), Redaction.shapeBody(4111111111111111L));
+    assertEquals(Map.of("type", "number"), Redaction.shapeBody(3.14));
+    assertEquals(Map.of("type", "number"), Redaction.shapeBody(Double.NaN));
   }
 
   @Test
