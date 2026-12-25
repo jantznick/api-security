@@ -4,6 +4,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { buildEvidencePack } from '../lib/evidence.js';
 import { buildOpenApiDocument } from '../lib/openapi.js';
 import { serviceFor } from '../lib/access.js';
+import { connectStatus } from '../lib/connect.js';
 import { findingRows, scoreServicePosture } from '../lib/risk.js';
 import { buildPolicySuggestions } from '../lib/policySuggestions.js';
 
@@ -22,6 +23,24 @@ function safeFilenameBase(name) {
       .slice(0, 64) || 'api'
   );
 }
+
+/** How far the app is with connecting, for the box on "Connect your app". */
+router.get('/:serviceId/status', async (req, res) => {
+  try {
+    const found = await serviceFor(req, res, 'inventory.read');
+    if (!found) return;
+    const { service } = found;
+    const [endpoints, unmatched] = await Promise.all([
+      prisma.endpoint.findMany({ where: { serviceId: service.id }, orderBy: { firstSeenAt: 'asc' }, include: findingRows() }),
+      prisma.unmatchedDay.count({ where: { serviceId: service.id } }),
+    ]);
+    const [worst] = scoreServicePosture(endpoints).endpoints;
+    res.json(connectStatus(service, { endpoints, unmatched, finding: worst?.findings[0] ? { title: worst.findings[0].title } : null }));
+  } catch (error) {
+    console.error('Connect status error:', error);
+    res.status(500).json({ error: 'Failed to load the status' });
+  }
+});
 
 /** SF1 — light posture (kept; deeper UX deferred per Nick). */
 router.get('/:serviceId/posture', async (req, res) => {

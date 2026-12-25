@@ -7,6 +7,7 @@ import { withAdminFlag } from './admin.js';
 import { ensurePersonalOrg } from './orgs.js';
 import { needsCurrentPassword } from './passwordPolicy.js';
 import { resolveOrgSeatLimit } from './plans.js';
+import { countTotal } from './totals.js';
 
 export { needsCurrentPassword, EMAIL_SIGNIN_RESET_WINDOW_MS } from './passwordPolicy.js';
 
@@ -148,6 +149,7 @@ export async function findOrCreateUser(email) {
     user = await prisma.user.create({
       data: { email: normalizedEmail },
     });
+    await countTotal('sign_up');
   }
 
   await ensurePersonalOrg(user);

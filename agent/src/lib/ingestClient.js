@@ -8,8 +8,8 @@ const MAX_EDGES = 1000;
 const MAX_BYTES = 500_000;
 
 /** Several messages, each small enough. Endpoints go first: an edge needs its endpoint. */
-export function splitDelta({ endpoints = [], edges = [], unmatched = [] }) {
-  const parts = [];
+export function splitDelta({ endpoints = [], edges = [], unmatched = [], hello = false }) {
+  const parts = hello ? [{ hello }] : [];
   let part = [];
   let bytes = 0;
   for (const endpoint of endpoints) {

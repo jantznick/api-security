@@ -52,6 +52,7 @@ async function request(endpoint, options = {}, retried = false) {
     }
     const err = new Error(error.error || 'Request failed');
     err.status = response.status;
+    err.code = error.code;
     throw err;
   }
   if (isWrite && endpoint.startsWith('/auth/')) csrfToken = null;

@@ -1,5 +1,3 @@
-import { DEFAULT_COLLECT_URL } from './installSnippets';
-
 const trimSlash = (url) => url.replace(/\/$/, '');
 
 const isDev = import.meta.env.DEV;
@@ -69,5 +67,3 @@ export function loginUrl(redirectTo, tab = 'login') {
   }
   return `/?${params.toString()}`;
 }
-
-export const SHOW_COLLECT_URL = COLLECT_URL !== DEFAULT_COLLECT_URL;

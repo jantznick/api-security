@@ -5,6 +5,7 @@
  * Off unless FUNNEL_TRACKING=on.
  */
 import prisma from './prisma.js';
+import { totalsSince } from './totals.js';
 
 export const FUNNEL_EVENTS = ['view', 'sign_up', 'contact'];
 /** Made-up campaign names can't grow the table past this many rows a day. */
@@ -52,7 +53,7 @@ export async function countFunnel(body) {
 /** Totals since a day, by event, source, campaign and page. */
 export async function funnelReport(days = 30) {
   const since = new Date(Date.now() - days * 24 * 60 * 60_000);
-  const [rows, accounts, activated] = await Promise.all([
+  const [rows, accounts, activated, totals] = await Promise.all([
     prisma.funnelDay.groupBy({
       by: ['source', 'campaign', 'page', 'event'],
       where: { day: { gte: since } },
@@ -73,6 +74,7 @@ export async function funnelReport(days = 30) {
         },
       },
     }),
+    totalsSince(since),
   ]);
   const by = new Map();
   for (const r of rows) {
@@ -87,5 +89,6 @@ export async function funnelReport(days = 30) {
     rows: [...by.values()].sort((a, b) => b.view - a.view),
     accounts,
     activated,
+    totals,
   };
 }

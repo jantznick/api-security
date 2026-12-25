@@ -54,6 +54,12 @@ export function serializeService(service, membership) {
     projectName: service.project?.name,
     organizationId: service.project?.organizationId,
     endpointLimit: service.endpointLimit,
+    framework: service.framework ?? null,
+    /** So a page leaves out what would be refused. */
+    can: {
+      manage: membershipHasPermission(membership, 'service.manage'),
+      manageKeys: membershipHasPermission(membership, 'service.manage_keys'),
+    },
     ...(membershipHasPermission(membership, 'service.manage')
       ? { webhookUrl: service.webhookUrl ?? null }
       : {}),

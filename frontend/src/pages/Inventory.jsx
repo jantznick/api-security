@@ -8,7 +8,6 @@ import Card from '../components/Card';
 import EmptyState from '../components/EmptyState';
 import PageHeader from '../components/PageHeader';
 import { useSyncActiveOrg } from '../hooks/useActiveOrg';
-import { COLLECT_URL, SHOW_COLLECT_URL, integratingDocsUrl } from '../lib/urls';
 import { describeGroup, groupEvents } from '../lib/groupEvents';
 import { limitText, unmatchedText } from '../lib/notListed';
 
@@ -470,32 +469,11 @@ export default function Inventory() {
           <p className="p-6 text-sm text-ink-600">Loading…</p>
         ) : endpoints.length === 0 ? (
           <EmptyState
-            title="Connect middleware"
-            description="Install a connector with your service API key. As traffic arrives you’ll see live endpoints, sensitive-field signals, auth modes, and an OpenAPI export."
+            title="No requests yet"
             action={
-              <div className="flex flex-col items-center gap-4">
-                {SHOW_COLLECT_URL ? (
-                  <div className="rounded-lg border border-ink-200 bg-ink-50 px-4 py-3 text-left text-sm text-ink-600">
-                    <p>
-                      Collect URL:{' '}
-                      <code className="font-mono text-ink-900">{COLLECT_URL}</code>
-                    </p>
-                  </div>
-                ) : null}
-                <div className="flex flex-wrap items-center justify-center gap-3">
-                  <Link to={`${basePath}/settings`}>
-                    <Button type="button">Open install snippet</Button>
-                  </Link>
-                  <a
-                    href={integratingDocsUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-sm font-medium text-signal-600 hover:text-signal-800"
-                  >
-                    Integrating docs →
-                  </a>
-                </div>
-              </div>
+              <Link to={`${basePath}/connect`}>
+                <Button type="button">Connect your app</Button>
+              </Link>
             }
           />
         ) : filteredEndpoints.length === 0 ? (

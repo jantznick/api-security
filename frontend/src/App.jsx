@@ -9,6 +9,8 @@ import { AuthModalProvider } from './context/AuthModalContext';
 import { ConfirmProvider } from './context/ConfirmContext';
 import AuthDeepLink from './pages/AuthDeepLink';
 import RootRedirect from './pages/RootRedirect';
+import Start from './pages/Start';
+import Connect from './pages/Connect';
 import Projects from './pages/Projects';
 import Inventory from './pages/Inventory';
 import EndpointDetail from './pages/EndpointDetail';
@@ -45,6 +47,22 @@ export default function App() {
         <Route path="/" element={<RootRedirect />} />
         <Route path="/login" element={<AuthDeepLink mode="login" />} />
         <Route path="/register" element={<AuthDeepLink mode="register" />} />
+        <Route
+          path="/start"
+          element={
+            <ProtectedRoute>
+              <Start />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/projects/:projectId/services/:serviceId/connect"
+          element={
+            <ProtectedRoute>
+              <Connect />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/projects"
           element={

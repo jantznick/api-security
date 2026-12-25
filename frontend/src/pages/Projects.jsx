@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { projectsAPI } from '../api/api';
 import AppLayout from '../components/AppLayout';
@@ -9,118 +9,9 @@ import EmptyState from '../components/EmptyState';
 import FormField, { inputClassName } from '../components/FormField';
 import PageHeader from '../components/PageHeader';
 import { useActiveOrg } from '../hooks/useActiveOrg';
-import { COLLECT_URL, SHOW_COLLECT_URL, integratingDocsUrl } from '../lib/urls';
+import { rememberKey } from '../lib/newKeys';
 
 const VIEW_ALL = 'all';
-
-function KeyBanner({ apiKey, projectId, serviceId, onDismiss }) {
-  const copyText = async (text, label) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast.success(`${label} copied`);
-    } catch {
-      toast.error('Could not copy');
-    }
-  };
-
-  const settingsPath =
-    projectId && serviceId
-      ? `/projects/${projectId}/services/${serviceId}/settings`
-      : null;
-
-  return (
-    <div className="mt-6 rounded-lg border border-signal-600/30 bg-signal-50 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <p className="text-sm font-medium text-signal-800">Service created — save these now</p>
-          <p className="mt-1 text-xs text-signal-800/80">
-            The API key is shown once. Use it with the collect URL in middleware.
-          </p>
-        </div>
-        {onDismiss ? (
-          <button
-            type="button"
-            onClick={onDismiss}
-            className="cursor-pointer text-xs text-signal-800/70 hover:text-signal-800"
-          >
-            Dismiss
-          </button>
-        ) : null}
-      </div>
-
-      <div className="mt-4 space-y-3">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-signal-800/70">
-            API key
-          </p>
-          <code className="mt-1 block break-all rounded bg-white px-3 py-2 font-mono text-sm text-ink-900">
-            {apiKey}
-          </code>
-          <div className="mt-2">
-            <Button
-              type="button"
-              variant="secondary"
-              className="min-h-9 px-3 py-1.5 text-sm"
-              onClick={() => copyText(apiKey, 'API key')}
-            >
-              Copy key
-            </Button>
-          </div>
-        </div>
-
-        {SHOW_COLLECT_URL ? (
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-signal-800/70">
-            Collect URL
-          </p>
-          <code className="mt-1 block break-all rounded bg-white px-3 py-2 font-mono text-sm text-ink-900">
-            {COLLECT_URL}
-          </code>
-          <div className="mt-2">
-            <Button
-              type="button"
-              variant="secondary"
-              className="min-h-9 px-3 py-1.5 text-sm"
-              onClick={() => copyText(COLLECT_URL, 'Collect URL')}
-            >
-              Copy collect URL
-            </Button>
-          </div>
-        </div>
-        ) : null}
-      </div>
-
-      <p className="mt-4 text-xs text-signal-800">
-        Set <code className="font-mono">API_SENSOR_KEY</code>
-        {SHOW_COLLECT_URL ? (
-          <>
-            {' '}
-            and <code className="font-mono">API_SENSOR_AGENT_URL</code>
-          </>
-        ) : null}{' '}
-        in your app.{' '}
-        {settingsPath ? (
-          <>
-            Full install snippet in{' '}
-            <Link to={settingsPath} className="font-medium underline underline-offset-2">
-              service settings
-            </Link>
-            {' · '}
-          </>
-        ) : null}
-        <a
-          href={integratingDocsUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="font-medium underline underline-offset-2"
-        >
-          Integrating docs
-        </a>
-        .
-      </p>
-    </div>
-  );
-}
 
 function ServiceRows({ rows, showProjectColumn }) {
   if (rows.length === 0) {
@@ -175,6 +66,7 @@ function ServiceRows({ rows, showProjectColumn }) {
 export default function Projects() {
   const { activeOrgId, activeOrg, setActiveOrgId } = useActiveOrg();
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const [projects, setProjects] = useState([]);
   const [name, setName] = useState('');
   const [projectName, setProjectName] = useState('');
@@ -184,8 +76,6 @@ export default function Projects() {
   const [showNewService, setShowNewService] = useState(false);
   const [createServiceProjectId, setCreateServiceProjectId] = useState('');
   const [loading, setLoading] = useState(true);
-  const [lastKey, setLastKey] = useState(null);
-  const [lastIds, setLastIds] = useState({ projectId: null, serviceId: null });
 
   const selectedParam = searchParams.get('project');
   const viewAllServices = selectedParam === VIEW_ALL;
@@ -306,30 +196,15 @@ export default function Projects() {
       return;
     }
     setCreating(true);
-    setLastKey(null);
-    setLastIds({ projectId: null, serviceId: null });
     try {
       const data = await projectsAPI.create(trimmed, {
         asService: true,
         organizationId: activeOrgId,
         projectId: targetProjectId,
       });
-      setLastKey(data.apiKey);
-      setLastIds({
-        projectId: data.project?.id || data.service?.projectId || targetProjectId,
-        serviceId: data.service?.id || null,
-      });
-      setName('');
-      setShowNewService(false);
-      toast.success(
-        data.apiKey
-          ? 'Service created — copy the API key now'
-          : 'Service created. Ask someone who manages API keys to create one.',
-      );
-      await load();
-      if (!viewAllServices) {
-        selectProject(targetProjectId);
-      }
+      if (!data.apiKey) toast.success('Service created. Ask someone who manages API keys to create one.');
+      rememberKey(data.service.id, data.apiKey);
+      navigate(`/projects/${data.service.projectId}/services/${data.service.id}/connect`);
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -535,18 +410,6 @@ export default function Projects() {
           </div>
         }
       />
-
-      {lastKey ? (
-        <KeyBanner
-          apiKey={lastKey}
-          projectId={lastIds.projectId}
-          serviceId={lastIds.serviceId}
-          onDismiss={() => {
-            setLastKey(null);
-            setLastIds({ projectId: null, serviceId: null });
-          }}
-        />
-      ) : null}
 
       {!showingServices ? (
         <Card className="mt-8 overflow-hidden">

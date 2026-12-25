@@ -6,7 +6,7 @@ const steps = [
   {
     n: '01',
     title: 'Create an account',
-    body: 'Sign up, create a project/service, and create an API key. The key is shown once when you create it — copy it then.',
+    body: 'Sign up and you get an API key right away, with the install steps for your framework. The key is shown once, so copy it then.',
     cta: { auth: 'register', label: 'Sign up →' },
   },
   {

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { authAPI } from '../api/api';
-import { APP_TAGLINE } from '../lib/brand';
+import { APP_TAGLINE, SIGN_UP_TAGLINE } from '../lib/brand';
 import { trackSignUp } from '../lib/track';
 import { useAuthModal } from '../context/AuthModalContext';
 import { resolvePostAuthRedirect } from '../lib/urls';
@@ -24,6 +24,7 @@ export default function AuthModal() {
   const [email, setEmail] = useState(() => searchParams.get('email') || '');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [emailTaken, setEmailTaken] = useState(false);
   const [loading, setLoading] = useState(false);
   const [requestingToken, setRequestingToken] = useState(false);
   const [tokenRequested, setTokenRequested] = useState(false);
@@ -35,6 +36,7 @@ export default function AuthModal() {
     if (!open) return;
     setPassword('');
     setError('');
+    setEmailTaken(false);
     setTokenRequested(false);
     setCode('');
     setRequestingToken(false);
@@ -160,6 +162,7 @@ export default function AuthModal() {
     event.preventDefault();
     setLoading(true);
     setError('');
+    setEmailTaken(false);
     try {
       if (isRegister) {
         await authAPI.register(email, password);
@@ -170,6 +173,7 @@ export default function AuthModal() {
       goToApp(redirectTo);
     } catch (err) {
       setError(err.message);
+      setEmailTaken(err.code === 'EMAIL_TAKEN');
       setLoading(false);
     }
   };
@@ -224,7 +228,7 @@ export default function AuthModal() {
             <h2 id={titleId} className="font-display text-2xl font-bold tracking-tight text-ink">
               {isRegister ? 'Create account' : 'Sign in'}
             </h2>
-            <p className="mt-1.5 text-sm text-muted">{APP_TAGLINE}</p>
+            <p className="mt-1.5 text-sm text-muted">{isRegister ? SIGN_UP_TAGLINE : APP_TAGLINE}</p>
           </div>
           <button
             type="button"
@@ -275,7 +279,18 @@ export default function AuthModal() {
 
         <div id="auth-panel" role="tabpanel" className="mt-5" aria-labelledby={isRegister ? 'auth-tab-register' : 'auth-tab-login'}>
           {error ? (
-            <p className="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+            <p className="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+              {error}{' '}
+              {emailTaken ? (
+                <button
+                  type="button"
+                  onClick={() => setAuthTab('login')}
+                  className="cursor-pointer font-medium underline underline-offset-2"
+                >
+                  Sign in instead
+                </button>
+              ) : null}
+            </p>
           ) : null}
 
           {checkingSession || consumingToken ? (

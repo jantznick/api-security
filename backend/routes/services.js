@@ -7,6 +7,7 @@
 import express from 'express';
 import { MEMBER, serializeService, serviceFor, withKeyMakers } from '../lib/access.js';
 import { generateApiKey } from '../lib/apiKeys.js';
+import { FRAMEWORKS } from '../lib/connect.js';
 import { apiKeySelect } from '../lib/orgs.js';
 import prisma from '../lib/prisma.js';
 import { normalizeWebhookUrl } from '../lib/webhookInput.js';
@@ -30,6 +31,7 @@ serviceRoutes.get('/', async (req, res) => {
  * PATCH
  * Body: {
  *   name?: string,
+ *   framework?: 'express' | 'fastify' | 'nestjs' | 'next',
  *   webhookUrl?: string | null
  * }
  */
@@ -52,6 +54,11 @@ serviceRoutes.patch('/', async (req, res) => {
         return res.status(400).json({ error: 'Name is required (max 80 characters)' });
       }
       data.name = name;
+    }
+
+    if (req.body?.framework !== undefined) {
+      if (!FRAMEWORKS.includes(req.body.framework)) return res.status(400).json({ error: 'Unknown framework' });
+      data.framework = req.body.framework;
     }
 
     if (Object.prototype.hasOwnProperty.call(req.body || {}, 'webhookUrl')) {

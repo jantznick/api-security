@@ -2,7 +2,7 @@ import { Navigate } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import Welcome from './Welcome';
 
-/** `/` → projects if authed, else welcome + auth modal CTAs. */
+/** `/` → their service if authed, else welcome + auth modal CTAs. */
 export default function RootRedirect() {
   const { isAuthenticated, isLoading } = useAuthStore();
 
@@ -15,7 +15,7 @@ export default function RootRedirect() {
   }
 
   if (isAuthenticated) {
-    return <Navigate to="/projects" replace />;
+    return <Navigate to="/start" replace />;
   }
 
   return <Welcome />;

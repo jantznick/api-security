@@ -19,14 +19,15 @@ export const signupUrl = '/?auth=register';
 export const signinUrl = '/?auth=login';
 export const integratingDocsUrl = `${DOCS_URL}/integrating/`;
 
-export const appProjectsUrl = `${APP_URL}/projects`;
+/** The dashboard decides there: "Connect your app" for a new account, else their service. */
+export const appStartUrl = `${APP_URL}/start`;
 
 /**
  * Resolve where to send the user after successful auth.
  * Allows absolute app URLs or relative app paths via ?redirect=.
  */
 export function resolvePostAuthRedirect(redirectParam) {
-  const fallback = appProjectsUrl;
+  const fallback = appStartUrl;
   if (!redirectParam) return fallback;
 
   try {
