@@ -1,7 +1,9 @@
 /** What must be reported, and what must stay quiet. */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkEndpoint, isSignInEndpoint, signInWentMissing } from '../src/index.js';
+import {
+  CHECKS, checkEndpoint, countForCheck, isSignInEndpoint, newerVersion, nextFinding, plainText, signInWentMissing, visibleFindings,
+} from '../src/index.js';
 
 const HOUR = 3_600_000;
 const NOW = Date.parse('2026-12-25T18:00:00Z');
@@ -24,6 +26,7 @@ const DATA = 'data_without_sign_in';
 const SOMETIMES = 'sign_in_sometimes_missing';
 const CHANGE = 'change_without_sign_in';
 const SECRET = 'secret_in_answer';
+const ERRORS = 'error_details';
 
 describe('stays quiet for', () => {
   const quiet = (what, ...args) => it(what, () => assert.deepEqual(check(...args), []));
@@ -46,7 +49,18 @@ describe('stays quiet for', () => {
   quiet('a write seen only twice', 'POST /api/orders', [answers('none', { ok: 2 })]);
   quiet('something fixed more than a week ago', 'GET /api/customers/{id}', [answers('none', { ok: 40 }, 24 * 9)], [field('email', 'email', { none: 40, ago: 24 * 9 })]);
   quiet('a secret shown once to whoever made it', 'POST /api/keys', [answers('bearer', { ok: 40 })], [field('clientSecret', 'secret', { signedIn: 40, byValue: false })]);
-  quiet('an error with a stack, for now', 'GET /api/reports', [answers('bearer', { other: 4 })], [field('stack', 'error_detail', { inErrors: 4 })]);
+  quiet('a full card number that only came in, or a masked one', 'GET /api/orders/{id}', [answers('bearer', { ok: 40 })], []);
+  quiet('an error without details', 'GET /api/reports', [answers('bearer', { other: 4 })], []);
+  for (const word of ['callback', 'contact', 'subscribe', 'feedback', 'search', 'basket', 'analytics', 'track', 'events', 'health', 'csrf']) {
+    quiet(`an open ${word}`, `POST /api/${word}`, [answers('none', { ok: 40 })]);
+  }
+  quiet('GraphQL, one address for many actions', 'POST /graphql', [answers('none', { ok: 40 })]);
+  for (const path of ['login', 'sign-in', 'sign-up', 'register', 'forgot-password', 'reset-password', 'magic-link', 'oauth/token', 'auth/callback/google']) {
+    quiet(`data and changes on ${path}`, `POST /api/${path}`, [answers('none', { ok: 40, refused: 40 })], [field('email', 'email', { none: 40 })]);
+  }
+  quiet('an endpoint that was open, was fixed and refuses since', 'GET /api/orders/{id}', [
+    { ...answers('none', { ok: 9, refused: 9 }, 5), lastRefusedAt: at(1) },
+  ]);
 });
 
 describe('reports', () => {
@@ -58,8 +72,8 @@ describe('reports', () => {
     }, NOW);
     assert.equal(found.length, 1);
     assert.equal(found[0].severity, 'high');
-    assert.equal(found[0].title, 'GET /api/customers/{id} gives out social security number and email without sign-in');
-    assert.equal(found[0].proof, 'Seen 20 times in the last 7 days. 20 went to signed-in callers. 0 callers were refused.');
+    assert.equal(found[0].title, 'GET /api/customers/{id} gives out email and social security number without sign-in');
+    assert.equal(found[0].proof, 'In the last 7 days: **20 answers with email and social security number went to callers who weren\'t signed in.** 20 went to signed-in callers. 0 callers were refused.');
   });
 
   it('one single answer is enough proof', () =>
@@ -94,6 +108,58 @@ describe('reports', () => {
       [`${DATA} high`],
     ));
 
+  it('says so when it only goes by the name, was seen once or changes data too', () => {
+    const proof = (name, rows, fields) => {
+      const [method, pathTemplate] = name.split(' ');
+      return checkEndpoint({ method, pathTemplate, answers: rows, fields }, NOW)[0].proof;
+    };
+    assert.match(proof('GET /api/users', [answers('none', { ok: 1 })], [field('phone', 'phone', { none: 1, byValue: false })]), /^\*\*Seen once in the last 7 days:\*\* an answer with phone .* Judging by its name/);
+    assert.match(proof('GET /api/users', [answers('none', { ok: 2 })], [field('phone', 'phone', { none: 2 })]), /^\*\*Seen twice/);
+    assert.match(proof('PUT /api/users/{id}', [answers('none', { ok: 5 })], [field('phone', 'phone', { none: 5 })]), /It also changes data without sign-in\.$/);
+  });
+
+  it('tells a birth date from an address, and a token by name', () => {
+    const fields = [['address', 'pii'], ['date_of_birth', 'pii'], ['session.token', 'token'], ['ship.street', 'pii']].map(([name, category]) => field(name, category, { none: 5 }));
+    const [found] = checkEndpoint({ method: 'GET', pathTemplate: '/api/me', answers: [answers('none', { ok: 5 })], fields }, NOW);
+    assert.deepEqual([found.severity, found.kinds], ['high', ['address', 'birth date', 'access token']]);
+  });
+
+  it('a password field, in the words on the page', () => {
+    const [found] = checkEndpoint({ method: 'GET', pathTemplate: '/api/users', answers: [answers('bearer', { ok: 88 })], fields: [field('users[].password', 'password', { signedIn: 88, byValue: false })] }, NOW);
+    assert.equal(found.title, 'GET /api/users returns a password field');
+    assert.equal(found.proof, 'The field **users[].password** was in **88 answers** in the last 7 days, 88 of them to signed-in callers. We only saw the name, not what was in it.');
+  });
+
+  it('errors that show the code, once is enough', () => {
+    const failing = (ok) => ({ method: 'GET', pathTemplate: '/api/reports', answers: [answers('bearer', { ok, other: 17 })], fields: [field('error.stack', 'error_detail', { inErrors: 17, byValue: false })] });
+    const [found] = checkEndpoint(failing(0), NOW);
+    assert.deepEqual([found.check, found.severity, found.times, found.title], [ERRORS, 'medium', 17, 'Errors on GET /api/reports include a stack trace']);
+    assert.match(found.proof, /^\*\*17 error answers\*\* had a field called \*\*stack\*\* in the last 7 days\./);
+    assert.deepEqual(check('GET /x', [answers('none', { other: 1 })], [field('sqlMessage', 'error_detail', { inErrors: 1 })]), [`${ERRORS} medium`]);
+  });
+
+  describe('an old version', () => {
+    const version = (n, rows) => ({ method: 'GET', pathTemplate: `/api/v${n}/orders`, answers: rows });
+    const old = version(1, [answers('bearer', { ok: 42 })]);
+    const compare = (one, ...others) => {
+      const [found] = checkEndpoint(one, NOW, newerVersion(one, others, NOW));
+      return found && [found.severity, found.title];
+    };
+    it('next to a newer one that is used', () => {
+      assert.deepEqual(compare(old, version(2, [answers('bearer', { ok: 9 })])), ['low', 'GET /api/v1/orders is still used next to /api/v2/orders']);
+      assert.equal(plainText(checkEndpoint(old, NOW, version(2, [answers('bearer', { ok: 3900 })]))[0].proof), 'v1: 42 answers, last used 25 December. v2: 3,900 answers.');
+    });
+    it('loudly when only the new one is locked', () =>
+      assert.equal(compare(version(1, [answers('none', { ok: 4 })]), version(2, [answers('none', { refused: 4 }), answers('bearer', { ok: 4 })]))[0], 'high'));
+    it('not when either is unused, or the path is another one', () => {
+      assert.equal(compare(old, version(2, [answers('none', { refused: 9 })])), undefined);
+      assert.equal(compare(version(1, [answers('none', { refused: 9 })]), version(2, [answers('bearer', { ok: 9 })])), undefined);
+      assert.equal(compare(version(2, old.answers), version(1, old.answers)), undefined);
+      assert.equal(compare(old, { ...old, pathTemplate: '/api/v2/orders/{id}' }), undefined);
+      assert.equal(compare(old, { ...version(2, old.answers), method: 'POST' }), undefined);
+    });
+  });
+
   it('an endpoint that lets some in and turns others away', () => {
     assert.deepEqual(check('GET /api/orders/{id}', [answers('none', { ok: 3, refused: 3 })]), [`${SOMETIMES} medium`]);
     assert.deepEqual(check('GET /api/orders/{id}', [answers('none', { ok: 3, refused: 2 })]), []);
@@ -103,8 +169,90 @@ describe('reports', () => {
     const before = answers('bearer', { ok: 25 }, 60, 40);
     const found = checkEndpoint({ method: 'GET', pathTemplate: '/api/reports', answers: [before, answers('none', { ok: 3 })] }, NOW);
     assert.deepEqual(found.map((f) => f.severity), ['high']);
-    assert.match(found[0].why, /^This used to need a sign-in. Something changed on 2026-12-25/);
+    assert.match(plainText(found[0].why), /^This used to need sign-in. Something changed on 25 December\.$/);
+    assert.match(plainText(found[0].proof), /First answered without sign-in: 25 December, 4:00 PM\.$/);
   });
+});
+
+describe('a finding we know', () => {
+  const row = (over = {}) => ({
+    check: DATA, status: 'open', kinds: ['email'], lastSeenAt: at(1), cleanRefused: 0, cleanAnswers: 0, cleanFrom: null,
+    alsoRefuses: false, markedAt: null, badSinceMark: 0, timesOpened: 1, acceptUntil: null, acceptedKinds: [], ...over,
+  });
+  const now = new Date(NOW);
+  const finding = { title: 't', severity: 'high', times: 1, why: 'w', proof: 'p', fix: 'f', kinds: ['email'] };
+  const next = (known, seen, context = {}) => nextFinding(row(known), { bad: 0, good: 0, refused: 0, ...seen }, { at: now, ...context });
+
+  it('closes when a caller without sign-in is refused', () => assert.equal(next({}, { refused: 1 }).status, 'fixed'));
+  it('never closes without traffic', () => assert.equal(next({ lastSeenAt: at(24 * 90) }, {}).status, undefined));
+  it('closes after 20 good answers, if they took a day', () => {
+    assert.equal(next({}, { good: 500 }).status, undefined);
+    assert.equal(next({ cleanFrom: at(25), cleanAnswers: 18 }, { good: 1 }).status, undefined);
+    assert.equal(next({ cleanFrom: at(25), cleanAnswers: 19 }, { good: 1 }).status, 'fixed');
+  });
+  it('a problem in between starts the count again', () => {
+    const { cleanAnswers, cleanFrom, status } = next({ cleanFrom: at(25), cleanAnswers: 19 }, { bad: 1, good: 5 }, { finding });
+    assert.deepEqual([cleanAnswers, cleanFrom, status], [0, null, undefined]);
+  });
+  it('where some are refused all along, a refusal is only proof after "I fixed this"', () => {
+    assert.equal(next({ cleanRefused: 1 }, { bad: 1 }, { finding }).alsoRefuses, true);
+    assert.equal(next({ alsoRefuses: true }, { refused: 1 }).status, undefined);
+    assert.equal(next({ alsoRefuses: true, status: 'checking', markedAt: at(1) }, { refused: 1 }).status, 'fixed');
+  });
+  it('opens again when it is seen after "I fixed this", and counts', () => {
+    const marked = { status: 'checking', markedAt: at(0.5) };
+    const seen = next(marked, { bad: 3 }, { finding });
+    assert.deepEqual([seen.status, seen.badSinceMark], ['open', 3]);
+    assert.equal(next({ ...marked, status: 'open', badSinceMark: 3 }, { bad: 2 }, { finding }).badSinceMark, 5);
+    assert.equal(next({ ...marked, markedAt: new Date(NOW + 1) }, { bad: 3 }, { finding }).status, undefined, 'seen before the button');
+  });
+  it('comes back after it was fixed', () => {
+    const { status, timesOpened, markedAt } = next({ status: 'fixed', markedAt: at(3) }, { bad: 1 }, { finding });
+    assert.deepEqual([status, timesOpened, markedAt], ['open', 2, null]);
+    assert.deepEqual(next({ status: 'fixed' }, { refused: 1 }), {});
+  });
+  it('stays accepted, until something new is given out or the date passes', () => {
+    const accepted = { status: 'accepted', acceptedKinds: ['email'], acceptUntil: new Date(NOW + HOUR) };
+    assert.equal(next(accepted, { bad: 1 }, { finding }).status, undefined);
+    assert.equal(next(accepted, { bad: 1 }, { finding: { ...finding, kinds: ['email', 'phone'] } }).status, 'open');
+    assert.equal(next({ ...accepted, acceptUntil: at(1) }, { bad: 1 }, { finding }).status, 'open');
+  });
+  it('a password: 20 answers without it, over a day; a refusal says nothing', () => {
+    assert.equal(next({ check: SECRET }, { refused: 5 }).status, undefined);
+    assert.equal(next({ check: SECRET, cleanFrom: at(25), cleanAnswers: 19 }, { good: 1 }).status, 'fixed');
+  });
+  it('an old version: a week unused while the new one is', () => {
+    const old = { check: 'old_version', lastSeenAt: at(24 * 7) };
+    assert.equal(next(old, {}, { newerInUse: true }).status, 'fixed');
+    assert.equal(next(old, {}).status, undefined);
+    assert.equal(next({ ...old, lastSeenAt: at(24 * 6) }, {}, { newerInUse: true }).status, undefined);
+  });
+  it('error details: 5 errors without them, or 2 weeks of traffic', () => {
+    assert.equal(next({ check: ERRORS, cleanAnswers: 3 }, { good: 1 }).status, undefined);
+    assert.equal(next({ check: ERRORS, cleanAnswers: 4 }, { good: 1 }).status, 'fixed');
+    assert.equal(next({ check: ERRORS, lastSeenAt: at(24 * 14) }, {}).status, 'fixed');
+  });
+  it('old news from a collector that was cut off proves nothing', () =>
+    assert.deepEqual(nextFinding(row(), { bad: 0, good: 0, refused: 9 }, { at: at(2) }), {}));
+});
+
+it('counts one batch per check', () => {
+  const batch = {
+    method: 'GET',
+    answers: [{ signIn: 'none', ok: 3, refused: 1, errors: 1 }, { signIn: 'bearer', ok: 5, other: 2, errors: 2 }, { signIn: 'unsure', ok: 7 }],
+    fields: [
+      { fieldPath: 'response.body.email', category: 'email', notSignedIn: 2, signedIn: 5 },
+      { fieldPath: 'response.body.password', category: 'password', notSignedIn: 0, signedIn: 4 },
+      { fieldPath: 'response.body.stack', category: 'error_detail', inErrors: 1 },
+    ],
+  };
+  const all = Object.keys(CHECKS).map((name) => Object.values(countForCheck(name, batch)));
+  assert.deepEqual(all, [[2, 6, 1], [3, 5, 1], [4, 11, 0], [3, 5, 1], [15, 0, 0], [1, 2, 0]]);
+});
+
+it('hides what sensitive data without sign-in already says, until that is fixed', () => {
+  const both = (status) => [{ check: DATA, status, endpointId: 1 }, { check: CHANGE, status: 'open', endpointId: 1 }, { check: CHANGE, status: 'open', endpointId: 2 }];
+  assert.deepEqual(['open', 'accepted', 'fixed'].map((status) => visibleFindings(both(status)).length), [2, 2, 3]);
 });
 
 describe('a sign-in went missing', () => {

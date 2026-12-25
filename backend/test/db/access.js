@@ -275,7 +275,7 @@ describe('reading and changing', () => {
   });
 
   it('a viewer reads and exports the inventory; a role without that permission does not', async () => {
-    for (const path of ['endpoints', 'posture', 'events', 'topology', 'openapi', 'evidence', 'policy-suggestions']) {
+    for (const path of ['endpoints', 'findings', 'events', 'topology', 'openapi', 'evidence']) {
       assert.equal(await status('viewer', 'GET', `/inventory/${service.id}/${path}`), 200, path);
       assert.equal(await status('nothing', 'GET', `/inventory/${service.id}/${path}`), 403, path);
       assert.equal(await status('stranger', 'GET', `/inventory/${service.id}/${path}`), 404, path);
@@ -300,6 +300,60 @@ describe('reading and changing', () => {
     await prisma.service.update({ where: { id: service.id }, data: { endpointLimit } });
     await prisma.endpoint.deleteMany({ where: { serviceId: service.id, pathTemplate: { startsWith: '/full/' } } });
     assert.equal(await status('nothing', 'GET', `/projects/${project.id}/topology/baseline`), 403);
+  });
+
+  it('findings: everyone reads them, people who manage the service change them', async () => {
+    const now = new Date();
+    const endpoint = await prisma.endpoint.create({ data: { serviceId: service.id, method: 'GET', pathTemplate: '/api/customers/{id}', lastSeenAt: now } });
+    const make = (check, data = {}) => prisma.finding.create({
+      data: {
+        serviceId: service.id, endpointId: endpoint.id, check, severity: 'high', title: check, why: 'w', proof: 'In the last 7 days: 3', fix: 'f',
+        kinds: ['email'], firstSeenAt: now, lastSeenAt: now, openedAt: now, ...data,
+      },
+    });
+    const finding = await make('data_without_sign_in');
+    await make('change_without_sign_in');
+    const secret = await make('secret_in_answer', { severity: 'medium', lastSeenAt: new Date(now - 9 * 24 * 3_600_000) });
+    const root = `/inventory/${service.id}/findings`;
+    const change = (who, body, id = finding.id) => call(who, 'POST', `${root}/${id}/status`, body);
+    const list = async () => (await call('viewer', 'GET', root)).body;
+
+    const first = await list();
+    assert.deepEqual(first.findings.map((f) => f.check), ['data_without_sign_in', 'secret_in_answer'], 'the same cause once');
+    assert.deepEqual([first.open, first.fixed, first.accepted, first.checks.length], [{ high: 1, medium: 1, low: 0 }, 0, 0, 6]);
+    assert.match((await call('viewer', 'GET', `${root}/${secret.id}`)).body.finding.proof, /^In the 7 days up to \{date:/);
+
+    for (const [who, code] of [['viewer', 403], ['nothing', 403], ['stranger', 404]]) {
+      assert.equal((await change(who, { status: 'checking' })).status, code, who);
+    }
+    assert.equal(await status('stranger', 'GET', `${root}/${finding.id}`), 404);
+    const seen = (await call('viewer', 'GET', `${root}/${finding.id}`)).body;
+    assert.equal(seen.canManage, false);
+    assert.match(seen.finding.code.express.code, /app\.get\('\/api\/customers\/:id', requireSignIn/);
+    assert.equal(seen.finding.tryIt, 'curl -i https://YOUR-SITE/api/customers/1');
+
+    const marked = (await change('member', { status: 'checking' })).body.finding;
+    assert.deepEqual([marked.status, marked.changes[0].to, marked.changes[0].by], ['checking', 'checking', people.member.email]);
+    assert.equal((await change('member', { status: 'checking' })).status, 409);
+    for (const body of [{ status: 'accepted' }, { status: 'accepted', reason: 'toString' }, { status: 'accepted', reason: 'public', until: '2020-01-01' }, { status: 'fixed' }, {}]) {
+      assert.equal((await change('member', body)).status, 400, JSON.stringify(body));
+    }
+    const before = (await prisma.dailyTotal.findFirst({ where: { event: 'accepted:wrong' } }))?.count ?? 0;
+    const accepted = (await change('member', { status: 'accepted', reason: 'wrong', note: 'test data', until: new Date(Date.now() + 60_000) })).body.finding;
+    assert.deepEqual([accepted.status, accepted.acceptReason, accepted.acceptNote], ['accepted', 'This finding is wrong', 'test data']);
+    assert.equal((await prisma.dailyTotal.findFirst({ where: { event: 'accepted:wrong' } })).count, before + 1);
+    assert.deepEqual((await list()).findings.length, 2, 'accepted still covers the same cause');
+
+    await prisma.finding.update({ where: { id: finding.id }, data: { acceptUntil: new Date(Date.now() - 1) } });
+    const reopened = (await list()).findings.find((f) => f.id === finding.id);
+    assert.deepEqual([reopened.status, reopened.acceptReason], ['open', null], 'the end date passed');
+    assert.equal((await call('viewer', 'GET', `${root}/${finding.id}`)).body.finding.changes[0].by, null);
+
+    const pack = (await call('viewer', 'GET', `/inventory/${service.id}/evidence`)).body;
+    assert.deepEqual([pack.findings.length, pack.posture.score], [2, 'high']);
+    const listed = (await call('viewer', 'GET', `/inventory/${service.id}/endpoints`)).body.endpoints.find((e) => e.id === endpoint.id);
+    assert.deepEqual(listed.findings.map((f) => f.title), ['data_without_sign_in', 'secret_in_answer']);
+    await prisma.endpoint.delete({ where: { id: endpoint.id } });
   });
 
   it('a viewer changes nothing', async () => {

@@ -131,11 +131,12 @@ it('the status box: waiting, help, connected, first request, first result', asyn
   await service({ firstRequestAt: new Date(Date.now() - 20_000) });
   assert.equal((await status()).state, 'nothing_found');
 
-  const counts = { endpointId: endpoint.id, day: today };
-  await prisma.endpointAnswerDay.create({ data: { ...counts, signIn: 'none', ok: 1 } });
-  await prisma.endpointFieldDay.create({ data: { ...counts, fieldPath: 'response.body.ssn', category: 'ssn', byValue: true, notSignedIn: 1, lastAt: new Date() } });
+  const now = new Date();
+  const finding = await prisma.finding.create({
+    data: { serviceId, endpointId: endpoint.id, check: 'data_without_sign_in', severity: 'high', title: 'It gives out email', why: '', proof: '', fix: '', firstSeenAt: now, lastSeenAt: now, openedAt: now },
+  });
   const found = await status();
-  assert.deepEqual([found.state, found.finding.title], ['finding', 'GET /api/products gives out social security number without sign-in']);
+  assert.deepEqual([found.state, found.finding], ['finding', { id: finding.id, title: 'It gives out email' }]);
 
   // The framework picked on the page is kept, for the fixes.
   const path = `/projects/${projectId}/services/${serviceId}`;

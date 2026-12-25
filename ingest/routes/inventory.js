@@ -4,6 +4,7 @@ import { requireApiKey } from '../middleware/apiKey.js';
 import { mergeSchemas, signInWentMissing } from '@apiglimpse/shared';
 import { addDailyCounts, dropOldCounts, happenedAt } from '../lib/dailyCounts.js';
 import { addUnchecked, addUnmatched, onlyNotFound } from '../lib/notEndpoints.js';
+import { updateFindings } from '../lib/findings.js';
 import { noteProgress } from '../lib/progress.js';
 import { assertPublicDestination } from '../lib/outboundUrl.js';
 
@@ -241,7 +242,9 @@ router.post('/upsert', async (req, res) => {
         });
       }
 
-      await addDailyCounts(endpoint.id, delta);
+      const countedAt = happenedAt(delta.lastSeenAt);
+      await addDailyCounts(endpoint.id, delta, countedAt);
+      await updateFindings(service, endpoint, delta, countedAt);
       await reportMissingSignIn(serviceWithProject, endpoint, delta);
 
       const existingSignalKeys = new Set(

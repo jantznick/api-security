@@ -41,6 +41,8 @@ model User {
   memberships          Membership[]
   orgInvitesSent       OrgInvite[]  @relation("OrgInviteInviter")
   apiKeysMade          ApiKey[]
+  servicesMade         Service[]
+  alertTargets         AlertTarget[]
 
   @@index([planSlug])
 }
@@ -285,6 +287,10 @@ model Service {
   /// First and last request that was one of the app's endpoints; lastRequestAt also counts others
   firstRequestAt DateTime?
   lastRequestAt  DateTime?
+  firstFindingAt DateTime?
+  /// Who made it: gets its alerts at first (ticket 588). null: before 2026-12-25, or the account is gone.
+  createdById    String?
+  createdBy      User?            @relation(fields: [createdById], references: [id], onDelete: SetNull)
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
   apiKeys       ApiKey[]
@@ -293,8 +299,12 @@ model Service {
   trafficEdges  TrafficEdge[]
   unmatchedDays      UnmatchedDay[]
   uncheckedEndpoints UncheckedEndpoint[]
+  findings           Finding[]
+  alertTargets       AlertTarget[]
+  alertsSent         AlertSent[]
 
   @@index([projectId])
+  @@index([createdById])
 }
 
 model ApiKey {
@@ -343,6 +353,7 @@ model Endpoint {
   events         InventoryEvent[]
   answerDays     EndpointAnswerDay[]
   fieldDays      EndpointFieldDay[]
+  findings       Finding[]
 
   @@unique([serviceId, method, pathTemplate])
   @@index([serviceId])
@@ -438,6 +449,121 @@ model UncheckedEndpoint {
 
   @@id([serviceId, method, pathTemplate])
   @@index([lastSeenAt])
+}
+
+enum FindingStatus {
+  open
+  /// Someone said "I fixed this"; waiting for proof
+  checking
+  fixed
+  accepted
+}
+
+/// One problem of one endpoint. Made, closed and opened again by the ingest server while answers come in
+/// (packages/shared/src/findings.js decides). Texts and counts, never a value from a request.
+model Finding {
+  id          String        @id @default(uuid())
+  serviceId   String
+  service     Service       @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  endpointId  String
+  endpoint    Endpoint      @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  /// data_without_sign_in | sign_in_sometimes_missing | secret_in_answer | change_without_sign_in |
+  /// old_version | error_details
+  check       String
+  status      FindingStatus @default(open)
+  /// high | medium | low
+  severity    String
+  title       String
+  why         String
+  proof       String
+  fix         String
+  /// What was in the answers, in words: ["email", "phone"]
+  kinds       Json          @default("[]")
+  /// How often in the 7 days up to lastSeenAt
+  times       Int           @default(0)
+  firstSeenAt DateTime
+  /// The last answer with the problem
+  lastSeenAt  DateTime
+  openedAt    DateTime
+  timesOpened Int           @default(1)
+  fixedAt     DateTime?
+
+  /// Since the last answer with the problem: callers without sign-in refused, good answers, from when
+  cleanRefused Int       @default(0)
+  cleanAnswers Int       @default(0)
+  cleanFrom    DateTime?
+  /// Some callers were refused while others got through, so one refusal proves nothing
+  alsoRefuses  Boolean   @default(false)
+
+  /// "I fixed this" was pressed, and how often the problem was seen after that
+  markedAt     DateTime?
+  badSinceMark Int       @default(0)
+
+  /// public | protected | known | wrong
+  acceptReason  String?
+  acceptNote    String?
+  acceptUntil   DateTime?
+  acceptedKinds Json      @default("[]")
+
+  /// Ticket 588: when this one was last in an alert. Not used yet.
+  alertedAt DateTime?
+  changes   FindingChange[]
+
+  @@unique([endpointId, check])
+  @@index([serviceId, status])
+}
+
+/// Who or what changed the status of a finding, and when.
+model FindingChange {
+  id        String         @id @default(uuid())
+  findingId String
+  finding   Finding        @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  at        DateTime       @default(now())
+  from      FindingStatus?
+  to        FindingStatus
+  /// null: by itself. Kept as text, so it stays when the account goes.
+  userId    String?
+  reason    String?
+  note      String?
+  until     DateTime?
+
+  @@index([findingId, at])
+}
+
+/// Where alerts go (ticket 588). Not used yet.
+model AlertTarget {
+  id        String    @id @default(uuid())
+  serviceId String
+  service   Service   @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  /// email | slack
+  kind      String
+  /// email: whose. The address itself stays in User.
+  userId    String?
+  user      User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// slack: the incoming webhook address
+  address   String?
+  on        Boolean   @default(true)
+  /// In a row; too many and it stops
+  failures  Int       @default(0)
+  stoppedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@unique([serviceId, kind, userId])
+  @@index([userId])
+}
+
+/// One message with one or more findings (ticket 588). Not used yet.
+model AlertSent {
+  id         String   @id @default(uuid())
+  serviceId  String
+  service    Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  sentAt     DateTime @default(now())
+  /// email | slack
+  kind       String
+  findingIds Json     @default("[]")
+
+  @@index([serviceId, sentAt])
+  @@index([sentAt])
 }
 
 /// Drift / change alerts from inventory upserts (SF2).
