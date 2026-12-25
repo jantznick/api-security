@@ -118,7 +118,7 @@ model ContactLead {
   message   String?
   /// Plan they inquired about (e.g. enterprise)
   planSlug  String?
-  /// Set when the submitter was logged in
+  /// Not used since 2026-12-25: a lead is not tied to an account (Privacy page)
   userId    String?
   /// marketing | billing | other
   source    String   @default("billing")
