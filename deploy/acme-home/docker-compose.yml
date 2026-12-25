@@ -19,7 +19,7 @@ x-common: &common
 # Always the home collector: demo traffic must never reach the public one.
 x-sensor: &sensor
   # Names these services give in X-Service-Name; a name that isn't here is not sent.
-  API_SENSOR_CALLERS: web-storefront,storefront-api,commerce-api,fulfillment-api,mobile-app,partner-billing
+  API_SENSOR_CALLERS: web-storefront,storefront-api,commerce-api,fulfillment-api,mobile-app,partner-billing,reporting-job,fulfillment-handheld
   API_SENSOR_AGENT_URL: https://collect.apiglimpse.jantz.me
 
 services:
