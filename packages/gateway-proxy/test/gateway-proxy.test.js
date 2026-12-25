@@ -1,8 +1,14 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { readFileSync } from 'node:fs';
 import { createSampler, tryParseJsonBody } from '../src/sampler.js';
 import { createGatewayProxy } from '../src/index.js';
+
+// What every connector must never send, and what it sends instead.
+const fixture = JSON.parse(
+  readFileSync(new URL('../../shared/fixtures/no-values.json', import.meta.url), 'utf8'),
+);
 
 describe('tryParseJsonBody', () => {
   it('parses JSON when content-type is application/json', () => {
@@ -120,18 +126,17 @@ describe('createGatewayProxy integration', () => {
       const info = await proxy.listen();
       const proxyPort = info.port;
 
-      const payload = JSON.stringify({ user: 'nick' });
+      const payload = JSON.stringify(fixture.body);
       const result = await new Promise((resolve, reject) => {
         const req = http.request(
           {
             hostname: '127.0.0.1',
             port: proxyPort,
-            path: '/api/echo',
+            path: '/api/echo?owner=grace@example.com',
             method: 'POST',
             headers: {
-              'content-type': 'application/json',
+              ...fixture.requestHeaders,
               'content-length': Buffer.byteLength(payload),
-              authorization: 'Bearer secret-token',
             },
           },
           (res) => {
@@ -150,7 +155,7 @@ describe('createGatewayProxy integration', () => {
       });
 
       assert.equal(result.status, 200);
-      assert.deepEqual(result.body.echo, { user: 'nick' });
+      assert.deepEqual(result.body.echo, fixture.body);
 
       // Wait until the collector receives at least one sample (async flush)
       const deadline = Date.now() + 3000;
@@ -166,8 +171,12 @@ describe('createGatewayProxy integration', () => {
       assert.equal(sample.statusCode, 200);
       assert.equal(sample.authObserved, 'bearer');
       assert.equal(sample.request.headers.authorization, '[REDACTED]');
-      assert.ok(sample.request.bodyShape);
-      assert.ok(sample.response.bodyShape);
+      assert.deepEqual(sample.request.bodyShape, fixture.bodyShape);
+      assert.deepEqual(sample.response.bodyShape.properties.echo.type, 'object');
+      const { timestamp, ...sent } = sample;
+      for (const value of fixture.neverSent) {
+        assert.ok(!JSON.stringify(sent).includes(value), `value sent: ${value}`);
+      }
     } finally {
       if (proxy) await proxy.close().catch(() => {});
       if (collector) await new Promise((r) => collector.close(r));

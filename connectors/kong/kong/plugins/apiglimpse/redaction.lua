@@ -1,9 +1,10 @@
--- API Glimpse envelope v1 redaction / body shaping (parity with @apiglimpse/shared).
+-- Turns headers and bodies into names, types and formats inside the gateway: no value from a body
+-- ever leaves it (envelope v1, parity with @apiglimpse/shared; fixture no-values.json).
+-- The Nginx and Kong copies of this file are identical; CI compares them.
 -- Pure Lua — no ngx dependency (unit-testable with stock Lua 5.1+).
 
 local _M = {}
 
-local MAX_STRING = 64
 local MAX_HEADER_VAL = 128
 local MAX_DEPTH = 4
 local MAX_KEYS = 40
@@ -18,20 +19,12 @@ local SENSITIVE_HEADERS = {
   ["proxy-authorization"] = true,
 }
 
-function _M.truncate_string(value, max)
-  max = max or MAX_STRING
-  local s = tostring(value or "")
-  if #s <= max then
-    return s
-  end
-  return s:sub(1, max) .. "…"
-end
-
 function _M.is_sensitive_header(name)
   return SENSITIVE_HEADERS[string.lower(tostring(name or ""))] == true
 end
 
---- Redact sensitive header values; keys lowercased.
+--- Header values for the sample: content-type as is, credentials as "[REDACTED]" so it is clear
+--- they were present, nothing else. Keys are lowercased.
 function _M.redact_headers(headers)
   local out = {}
   if type(headers) ~= "table" then
@@ -41,61 +34,66 @@ function _M.redact_headers(headers)
     local key = string.lower(tostring(raw_key))
     if SENSITIVE_HEADERS[key] then
       out[key] = "[REDACTED]"
-    else
-      local val
-      if type(raw_val) == "table" then
-        val = table.concat(raw_val, ", ")
-      else
-        val = tostring(raw_val or "")
-      end
-      out[key] = _M.truncate_string(val, MAX_HEADER_VAL)
+    elseif key == "content-type" then
+      local val = type(raw_val) == "table" and raw_val[1] or raw_val
+      out[key] = tostring(val or ""):sub(1, MAX_HEADER_VAL)
     end
   end
   return out
 end
 
-function _M.redact_value(value)
-  if type(value) ~= "string" then
-    return value
+-- 13 to 19 digits that start like a card and pass its check digit. Timestamps and ids don't.
+local function is_card(v)
+  if #v < 13 or #v > 30 or not v:match("^[%d %-]+$") then
+    return false
   end
-  if value:match("^[Bb]earer%s+") then
-    return "Bearer [REDACTED]"
+  local digits = v:gsub("[ %-]", "")
+  if #digits < 13 or #digits > 19 or not digits:match("^[2-6]") then
+    return false
   end
-  if value:match("^eyJ[A-Za-z0-9_-]+%.[A-Za-z0-9_-]+%.[A-Za-z0-9_-]+") then
-    return "[REDACTED_JWT]"
+  local sum = 0
+  for i = 1, #digits do
+    local d = tonumber(digits:sub(-i, -i)) * (i % 2 == 0 and 2 or 1)
+    sum = sum + (d > 9 and d - 9 or d)
   end
-  if value:match("%f[%d]%d%d%d%-%d%d%-%d%d%d%d%f[%D]")
-    or value:match("^%d%d%d%-%d%d%-%d%d%d%d$")
-  then
-    return "[REDACTED_SSN]"
-  end
-  -- Card-like: 13–19 digits with optional spaces/dashes (mirrors shared regex)
-  local digit_count = 0
-  for _ in value:gmatch("%d") do
-    digit_count = digit_count + 1
-  end
-  if digit_count >= 13 and digit_count <= 19 and value:match("^[%d %-]+$") then
-    return "[REDACTED_CARD]"
-  end
-  return _M.truncate_string(value, MAX_STRING)
+  return sum % 10 == 0
 end
 
-local function is_secret_key(key)
-  local lower = string.lower(tostring(key or ""))
-  if lower == "cvv" or lower == "cvc" then
-    return true
+local function is_phone(v)
+  local rest = v:gsub("^%+", "")
+  if #rest < 10 or #rest > 20 or not rest:match("^[%d%s().%-]+$") then
+    return false
   end
-  return lower:find("password", 1, true)
-    or lower:find("secret", 1, true)
-    or lower:find("token", 1, true)
-    or lower:find("ssn", 1, true)
+  local _, digits = rest:gsub("%d", "")
+  return digits >= 10 and digits <= 15
+end
+
+--- What kind of sensitive value a string looks like, or nil.
+function _M.detect_format(v)
+  if #v <= 320 and v:match("^[^%s@]+@[^%s@]+%.[^%s@]+$") then
+    return "email"
+  end
+  local token = v:gsub("^Bearer%s+", "")
+  if token:match("^eyJ[%w_%-]+%.[%w_%-]+%.[%w_%-]+") then
+    return "jwt"
+  end
+  if v:match("^%d%d%d%-%d%d%-%d%d%d%d$") then
+    return "ssn"
+  end
+  if is_card(v) then
+    return "card"
+  end
+  if is_phone(v) then
+    return "phone"
+  end
+  return nil
 end
 
 local function is_integer(n)
-  return type(n) == "number" and n == math.floor(n) and n == n -- not NaN
+  return n == math.floor(n) and n > -math.huge and n < math.huge
 end
 
---- Convert a decoded JSON value into a truncated shape sample.
+--- Describe a decoded JSON value: field names, types and, for sensitive-looking values, a format.
 function _M.shape_body(body, depth)
   depth = depth or 0
   if body == nil then -- cjson.null may be userdata; treat plain nil as null
@@ -111,16 +109,17 @@ function _M.shape_body(body, depth)
 
   local t = type(body)
   if t == "string" then
-    return { type = "string", sample = _M.redact_value(body) }
+    return { type = "string", format = _M.detect_format(body) }
   end
   if t == "number" then
     if is_integer(body) then
-      return { type = "integer", sample = body }
+      -- A bare number is only ever a card: ten digits are more often a timestamp or an id.
+      return { type = "integer", format = is_card(string.format("%.0f", body)) and "card" or nil }
     end
-    return { type = "number", sample = body }
+    return { type = "number" }
   end
   if t == "boolean" then
-    return { type = "boolean", sample = body }
+    return { type = "boolean" }
   end
   if t == "table" then
     -- Array if consecutive integer keys from 1..n
@@ -160,11 +159,9 @@ function _M.shape_body(body, depth)
     local limit = math.min(#keys, MAX_KEYS)
     for i = 1, limit do
       local key = keys[i]
-      if is_secret_key(key) then
-        properties[key] = { type = "string", sample = "[REDACTED]" }
-      else
-        properties[key] = _M.shape_body(body[key], depth + 1)
-      end
+      -- Maps keyed by an email or card number: the key is a value too.
+      local format = _M.detect_format(key)
+      properties[format and "{" .. format .. "}" or key] = _M.shape_body(body[key], depth + 1)
     end
     return {
       type = "object",
@@ -275,7 +272,6 @@ function _M.resolve_caller(headers, service_name)
   }
 end
 
-_M.MAX_STRING = MAX_STRING
 _M.MAX_HEADER_VAL = MAX_HEADER_VAL
 _M.MAX_DEPTH = MAX_DEPTH
 _M.MAX_KEYS = MAX_KEYS
