@@ -22,7 +22,9 @@ const router = express.Router();
 function getStripe() {
   const key = process.env.STRIPE_SECRET_KEY?.trim();
   if (!key) return null;
-  return new Stripe(key);
+  // Test keys may talk to a stand-in for Stripe (test/db/billing.js); a live key never does.
+  const mock = key.startsWith('sk_test_') && process.env.STRIPE_MOCK_PORT;
+  return new Stripe(key, mock ? { host: '127.0.0.1', port: mock, protocol: 'http' } : {});
 }
 
 function appBaseUrl() {
