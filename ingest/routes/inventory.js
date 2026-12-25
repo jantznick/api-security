@@ -1,8 +1,9 @@
 import express from 'express';
 import prisma from '../lib/prisma.js';
 import { requireApiKey } from '../middleware/apiKey.js';
-import { signInWentMissing } from '@apiglimpse/shared';
-import { addDailyCounts, dropOldCounts } from '../lib/dailyCounts.js';
+import { mergeSchemas, signInWentMissing } from '@apiglimpse/shared';
+import { addDailyCounts, dropOldCounts, happenedAt } from '../lib/dailyCounts.js';
+import { addUnchecked, addUnmatched, onlyNotFound } from '../lib/notEndpoints.js';
 import { assertPublicDestination } from '../lib/outboundUrl.js';
 
 const router = express.Router();
@@ -97,8 +98,11 @@ async function reportMissingSignIn(service, endpoint, delta) {
  * Idempotent upsert of endpoint inventory + signals + optional topology edges.
  * Body: {
  *   endpoints: [...],
- *   edges?: [{ callerKey, callerLabel, method, pathTemplate, hitCount, lastSeenAt }]
+ *   edges?: [{ callerKey, callerLabel, method, pathTemplate, hitCount, lastSeenAt }],
+ *   unmatched?: [{ status, count, lastSeenAt }]
  * }
+ * Always 200 once it is handled. What the plan has no room for is counted in skippedNew; sending it
+ * again would not help.
  */
 router.post('/upsert', async (req, res) => {
   try {
@@ -106,6 +110,7 @@ router.post('/upsert', async (req, res) => {
     const serviceId = service.id;
     const endpoints = Array.isArray(req.body?.endpoints) ? req.body.endpoints : [];
     const edges = Array.isArray(req.body?.edges) ? req.body.edges : [];
+    const unmatched = Array.isArray(req.body?.unmatched) ? req.body.unmatched : [];
     const limit = resolveEndpointLimit(service);
 
     // Load project webhook for SF2 if relation available
@@ -121,7 +126,7 @@ router.post('/upsert', async (req, res) => {
       }
     }
 
-    if (endpoints.length === 0 && edges.length === 0) {
+    if (endpoints.length + edges.length + unmatched.length === 0) {
       res.json({ upserted: 0, skippedNew: 0, edgesUpserted: 0 });
       return;
     }
@@ -140,6 +145,10 @@ router.post('/upsert', async (req, res) => {
       return currentCount;
     }
 
+    for (const { status, count, lastSeenAt } of unmatched) {
+      await addUnmatched(serviceId, String(status), count, happenedAt(lastSeenAt));
+    }
+
     for (const delta of endpoints) {
       const method = String(delta.method || '').toUpperCase();
       const pathTemplate = String(delta.pathTemplate || '');
@@ -152,10 +161,18 @@ router.post('/upsert', async (req, res) => {
         include: { signals: { select: { type: true, fieldPath: true, category: true } } },
       });
 
+      if (!existing && onlyNotFound(delta.statusCodes)) {
+        for (const [status, times] of Object.entries(delta.statusCodes)) {
+          await addUnmatched(serviceId, status, times, happenedAt(delta.lastSeenAt));
+        }
+        continue;
+      }
+
       if (!existing && limit > 0) {
         const count = await loadCount();
         if (count >= limit) {
           skippedNew += 1;
+          await addUnchecked(serviceId, method, pathTemplate, happenedAt(delta.lastSeenAt));
           continue;
         }
       }
@@ -180,14 +197,9 @@ router.post('/upsert', async (req, res) => {
       const prevCt = Array.isArray(existing?.contentTypes) ? existing.contentTypes : [];
       const contentTypes = [...new Set([...prevCt, ...(delta.contentTypes || [])])];
 
-      const requestSchema =
-        delta.requestSchema !== undefined && delta.requestSchema !== null
-          ? delta.requestSchema
-          : existing?.requestSchema ?? null;
-      const responseSchema =
-        delta.responseSchema !== undefined && delta.responseSchema !== null
-          ? delta.responseSchema
-          : existing?.responseSchema ?? null;
+      // A field seen once stays, also when this batch didn't have it.
+      const requestSchema = mergeSchemas([existing?.requestSchema, delta.requestSchema]);
+      const responseSchema = mergeSchemas([existing?.responseSchema, delta.responseSchema]);
 
       const endpoint = await prisma.endpoint.upsert({
         where: {
@@ -218,7 +230,8 @@ router.post('/upsert', async (req, res) => {
       });
 
       if (!existing) {
-        currentCount = (await loadCount()) + 1;
+        if (currentCount !== null) currentCount += 1;
+        await prisma.uncheckedEndpoint.deleteMany({ where: { serviceId, method, pathTemplate } });
         await recordEvent(serviceWithProject, endpoint.id, 'endpoint.discovered', {
           method,
           pathTemplate,
@@ -282,12 +295,22 @@ router.post('/upsert', async (req, res) => {
       upserted += 1;
     }
 
+    // Calls to pages that don't exist, or that the plan has no room for, are not on the map either.
+    const known = new Set(
+      (edges.length
+        ? await prisma.endpoint.findMany({
+            where: { serviceId, pathTemplate: { in: [...new Set(edges.map((e) => String(e.pathTemplate || '')))] } },
+            select: { method: true, pathTemplate: true },
+          })
+        : []
+      ).map((e) => `${e.method} ${e.pathTemplate}`),
+    );
     for (const edge of edges) {
       const method = String(edge.method || '').toUpperCase();
       const pathTemplate = String(edge.pathTemplate || '');
       const callerKey = String(edge.callerKey || '').trim();
       const callerLabel = String(edge.callerLabel || edge.callerName || callerKey).trim();
-      if (!method || !pathTemplate || !callerKey) continue;
+      if (!callerKey || !known.has(`${method} ${pathTemplate}`)) continue;
       // Connectors fall back to their own service name when a caller gives none.
       if (callerKey === `svc:${String(service.name).toLowerCase()}`) continue;
       const hitInc = Number(edge.hitCount) || 1;
@@ -320,8 +343,7 @@ router.post('/upsert', async (req, res) => {
       edgesUpserted += 1;
     }
 
-    const status = skippedNew > 0 && upserted === 0 && edgesUpserted === 0 ? 402 : 200;
-    res.status(status).json({
+    res.json({
       upserted,
       skippedNew,
       edgesUpserted,

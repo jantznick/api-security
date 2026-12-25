@@ -4,7 +4,7 @@ import { fileURLToPath } from 'url';
 import express from 'express';
 import { validateEnvelope } from '@apiglimpse/shared';
 import { InventoryAggregator } from './pipeline/aggregate.js';
-import { upsertInventory } from './lib/ingestClient.js';
+import { splitDelta, upsertInventory } from './lib/ingestClient.js';
 import { createKeyResolver } from './lib/keyResolver.js';
 import { createRateLimiter } from './lib/rateLimit.js';
 
@@ -68,56 +68,55 @@ function scheduleFlush() {
   if (typeof flushTimer.unref === 'function') flushTimer.unref();
 }
 
-function aggregatorIsEmpty(aggregator) {
-  return aggregator.endpoints.size === 0 && aggregator.edges.size === 0;
-}
-
 /** Drop buckets with nothing pending so the Map cannot retain idle tenants forever. */
 function dropBucketIfIdle(serviceId, bucket) {
-  if (aggregatorIsEmpty(bucket.aggregator) && buckets.get(serviceId) === bucket) {
+  if (bucket.aggregator.isEmpty && buckets.get(serviceId) === bucket) {
     buckets.delete(serviceId);
   }
 }
 
-async function flushBucket(serviceId, bucket) {
-  const { endpoints, edges } = bucket.aggregator.drain();
-  if (!endpoints.length && !edges.length) {
-    dropBucketIfIdle(serviceId, bucket);
-    return;
-  }
-
-  const apiKey = bucket.apiKey;
-  if (!apiKey) {
-    console.warn(
-      `[agent] Skipping ingest flush for ${serviceId} (${endpoints.length} endpoints, ${edges.length} edges) — missing apiKey`,
-    );
-    bucket.aggregator.requeue({ endpoints, edges });
-    return;
-  }
-
-  try {
-    const result = await upsertInventory({
-      ingestUrl: INGEST_URL,
-      apiKey,
-      endpoints,
-      edges,
-    });
-    console.log(
-      `[agent] Upserted ${endpoints.length} endpoint delta(s), ${edges.length} edge(s) for ${serviceId}`,
-      result?.upserted ?? '',
-    );
-    dropBucketIfIdle(serviceId, bucket);
-  } catch (err) {
-    console.error(`[agent] Ingest flush error (${serviceId}):`, err.message);
-    bucket.aggregator.requeue({ endpoints, edges });
-    scheduleFlush();
-  }
+/** Nothing gets lost while ingest is away, but it is asked less and less often: up to once a minute. */
+function waitAfterFailure(bucket) {
+  bucket.failures = (bucket.failures || 0) + 1;
+  bucket.retryAt = Date.now() + Math.min(FLUSH_MS * 2 ** bucket.failures, 60_000);
 }
 
-export async function flushToIngest() {
-  const entries = [...buckets.entries()];
-  for (const [serviceId, bucket] of entries) {
-    await flushBucket(serviceId, bucket);
+async function flushBucket(serviceId, bucket) {
+  const { aggregator, apiKey } = bucket;
+  if (aggregator.dropped) {
+    console.warn(`[agent] No room for ${aggregator.dropped} sample(s) of ${serviceId}: too many endpoints are waiting`);
+    aggregator.dropped = 0;
+  }
+  const parts = splitDelta(aggregator.drain());
+  while (parts.length) {
+    try {
+      const result = await upsertInventory({ ingestUrl: INGEST_URL, apiKey, ...parts[0] });
+      const { endpoints = [], edges = [] } = parts[0];
+      console.log(
+        `[agent] Upserted ${endpoints.length} endpoint delta(s), ${edges.length} edge(s) for ${serviceId}`,
+        result?.upserted ?? '',
+      );
+      bucket.failures = 0;
+      bucket.retryAt = 0;
+    } catch (err) {
+      console.error(`[agent] Ingest flush error (${serviceId}):`, err.message);
+      if (!err.refused) {
+        for (const part of parts) aggregator.requeue(part);
+        waitAfterFailure(bucket);
+        scheduleFlush();
+        return;
+      }
+    }
+    parts.shift();
+  }
+  dropBucketIfIdle(serviceId, bucket);
+}
+
+/** @param {{ final?: boolean }} [options] final: the last chance before the process stops */
+export async function flushToIngest({ final = false } = {}) {
+  for (const [serviceId, bucket] of [...buckets.entries()]) {
+    if (final || Date.now() >= (bucket.retryAt || 0)) await flushBucket(serviceId, bucket);
+    else scheduleFlush();
   }
 }
 

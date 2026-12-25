@@ -269,6 +269,24 @@ describe('reading and changing', () => {
       assert.equal(await status('stranger', 'GET', `/inventory/${service.id}/${path}`), 404, path);
     }
     assert.equal(await status('people', 'GET', `/inventory/${service.id}/openapi`), 403);
+    // What the list leaves out, as counts.
+    const day = new Date();
+    await prisma.unmatchedDay.createMany({
+      data: [['404', 5, day], ['401', 2, day], ['404', 9, new Date(day - 9 * 24 * 3_600_000)]].map(([status, count, at]) => ({ serviceId: service.id, status, count, day: at })),
+    });
+    await prisma.uncheckedEndpoint.create({ data: { serviceId: service.id, method: 'GET', pathTemplate: '/x', lastSeenAt: day } });
+    const list = async () => {
+      const { unmatched, unchecked } = (await call('viewer', 'GET', `/inventory/${service.id}/endpoints`)).body;
+      return [unmatched, unchecked];
+    };
+    assert.deepEqual(await list(), [7, 0]); // the plan still has room
+    const { endpointLimit } = await prisma.service.findUnique({ where: { id: service.id } });
+    const used = await prisma.endpoint.count({ where: { serviceId: service.id } });
+    for (let i = used; i < 2; i += 1) await prisma.endpoint.create({ data: { serviceId: service.id, method: 'GET', pathTemplate: `/full/${i}` } });
+    await prisma.service.update({ where: { id: service.id }, data: { endpointLimit: 2 } });
+    assert.deepEqual(await list(), [7, 1]);
+    await prisma.service.update({ where: { id: service.id }, data: { endpointLimit } });
+    await prisma.endpoint.deleteMany({ where: { serviceId: service.id, pathTemplate: { startsWith: '/full/' } } });
     assert.equal(await status('nothing', 'GET', `/projects/${project.id}/topology/baseline`), 403);
   });
 

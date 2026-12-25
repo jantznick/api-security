@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { billingAPI, inventoryAPI, projectsAPI } from '../api/api';
+import { inventoryAPI, projectsAPI } from '../api/api';
 import { PROTECT_BETA } from '../lib/features';
 import AppLayout from '../components/AppLayout';
 import Button from '../components/Button';
@@ -11,6 +11,7 @@ import PageHeader from '../components/PageHeader';
 import { useSyncActiveOrg } from '../hooks/useActiveOrg';
 import { COLLECT_URL, SHOW_COLLECT_URL, integratingDocsUrl } from '../lib/urls';
 import { describeGroup, groupEvents } from '../lib/groupEvents';
+import { limitText, unmatchedText } from '../lib/notListed';
 
 function severityClass(severity) {
   if (severity === 'high') return 'bg-danger-50 text-danger-700';
@@ -24,31 +25,6 @@ function answersWithoutSignIn(ep) {
 
 function signalCount(ep) {
   return ep._count?.signals ?? 0;
-}
-
-function usageCapBanner(me, serviceId) {
-  if (!me || typeof me !== 'object') return null;
-  const rows = Array.isArray(me.services) ? me.services : me.projects;
-  if (serviceId && Array.isArray(rows)) {
-    const row = rows.find((p) => p.id === serviceId);
-    if (row) {
-      const used = row.endpointCount;
-      const limit = row.endpointLimit;
-      if (typeof used === 'number' && limit != null && limit > 0 && used >= limit * 0.8) {
-        return { atCap: used >= limit, used, limit };
-      }
-      return null;
-    }
-  }
-  const used =
-    me.endpointUsageTotal ?? me.endpointsUsed ?? me.endpointCount ?? me.usage?.endpoints ?? null;
-  const limit =
-    me.endpointLimitPerProject ?? me.endpointLimit ?? me.limit ?? me.usage?.endpointLimit ?? null;
-  if (typeof used !== 'number' || limit == null || limit === 0) return null;
-  const cap = Number(limit);
-  if (!Number.isFinite(cap) || cap <= 0) return null;
-  if (used < cap * 0.8) return null;
-  return { atCap: used >= cap, used, limit: cap };
 }
 
 const filterControlClass =
@@ -77,7 +53,7 @@ export default function Inventory() {
   const [policySuggestions, setPolicySuggestions] = useState([]);
   const [highRiskOnly, setHighRiskOnly] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [capBanner, setCapBanner] = useState(null);
+  const [{ limit, unchecked, unmatched }, setNotListed] = useState({ limit: null, unchecked: 0, unmatched: 0 });
   const [methodFilter, setMethodFilter] = useState('all');
   const [hasSensitiveSignals, setHasSensitiveSignals] = useState(false);
   const [noAuthObserved, setNoAuthObserved] = useState(false);
@@ -109,6 +85,7 @@ export default function Inventory() {
       ]);
       setService(p.service);
       setEndpoints(e.endpoints || []);
+      setNotListed({ limit: e.limit, unchecked: e.unchecked || 0, unmatched: e.unmatched || 0 });
       setEvents(ev.events || []);
       setUnreadCount(ev.unreadCount || 0);
       setTopology(topo);
@@ -126,21 +103,6 @@ export default function Inventory() {
     const id = setInterval(load, 5000);
     return () => clearInterval(id);
   }, [load]);
-
-  useEffect(() => {
-    let cancelled = false;
-    billingAPI
-      .me()
-      .then((data) => {
-        if (!cancelled) setCapBanner(usageCapBanner(data, serviceId));
-      })
-      .catch(() => {
-        if (!cancelled) setCapBanner(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [serviceId]);
 
   const activeKeys = (service?.apiKeys || []).filter((k) => !k.revokedAt);
   const keyPrefix = activeKeys[0]?.keyPrefix;
@@ -277,20 +239,16 @@ export default function Inventory() {
         }
       />
 
-      {capBanner ? (
+      {limit && endpoints.length >= limit * 0.8 ? (
         <div
           className={`mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm ${
-            capBanner.atCap
+            endpoints.length >= limit
               ? 'border-warn-700/30 bg-warn-50 text-warn-700'
               : 'border-ink-200 bg-white text-ink-700'
           }`}
           role="status"
         >
-          <p>
-            {capBanner.atCap
-              ? `Endpoint limit reached (${capBanner.used} / ${capBanner.limit}). New endpoints may not be recorded.`
-              : `Approaching endpoint limit (${capBanner.used} / ${capBanner.limit}).`}
-          </p>
+          <p>{limitText(endpoints.length, limit, unchecked)}</p>
           <Link to="/billing" className="font-medium text-signal-600 hover:text-signal-800">
             View billing →
           </Link>
@@ -626,6 +584,8 @@ export default function Inventory() {
           </table>
         )}
       </Card>
+
+      {unmatched > 0 ? <p className="mt-3 text-sm text-ink-500">{unmatchedText(unmatched)}</p> : null}
     </AppLayout>
   );
 }

@@ -1,13 +1,13 @@
 import { normalizePath, endpointKey } from './normalize.js';
-import { inferSchemaFromShape, mergeSchemas } from './schema.js';
-import { SIGN_IN_WORDS, UNMATCHED } from '@apiglimpse/shared';
+import { SIGN_IN_WORDS, UNMATCHED, inferSchemaFromShape, mergeSchemas } from '@apiglimpse/shared';
 import { detectErrorDetails, detectSensitiveFields } from './heuristics.js';
 
 /** Map keys in a body can be anything; counts per field stay small whatever an app sends. */
 const MAX_FIELDS = 100;
 
-/** users[0].email and users[1].email are one field. */
-const oneField = (path) => path.replace(/\[\d+\]/g, '[]');
+/** Per service, while the database can't be reached. Above this, new ones are counted and dropped. */
+const MAX_ENDPOINTS = 2000;
+const MAX_EDGES = 5000;
 
 const resultOf = (status) =>
   status >= 200 && status < 300 ? 'ok' : status === 401 || status === 403 ? 'refused' : 'other';
@@ -31,21 +31,42 @@ export class InventoryAggregator {
     this.endpoints = new Map();
     /** @type {Map<string, object>} */
     this.edges = new Map();
+    /** @type {Map<string, { status: string, count: number, lastSeenAt: string }>} */
+    this.unmatched = new Map();
+    /** Samples that found no room. */
+    this.dropped = 0;
+  }
+
+  get isEmpty() {
+    return this.endpoints.size + this.edges.size + this.unmatched.size === 0;
   }
 
   /**
    * @param {object} sample
+   * @param {Date} [now] When it arrived. A sample's own time is the customer's clock, which can be wrong
    */
-  ingestSample(sample) {
+  ingestSample(sample, now = new Date()) {
+    const at = now.toISOString();
+    // Counts are kept per day, so what waits here over midnight still lands on its own day.
+    const day = at.slice(0, 10);
+
     // The app has no route for it: a mistyped address or a bot, not an endpoint.
-    if (sample.path === UNMATCHED) return;
+    if (sample.path === UNMATCHED) {
+      const status = String(sample.statusCode || 0);
+      add(this.unmatched, `${day} ${status}`, { status }, { count: 1 }).lastSeenAt = at;
+      return;
+    }
 
     const method = String(sample.method || 'GET').toUpperCase();
     const pathTemplate = normalizePath(sample.path);
-    const key = endpointKey(method, pathTemplate);
+    const key = `${day} ${endpointKey(method, pathTemplate)}`;
 
     let ep = this.endpoints.get(key);
     if (!ep) {
+      if (this.endpoints.size >= MAX_ENDPOINTS) {
+        this.dropped += 1;
+        return;
+      }
       ep = {
         method,
         pathTemplate,
@@ -58,14 +79,14 @@ export class InventoryAggregator {
         signals: [],
         answers: new Map(),
         fields: new Map(),
-        firstSeenAt: sample.timestamp || new Date().toISOString(),
-        lastSeenAt: sample.timestamp || new Date().toISOString(),
+        firstSeenAt: at,
+        lastSeenAt: at,
       };
       this.endpoints.set(key, ep);
     }
 
     ep.hitCount += 1;
-    ep.lastSeenAt = sample.timestamp || new Date().toISOString();
+    ep.lastSeenAt = at;
 
     const status = String(sample.statusCode || 0);
     ep.statusCodes[status] = (ep.statusCodes[status] || 0) + 1;
@@ -104,12 +125,11 @@ export class InventoryAggregator {
       const inThisAnswer = new Map();
       if (result === 'ok') {
         for (const { fieldPath, category, byValue } of found) {
-          const path = oneField(fieldPath);
-          const key = `${path}|${category}`;
-          inThisAnswer.set(key, { fieldPath: path, category, byValue: byValue || Boolean(inThisAnswer.get(key)?.byValue) });
+          const key = `${fieldPath}|${category}`;
+          inThisAnswer.set(key, { fieldPath, category, byValue: byValue || Boolean(inThisAnswer.get(key)?.byValue) });
         }
       } else if (failed) {
-        for (const path of detectErrorDetails(sample.response.bodyShape, 'response.body').map(oneField)) {
+        for (const path of detectErrorDetails(sample.response.bodyShape, 'response.body')) {
           inThisAnswer.set(`${path}|error_detail`, { fieldPath: path, category: 'error_detail', byValue: false });
         }
       }
@@ -134,24 +154,25 @@ export class InventoryAggregator {
       const edgeKey = `${callerKey}|${method}|${pathTemplate}`;
       let edge = this.edges.get(edgeKey);
       if (!edge) {
+        if (this.edges.size >= MAX_EDGES) return;
         edge = {
           callerKey,
           callerLabel: explicitName,
           method,
           pathTemplate,
           hitCount: 0,
-          lastSeenAt: sample.timestamp || new Date().toISOString(),
+          lastSeenAt: at,
         };
         this.edges.set(edgeKey, edge);
       }
       edge.hitCount += 1;
-      edge.lastSeenAt = sample.timestamp || new Date().toISOString();
+      edge.lastSeenAt = at;
     }
   }
 
   /**
    * Drain aggregated deltas for upsert. Clears the maps.
-   * @returns {{ endpoints: object[], edges: object[] }}
+   * @returns {{ endpoints: object[], edges: object[], unmatched: object[] }}
    */
   drain() {
     const endpoints = [];
@@ -173,15 +194,17 @@ export class InventoryAggregator {
       });
     }
     const edges = [...this.edges.values()];
+    const unmatched = [...this.unmatched.values()];
     this.endpoints.clear();
     this.edges.clear();
-    return { endpoints, edges };
+    this.unmatched.clear();
+    return { endpoints, edges, unmatched };
   }
 
   /** Take back what could not be delivered, on top of whatever has arrived since. */
-  requeue({ endpoints = [], edges = [] }) {
+  requeue({ endpoints = [], edges = [], unmatched = [] }) {
     for (const d of endpoints) {
-      const key = endpointKey(d.method, d.pathTemplate);
+      const key = `${d.lastSeenAt.slice(0, 10)} ${endpointKey(d.method, d.pathTemplate)}`;
       const now = this.endpoints.get(key);
       const ep = {
         ...d,
@@ -212,6 +235,10 @@ export class InventoryAggregator {
       const key = `${e.callerKey}|${e.method}|${e.pathTemplate}`;
       const now = this.edges.get(key);
       this.edges.set(key, now ? { ...e, hitCount: e.hitCount + now.hitCount, lastSeenAt: now.lastSeenAt } : e);
+    }
+    for (const { status, count, lastSeenAt } of unmatched) {
+      const total = add(this.unmatched, `${lastSeenAt.slice(0, 10)} ${status}`, { status }, { count });
+      total.lastSeenAt ||= lastSeenAt;
     }
   }
 }

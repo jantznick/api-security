@@ -47,9 +47,11 @@ export function inferSchemaFromShape(shape) {
 
 /**
  * Merge multiple schemas into one that converges (union types, optional fields).
- * Caps property fan-out to avoid unbounded growth.
+ * Newer ones come last. Caps property fan-out to avoid unbounded growth.
  */
 const MAX_PROPERTIES = 80;
+/** A connector's stand-in for a field name it holds back, see fieldNames.js. */
+const HELD_BACK = '{key}';
 
 export function mergeSchemas(schemas) {
   const list = (Array.isArray(schemas) ? schemas : [schemas]).filter(Boolean);
@@ -76,7 +78,12 @@ function mergeTwo(a, b) {
 
   const types = new Set([...typeSet(a), ...typeSet(b)]);
 
-  // Prefer object merge when both are objects
+  // customer is null for one order and an object for the next: its fields stay.
+  if (types.has('object') && (a.type !== 'object' || b.type !== 'object')) {
+    const object = a.type === 'object' ? a : b;
+    return { ...structuredClone(object), ...(types.has('null') || a.nullable || b.nullable ? { nullable: true } : {}) };
+  }
+
   if (types.has('object') && a.type === 'object' && b.type === 'object') {
     const props = { ...(a.properties || {}) };
     const aKeys = new Set(Object.keys(a.properties || {}));
@@ -95,6 +102,8 @@ function mergeTwo(a, b) {
         props[key] = structuredClone(b.properties[key]);
       }
     }
+    // The connector has learned the name in the meantime.
+    if (bKeys.size > 0 && !bKeys.has(HELD_BACK)) delete props[HELD_BACK];
 
     // Required = intersection of previous required sets (fields always present)
     const aReq = new Set(a.required || []);
@@ -106,6 +115,7 @@ function mergeTwo(a, b) {
       properties: props,
       required,
       additionalProperties: true,
+      ...(a.nullable || b.nullable ? { nullable: true } : {}),
     };
   }
 

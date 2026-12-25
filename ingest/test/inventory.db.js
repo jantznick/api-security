@@ -41,6 +41,7 @@ async function upsert(body) {
     body: JSON.stringify(body),
   });
   assert.equal(res.status, 200);
+  return res.json();
 }
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -147,4 +148,74 @@ it('does not list a service as its own caller', async () => {
   await upsert({ edges: [edge('svc:events'), edge('svc:mobile-app')] });
   const rows = await prisma.trafficEdge.findMany({ where: { serviceId: service.id } });
   assert.deepEqual(rows.map((r) => r.callerLabel), ['mobile-app']);
+});
+
+it('keeps a field that was seen once', async () => {
+  const text = { type: 'string' };
+  const answer = (body) => {
+    const collector = new InventoryAggregator();
+    collector.ingestSample({ method: 'GET', path: '/api/carts/7', statusCode: 200, authObserved: 'bearer', response: { bodyShape: body } });
+    return upsert(collector.drain());
+  };
+  const object = (properties) => ({ type: 'object', properties });
+  await answer(object({ id: text, coupon: text, customer: object({ email: text }), '{key}': text }));
+  await answer(object({ id: { type: 'integer' }, customer: { type: 'null' }, torque: text }));
+  const { responseSchema } = await endpointAt('/api/carts/{id}');
+  assert.deepEqual(Object.keys(responseSchema.properties).sort(), ['coupon', 'customer', 'id', 'torque']);
+  assert.deepEqual(Object.keys(responseSchema.properties.customer.properties), ['email']);
+  assert.deepEqual(responseSchema.required.sort(), ['customer', 'id']);
+});
+
+it('pages that do not exist are one total, not endpoints', async () => {
+  const collector = new InventoryAggregator();
+  const call = (path, statusCode) => collector.ingestSample({ method: 'GET', path, statusCode, authObserved: 'none', caller: { serviceName: 'bot' } });
+  const before = await prisma.endpoint.count({ where: { serviceId: service.id } });
+  for (const path of ['/wp-login.php', '/.env', '/.env', 'unmatched', 'unmatched']) call(path, 404);
+  call('unmatched', 401);
+  await upsert(collector.drain());
+  assert.equal(await prisma.endpoint.count({ where: { serviceId: service.id } }), before);
+  const totals = () => prisma.unmatchedDay.findMany({ where: { serviceId: service.id }, orderBy: { status: 'asc' } });
+  assert.deepEqual((await totals()).map((t) => [t.status, t.count]), [['401', 1], ['404', 5]]);
+  assert.equal(await prisma.trafficEdge.count({ where: { serviceId: service.id, callerKey: 'svc:bot' } }), 0);
+
+  // "Not found" on an endpoint that is there still counts for it.
+  call('/api/carts/8', 404);
+  await upsert(collector.drain());
+  assert.deepEqual((await endpointAt('/api/carts/{id}')).statusCodes, { 200: 2, 404: 1 });
+  assert.equal((await totals()).at(-1).count, 5);
+});
+
+it('at the limit of the plan the message is still accepted, and the rest is counted once', async () => {
+  const used = await prisma.endpoint.count({ where: { serviceId: service.id } });
+  await prisma.service.update({ where: { id: service.id }, data: { endpointLimit: used } });
+  const call = (pathTemplate) => ({ method: 'GET', pathTemplate, hitCount: 1, statusCodes: { 200: 1 } });
+  const unchecked = () => prisma.uncheckedEndpoint.count({ where: { serviceId: service.id } });
+  const edges = [{ callerKey: 'svc:late', method: 'GET', pathTemplate: '/api/new/1' }];
+  assert.equal((await upsert({ endpoints: [call('/api/new/1'), call('/api/new/2')], edges })).skippedNew, 2);
+  await upsert({ endpoints: [call('/api/new/1')] });
+  await upsert({ endpoints: [{ ...call('/wp-admin'), statusCodes: { 404: 1 } }] });
+  assert.equal(await unchecked(), 2);
+  assert.equal(await prisma.trafficEdge.count({ where: { serviceId: service.id, callerKey: 'svc:late' } }), 0);
+
+  await prisma.service.update({ where: { id: service.id }, data: { endpointLimit: null } });
+  await upsert({ endpoints: [call('/api/new/1')] });
+  assert.equal(await unchecked(), 1);
+});
+
+it('counts that waited over midnight land on their own day', async () => {
+  const collector = new InventoryAggregator();
+  const noon = Math.floor(Date.now() / DAY) * DAY - DAY / 2;
+  const call = (path, at) => collector.ingestSample({ method: 'GET', path, statusCode: 200, authObserved: 'bearer' }, new Date(at));
+  call('/api/late', noon);
+  call('/api/late', noon);
+  call('/api/late', Date.now());
+  const { endpoints } = collector.drain();
+  collector.requeue({ endpoints }); // the first try failed
+  await upsert(collector.drain());
+  const { id, hitCount } = await endpointAt('/api/late');
+  assert.equal(hitCount, 3);
+  const days = await prisma.endpointAnswerDay.findMany({ where: { endpointId: id }, orderBy: { day: 'asc' } });
+  assert.deepEqual(days.map((d) => d.ok), [2, 1]);
+  assert.equal(days[0].lastOkAt.getTime(), noon);
+  assert.ok(days[0].day < days[1].day);
 });
