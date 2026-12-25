@@ -3,7 +3,7 @@
  * Sensitive + no auth → suggest deny-unauth rules. Does not enforce.
  */
 
-import { neverObservedAuth, isMutatingMethod, isSensitiveRoute, categorizeSignals } from './risk.js';
+import { neverObservedAuth, isMutatingMethod, isSensitiveRoute, isSignInRoute, categorizeSignals } from './risk.js';
 
 /**
  * @param {object[]} endpoints — with signals
@@ -21,7 +21,7 @@ export function buildPolicySuggestions(endpoints) {
     const sensitive = isSensitiveRoute(path) || highCategories.length > 0 || mediumCategories.length > 0;
     const mutating = isMutatingMethod(method);
 
-    if (noAuth && (sensitive || mutating)) {
+    if (noAuth && !isSignInRoute(path) && (sensitive || mutating)) {
       suggestions.push({
         id: `deny-unauth-${method}-${path}`.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
         title: `Require auth on ${method} ${path}`,

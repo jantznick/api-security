@@ -17,6 +17,10 @@ const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const SENSITIVE_PATH_RE =
   /\/(auth|login|logout|signup|register|password|passwd|secret|token|oauth|admin|billing|payment|pay|card|checkout|ssn|account|users?|profile|pii)\b/i;
 
+/** Where people sign in, sign up or reset a password: nobody can be signed in yet. */
+const SIGN_IN_ROUTE_RE =
+  /\/(log-?in|sign-?in|sign-?up|register|forgot(-password)?|reset(-password)?|magic-link|token)\/?$/i;
+
 const SEVERITY_RANK = Object.freeze({ high: 3, medium: 2, low: 1 });
 
 /**
@@ -61,6 +65,13 @@ export function isMutatingMethod(method) {
  */
 export function isSensitiveRoute(pathTemplate) {
   return SENSITIVE_PATH_RE.test(String(pathTemplate || ''));
+}
+
+/**
+ * @param {string} pathTemplate
+ */
+export function isSignInRoute(pathTemplate) {
+  return SIGN_IN_ROUTE_RE.test(String(pathTemplate || ''));
 }
 
 /**
@@ -126,7 +137,8 @@ export function scoreEndpoint(endpoint) {
     );
   }
 
-  const needsAuth = isMutatingMethod(method) || isSensitiveRoute(pathTemplate);
+  const needsAuth =
+    (isMutatingMethod(method) || isSensitiveRoute(pathTemplate)) && !isSignInRoute(pathTemplate);
   if (needsAuth && neverObservedAuth(authModes)) {
     severity = 'high';
     const kind = isMutatingMethod(method) ? 'mutating' : 'sensitive';

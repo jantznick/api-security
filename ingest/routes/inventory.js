@@ -79,6 +79,19 @@ async function recordEvent(service, endpointId, type, payload) {
   return event;
 }
 
+/** An endpoint with mixed traffic would otherwise add an event (and a webhook call) on every batch. */
+async function regressionReportedToday(endpointId) {
+  const recent = await prisma.inventoryEvent.findFirst({
+    where: {
+      endpointId,
+      type: 'auth.regressed',
+      createdAt: { gt: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+    },
+    select: { id: true },
+  });
+  return Boolean(recent);
+}
+
 /**
  * Idempotent upsert of endpoint inventory + signals + optional topology edges.
  * Body: {
@@ -211,7 +224,8 @@ router.post('/upsert', async (req, res) => {
         existing.hitCount > 0 &&
         hadStrongAuth(prevAuth) &&
         onlyNoneAuth(deltaAuth) &&
-        !onlyNoneAuth(prevAuth)
+        !onlyNoneAuth(prevAuth) &&
+        !(await regressionReportedToday(endpoint.id))
       ) {
         // Auth regression: previously had bearer/cookie; this batch only reports none
         await recordEvent(serviceWithProject, endpoint.id, 'auth.regressed', {
@@ -282,6 +296,8 @@ router.post('/upsert', async (req, res) => {
       const callerKey = String(edge.callerKey || '').trim();
       const callerLabel = String(edge.callerLabel || edge.callerName || callerKey).trim();
       if (!method || !pathTemplate || !callerKey) continue;
+      // Connectors fall back to their own service name when a caller gives none.
+      if (callerKey === `svc:${String(service.name).toLowerCase()}`) continue;
       const hitInc = Number(edge.hitCount) || 1;
       const lastSeenAt = edge.lastSeenAt ? new Date(edge.lastSeenAt) : new Date();
 

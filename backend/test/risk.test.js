@@ -15,6 +15,7 @@ import {
   scoreEndpoint,
   scoreServicePosture,
 } from '../lib/risk.js';
+import { buildPolicySuggestions } from '../lib/policySuggestions.js';
 
 describe('normalizeAuthModes / auth helpers', () => {
   it('normalizes mixed authModes arrays', () => {
@@ -228,5 +229,19 @@ describe('scoreServicePosture / aggregatePosture', () => {
     assert.equal(posture.highCount, 0);
     assert.equal(posture.mediumCount, 0);
     assert.equal(posture.lowCount, 1);
+  });
+});
+
+describe('sign-in routes', () => {
+  it('are not told to require a sign-in', () => {
+    const open = (method, pathTemplate) => ({ method, pathTemplate, authModes: ['none'], signals: [] });
+    const { suggestions } = buildPolicySuggestions([
+      open('POST', '/api/auth/login'),
+      open('POST', '/users/sign-up'),
+      open('POST', '/api/token/{id}/revoke'),
+      open('POST', '/api/orders'),
+    ]);
+    assert.deepEqual(suggestions.map((s) => s.rule.match.pathTemplate), ['/api/token/{id}/revoke', '/api/orders']);
+    assert.equal(scoreEndpoint(open('POST', '/api/auth/login')).severity, 'low');
   });
 });

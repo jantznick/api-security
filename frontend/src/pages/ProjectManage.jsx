@@ -7,6 +7,7 @@ import Button from '../components/Button';
 import Card from '../components/Card';
 import FormField, { inputClassName } from '../components/FormField';
 import PageHeader from '../components/PageHeader';
+import { useSyncActiveOrg } from '../hooks/useActiveOrg';
 import { useConfirm } from '../context/ConfirmContext';
 
 /**
@@ -18,6 +19,7 @@ export default function ProjectManage() {
   const navigate = useNavigate();
   const confirm = useConfirm();
   const [project, setProject] = useState(null);
+  useSyncActiveOrg(project?.organizationId);
   const [name, setName] = useState('');
   const [webhookUrl, setWebhookUrl] = useState('');
   const [loading, setLoading] = useState(true);

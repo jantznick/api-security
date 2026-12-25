@@ -8,6 +8,7 @@ import Card from '../components/Card';
 import EmptyState from '../components/EmptyState';
 import FormField, { inputClassName } from '../components/FormField';
 import PageHeader from '../components/PageHeader';
+import { useSyncActiveOrg } from '../hooks/useActiveOrg';
 import { useConfirm } from '../context/ConfirmContext';
 import { buildInstallSnippet, INSTALL_STACKS } from '../lib/installSnippets';
 import { PROTECT_BETA } from '../lib/features';
@@ -45,6 +46,7 @@ export default function ProjectSettings() {
   const [serviceName, setServiceName] = useState('');
   const [savingName, setSavingName] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  useSyncActiveOrg(service?.organizationId);
 
   useEffect(() => {
     let cancelled = false;

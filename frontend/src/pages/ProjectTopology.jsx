@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { projectsAPI } from '../api/api';
@@ -8,6 +8,8 @@ import Card from '../components/Card';
 import EmptyState from '../components/EmptyState';
 import FormField, { inputClassName } from '../components/FormField';
 import PageHeader from '../components/PageHeader';
+import TopologyMap from '../components/TopologyMap';
+import { useSyncActiveOrg } from '../hooks/useActiveOrg';
 import {
   ACME_DEMO_PROJECT_ID,
   ACME_DEMO_STOREFRONT_URL,
@@ -15,19 +17,18 @@ import {
 } from '../lib/urls';
 
 const STATUS_ORDER = ['missing', 'shadow', 'matched', 'stale'];
+const STATUS_LABEL = {
+  missing: 'Documented, not seen',
+  shadow: 'Seen, not documented',
+  matched: 'As documented',
+  stale: 'Stale',
+};
 
 function statusBadgeClass(status) {
   if (status === 'missing') return 'bg-danger-50 text-danger-700';
   if (status === 'shadow') return 'bg-warn-50 text-warn-700';
   if (status === 'matched') return 'bg-signal-50 text-signal-800';
   return 'bg-ink-100 text-ink-700';
-}
-
-function statusEdgeClass(status) {
-  if (status === 'missing') return 'border-danger-700/40 bg-danger-50/50';
-  if (status === 'shadow') return 'border-warn-700/40 bg-warn-50/50';
-  if (status === 'matched') return 'border-signal-600/40 bg-signal-50/50';
-  return 'border-ink-200 bg-ink-50';
 }
 
 function validateBaselineShape(doc) {
@@ -70,119 +71,7 @@ function groupByStatus(items, statusKey = 'status') {
   return groups;
 }
 
-function TopologyDiagram({ baseline, compare }) {
-  const nodes = baseline?.nodes || [];
-  const edges = compare?.edges || baseline?.edges || [];
-
-  const nodeById = useMemo(() => {
-    const map = new Map();
-    for (const node of nodes) map.set(node.id, node);
-    for (const edge of edges) {
-      if (!map.has(edge.from)) map.set(edge.from, { id: edge.from, label: edge.from });
-      if (!map.has(edge.to)) map.set(edge.to, { id: edge.to, label: edge.to });
-    }
-    return map;
-  }, [nodes, edges]);
-
-  const tiers = ['public', 'private', 'internal'];
-  const tierColumns = useMemo(() => {
-    const columns = tiers.map((tier) => ({
-      tier,
-      nodes: nodes.filter((n) => (n.tier || 'other') === tier),
-    }));
-    const other = nodes.filter((n) => !tiers.includes(n.tier || 'other'));
-    if (other.length) columns.push({ tier: 'other', nodes: other });
-    return columns.filter((c) => c.nodes.length > 0);
-  }, [nodes]);
-
-  const edgeStatus = useMemo(() => {
-    const map = new Map();
-    for (const edge of edges) map.set(`${edge.from}→${edge.to}`, edge.status || 'matched');
-    return map;
-  }, [edges]);
-
-  if (!nodes.length && !edges.length) {
-    return <p className="text-sm text-ink-500">No nodes to display.</p>;
-  }
-
-  return (
-    <div className="space-y-6">
-      {tierColumns.length > 0 ? (
-        <div className="overflow-x-auto">
-          <div className="flex min-w-max items-start gap-6">
-            {tierColumns.map((col) => (
-              <div key={col.tier} className="flex w-40 flex-col gap-2">
-                <p className="text-xs font-medium uppercase tracking-wide text-ink-400">{col.tier}</p>
-                {col.nodes.map((node) => (
-                  <div
-                    key={node.id}
-                    className="rounded-lg border border-ink-200 bg-white px-3 py-2 text-center text-xs font-medium text-ink-900"
-                    title={node.id}
-                  >
-                    {node.label || node.id}
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : null}
-
-      <div className="space-y-2">
-        <p className="text-xs font-medium uppercase tracking-wide text-ink-400">Edges</p>
-        {edges.length === 0 ? (
-          <p className="text-sm text-ink-500">No edges in compare result yet.</p>
-        ) : (
-          edges.map((edge) => {
-            const status = edge.status || 'matched';
-            const from = nodeById.get(edge.from)?.label || edge.from;
-            const to = nodeById.get(edge.to)?.label || edge.to;
-            return (
-              <div
-                key={`${edge.from}-${edge.to}-${status}`}
-                className={`flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-sm ${statusEdgeClass(status)}`}
-              >
-                <span className="font-medium text-ink-900">{from}</span>
-                <span className="font-mono text-ink-500">→</span>
-                <span className="font-medium text-ink-900">{to}</span>
-                <span
-                  className={`ml-auto rounded px-1.5 py-0.5 text-xs font-medium uppercase ${statusBadgeClass(status)}`}
-                >
-                  {status}
-                </span>
-                {edge.observedHitCount != null ? (
-                  <span className="text-xs text-ink-500">{edge.observedHitCount} hits</span>
-                ) : null}
-              </div>
-            );
-          })
-        )}
-      </div>
-
-      {baseline?.externalCallers?.length > 0 ? (
-        <pre className="overflow-x-auto rounded-lg border border-ink-200 bg-ink-50 p-3 font-mono text-xs text-ink-700">
-          {baseline.externalCallers.map((caller) => {
-            const targets = caller.targets?.length
-              ? caller.targets
-              : nodes.filter((n) => n.tier === 'public').map((n) => n.id);
-            return targets
-              .map((target) => {
-                const status =
-                  compare?.externalCallers?.find(
-                    (c) => c.callerId === caller.id && c.to === target,
-                  )?.status || edgeStatus.get(`${caller.id}→${target}`) || '?';
-                const mark = status === 'missing' ? '✗' : status === 'shadow' ? '?' : status === 'matched' ? '✓' : '·';
-                return `${mark} ${caller.label || caller.id} ──→ ${nodeById.get(target)?.label || target}`;
-              })
-              .join('\n');
-          }).join('\n')}
-        </pre>
-      ) : null}
-    </div>
-  );
-}
-
-function EdgeList({ title, edges }) {
+function EdgeList({ title, edges, compared = true }) {
   const groups = groupByStatus(edges);
   const hasAny = edges?.length > 0;
 
@@ -192,13 +81,17 @@ function EdgeList({ title, edges }) {
         <h2 className="text-sm font-semibold text-ink-900">{title}</h2>
       </div>
       {!hasAny ? (
-        <p className="p-4 text-sm text-ink-500">No service-to-service edges in compare result.</p>
+        <p className="p-4 text-sm text-ink-500">No calls between services seen yet.</p>
       ) : (
         <div className="divide-y divide-ink-100">
           {STATUS_ORDER.filter((s) => groups[s]?.length).map((status) => (
             <div key={status} className="p-4">
               <p className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-ink-500">
-                <span className={`rounded px-1.5 py-0.5 ${statusBadgeClass(status)}`}>{status}</span>
+                {compared ? (
+                  <span className={`rounded px-1.5 py-0.5 ${statusBadgeClass(status)}`}>
+                    {STATUS_LABEL[status]}
+                  </span>
+                ) : null}
                 <span>{groups[status].length}</span>
               </p>
               <ul className="space-y-2 text-sm">
@@ -229,7 +122,7 @@ function EdgeList({ title, edges }) {
   );
 }
 
-function ExternalCallerList({ callers }) {
+function ExternalCallerList({ callers, compared = true }) {
   const groups = groupByStatus(callers);
   const hasAny = callers?.length > 0;
 
@@ -239,13 +132,17 @@ function ExternalCallerList({ callers }) {
         <h2 className="text-sm font-semibold text-ink-900">External callers</h2>
       </div>
       {!hasAny ? (
-        <p className="p-4 text-sm text-ink-500">No external caller edges in compare result.</p>
+        <p className="p-4 text-sm text-ink-500">No outside callers seen yet.</p>
       ) : (
         <div className="divide-y divide-ink-100">
           {STATUS_ORDER.filter((s) => groups[s]?.length).map((status) => (
             <div key={status} className="p-4">
               <p className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-ink-500">
-                <span className={`rounded px-1.5 py-0.5 ${statusBadgeClass(status)}`}>{status}</span>
+                {compared ? (
+                  <span className={`rounded px-1.5 py-0.5 ${statusBadgeClass(status)}`}>
+                    {STATUS_LABEL[status]}
+                  </span>
+                ) : null}
                 <span>{groups[status].length}</span>
               </p>
               <ul className="space-y-2 text-sm">
@@ -324,8 +221,12 @@ export default function ProjectTopology() {
     }
   }, [projectId]);
 
+  useSyncActiveOrg(project?.organizationId);
+
   useEffect(() => {
     load();
+    const id = setInterval(load, 15_000);
+    return () => clearInterval(id);
   }, [load]);
 
   const summary = compare?.summary;
@@ -428,7 +329,7 @@ export default function ProjectTopology() {
               </Link>
             ) : null}
             <Button variant="secondary" onClick={load} disabled={refreshing}>
-              {refreshing ? 'Refreshing…' : 'Refresh compare'}
+              {refreshing ? 'Refreshing…' : 'Refresh'}
             </Button>
           </>
         }
@@ -438,7 +339,7 @@ export default function ProjectTopology() {
         <Card className="mt-6 border-signal-600/20 bg-signal-50/40 p-4">
           <h2 className="text-sm font-semibold text-ink-900">Acme live demo</h2>
           <p className="mt-1 text-xs text-ink-600">
-            Run traffic against storefront-api, then refresh compare above.
+            Run traffic against storefront-api, then refresh above.
           </p>
           <ul className="mt-3 space-y-1 text-sm">
             <li>
@@ -472,134 +373,75 @@ export default function ProjectTopology() {
         </Card>
       ) : null}
 
-      <Card className="mt-8 p-4">
-        <h2 className="text-sm font-semibold text-ink-900">Upload baseline</h2>
-        <p className="mt-1 text-xs text-ink-500">
-          Paste <code className="font-mono">topology-baseline.v1.json</code>. Node ids must match{' '}
-          <code className="font-mono">API_SENSOR_SERVICE_NAME</code> on instrumented services.
-        </p>
-        <FormField id="baseline-json" label="Baseline JSON" className="mt-4">
-          <textarea
-            id="baseline-json"
-            rows={12}
-            value={uploadText}
-            onChange={(e) => {
-              setUploadText(e.target.value);
-              setUploadError(null);
-            }}
-            placeholder='{"version":1,"nodes":[...],"edges":[...]}'
-            className={`${inputClassName} font-mono text-xs`}
-          />
-        </FormField>
-        {uploadError ? <p className="mt-2 text-sm text-danger-700">{uploadError}</p> : null}
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={handleValidate} disabled={!uploadText.trim()}>
-            Validate
-          </Button>
-          <Button onClick={handleUpload} disabled={uploading || !uploadText.trim()}>
-            {uploading ? 'Uploading…' : 'Upload baseline'}
-          </Button>
-        </div>
-      </Card>
-
       {loading ? (
         <p className="mt-8 text-sm text-ink-600">Loading…</p>
       ) : (
         <>
-          <Card className="mt-6 p-4">
-            <h2 className="text-sm font-semibold text-ink-900">Observed traffic</h2>
-            <p className="mt-1 text-xs text-ink-500">
-              Live caller → service edges from ingest (no baseline required).
-              {observed?.generatedAt
-                ? ` Generated ${new Date(observed.generatedAt).toLocaleString()}.`
-                : ''}
-            </p>
-            {!observed ||
-            (!(observed.nodes || []).length &&
-              !(observed.edges || []).length &&
-              !(observed.externalCallers || []).length) ? (
-              <p className="mt-4 text-sm text-ink-500">
-                No traffic edges yet. Send requests through instrumented services to populate this
-                graph.
-              </p>
-            ) : (
-              <div className="mt-4 space-y-4">
-                {(observed.nodes || []).length > 0 ? (
-                  <div>
-                    <p className="text-xs font-medium uppercase tracking-wide text-ink-400">
-                      Services ({observed.nodes.length})
-                    </p>
-                    <ul className="mt-2 flex flex-wrap gap-2">
-                      {observed.nodes.map((n) => (
-                        <li
-                          key={n.id}
-                          className="rounded-md border border-ink-200 bg-white px-2.5 py-1 text-xs font-medium text-ink-800"
-                        >
-                          {n.label || n.id}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-                <EdgeList
-                  title="Observed service edges"
-                  edges={(observed.edges || []).map((e) => ({
-                    ...e,
-                    status: 'matched',
-                    observedHitCount: e.hitCount,
-                  }))}
-                />
-                <ExternalCallerList
-                  callers={(observed.externalCallers || []).map((c) => ({
-                    ...c,
-                    status: 'matched',
-                    observedHitCount: c.hitCount,
-                  }))}
-                />
-              </div>
-            )}
-          </Card>
-
           {!baseline ? (
-            <Card className="mt-6">
-              <EmptyState
-                title="No baseline yet"
-                description="Upload a topology baseline JSON to compare documented architecture against observed traffic. For the Acme sales demo, use demo/acme/baseline-topology.json from the repo."
-              />
+            <Card className="mt-6 p-4">
+              <h2 className="text-sm font-semibold text-ink-900">Live traffic</h2>
+              <p className="mt-1 text-xs text-ink-500">
+                Who calls which service, from the traffic itself. Upload your documented
+                architecture below to see what differs.
+              </p>
+              {!(observed?.edges || []).length && !(observed?.externalCallers || []).length ? (
+                <EmptyState
+                  title="No calls between services yet"
+                  description="Services show up here once one calls another with an X-Service-Name header."
+                />
+              ) : (
+                <>
+                  <div className="mt-4">
+                    <TopologyMap
+                      nodes={observed.nodes}
+                      edges={observed.edges}
+                      externalCallers={observed.externalCallers}
+                    />
+                  </div>
+                  <EdgeList
+                    title="Calls between services"
+                    compared={false}
+                    edges={observed.edges.map((e) => ({ ...e, observedHitCount: e.hitCount }))}
+                  />
+                  {observed.externalCallers.length > 0 ? (
+                    <ExternalCallerList
+                      compared={false}
+                      callers={observed.externalCallers.map((c) => ({
+                        ...c,
+                        observedHitCount: c.hitCount,
+                      }))}
+                    />
+                  ) : null}
+                </>
+              )}
             </Card>
           ) : (
             <>
               <div className="mt-6 flex flex-wrap gap-3">
                 <span className="rounded-lg border border-ink-200 bg-white px-3 py-2 text-sm">
-                  <span className="font-medium text-ink-900">Matched</span>{' '}
+                  <span className="font-medium text-ink-900">As documented</span>{' '}
                   <span
                     className={`rounded px-1.5 py-0.5 text-xs font-medium ${statusBadgeClass('matched')}`}
                   >
-                    {summary?.matched ?? 0}
+                    {(summary?.matched ?? 0) + (summary?.externalMatched ?? 0)}
                   </span>
                 </span>
                 <span className="rounded-lg border border-ink-200 bg-white px-3 py-2 text-sm">
-                  <span className="font-medium text-ink-900">Missing</span>{' '}
+                  <span className="font-medium text-ink-900">Not seen</span>{' '}
                   <span
                     className={`rounded px-1.5 py-0.5 text-xs font-medium ${statusBadgeClass('missing')}`}
                   >
-                    {summary?.missing ?? 0}
+                    {(summary?.missing ?? 0) + (summary?.externalMissing ?? 0)}
                   </span>
                 </span>
                 <span className="rounded-lg border border-ink-200 bg-white px-3 py-2 text-sm">
-                  <span className="font-medium text-ink-900">Shadow</span>{' '}
+                  <span className="font-medium text-ink-900">Not documented</span>{' '}
                   <span
                     className={`rounded px-1.5 py-0.5 text-xs font-medium ${statusBadgeClass('shadow')}`}
                   >
-                    {summary?.shadow ?? 0}
+                    {(summary?.shadow ?? 0) + (summary?.externalShadow ?? 0)}
                   </span>
                 </span>
-                {(summary?.externalMatched != null || summary?.externalShadow != null) && (
-                  <span className="rounded-lg border border-ink-200 bg-white px-3 py-2 text-sm text-ink-600">
-                    External: {summary?.externalMatched ?? 0} matched ·{' '}
-                    {summary?.externalShadow ?? 0} shadow
-                  </span>
-                )}
                 {compare?.comparedAt ? (
                   <span className="self-center text-xs text-ink-400">
                     Compared {new Date(compare.comparedAt).toLocaleString()}
@@ -608,24 +450,28 @@ export default function ProjectTopology() {
               </div>
 
               <Card className="mt-6 p-4">
-                <h2 className="text-sm font-semibold text-ink-900">Architecture diagram</h2>
+                <h2 className="text-sm font-semibold text-ink-900">Traffic map</h2>
                 <p className="mt-1 text-xs text-ink-500">
-                  Service tiers from baseline; edge colors reflect compare status (green matched, red
-                  missing, amber shadow).
+                  Green: as documented. Orange: seen in traffic but not documented. Red dashes:
+                  documented but not seen. Numbers are calls.
                 </p>
                 <div className="mt-4">
-                  <TopologyDiagram baseline={baseline} compare={compare} />
+                  <TopologyMap
+                    nodes={baseline.nodes}
+                    edges={compare?.edges || baseline.edges}
+                    externalCallers={compare?.externalCallers || []}
+                  />
                 </div>
               </Card>
 
-              <EdgeList title="Service edges (compare)" edges={compare?.edges || []} />
+              <EdgeList title="Calls between services" edges={compare?.edges || []} />
               <ExternalCallerList callers={compare?.externalCallers || []} />
 
               {events.length > 0 ? (
                 <Card className="mt-6 overflow-hidden">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-200 px-4 py-3">
                     <h2 className="text-sm font-semibold text-ink-900">
-                      Drift events
+                      Architecture changes
                       {unreadCount > 0 ? (
                         <span className="ml-2 rounded-full bg-warn-50 px-2 py-0.5 text-xs font-medium text-warn-700">
                           {unreadCount} unread
@@ -645,8 +491,7 @@ export default function ProjectTopology() {
                   <ul className="divide-y divide-ink-100 text-sm">
                     {events.map((ev) => (
                       <li key={ev.id} className="px-4 py-3 text-ink-700">
-                        <span className="font-medium text-ink-900">{ev.type}</span>
-                        {ev.payload?.message ? ` — ${ev.payload.message}` : null}
+                        <span className="text-ink-900">{ev.payload?.message || ev.type}</span>
                         {!ev.payload?.message && ev.payload?.from && ev.payload?.to
                           ? ` — ${ev.payload.from} → ${ev.payload.to}`
                           : null}
@@ -660,6 +505,40 @@ export default function ProjectTopology() {
               ) : null}
             </>
           )}
+
+          <Card className="mt-6 p-4">
+            <details open={!baseline}>
+              <summary className="cursor-pointer text-sm font-semibold text-ink-900">
+                {baseline ? 'Replace the documented architecture' : 'Upload your documented architecture'}
+              </summary>
+              <p className="mt-1 text-xs text-ink-500">
+                Paste <code className="font-mono">topology-baseline.v1.json</code>. Node ids must match{' '}
+                <code className="font-mono">API_SENSOR_SERVICE_NAME</code> on instrumented services.
+              </p>
+              <FormField id="baseline-json" label="Baseline JSON" className="mt-4">
+                <textarea
+                  id="baseline-json"
+                  rows={12}
+                  value={uploadText}
+                  onChange={(e) => {
+                    setUploadText(e.target.value);
+                    setUploadError(null);
+                  }}
+                  placeholder='{"version":1,"nodes":[...],"edges":[...]}'
+                  className={`${inputClassName} font-mono text-xs`}
+                />
+              </FormField>
+              {uploadError ? <p className="mt-2 text-sm text-danger-700">{uploadError}</p> : null}
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button variant="secondary" onClick={handleValidate} disabled={!uploadText.trim()}>
+                  Validate
+                </Button>
+                <Button onClick={handleUpload} disabled={uploading || !uploadText.trim()}>
+                  {uploading ? 'Uploading…' : 'Upload baseline'}
+                </Button>
+              </div>
+            </details>
+          </Card>
         </>
       )}
     </AppLayout>

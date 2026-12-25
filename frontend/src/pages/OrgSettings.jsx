@@ -8,11 +8,12 @@ import Card from '../components/Card';
 import FormField, { inputClassName } from '../components/FormField';
 import PageHeader from '../components/PageHeader';
 import { useConfirm } from '../context/ConfirmContext';
-import { useActiveOrg } from '../hooks/useActiveOrg';
+import { useActiveOrg, useSyncActiveOrg } from '../hooks/useActiveOrg';
 import useAuthStore from '../store/authStore';
 
 export default function OrgSettings() {
   const { orgId } = useParams();
+  useSyncActiveOrg(orgId);
   const navigate = useNavigate();
   const confirm = useConfirm();
   const { setUser } = useAuthStore();
