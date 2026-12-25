@@ -216,7 +216,8 @@ deploy() {
   fi
   python3 -I "$HOME/.local/share/security/sec.py" check "$repo"
   if [ "$(latest "$DB" | cut -d' ' -f2)" != SUCCESS ]; then
-    echo "starting $DB"; railway redeploy "${on[@]}" --service "$DB" --yes >/dev/null
+    # From its image: after "stop" there is no deployment left to repeat. The volume stays.
+    echo "starting $DB"; railway redeploy "${on[@]}" --service "$DB" --from-source --yes >/dev/null
     sleep 5; wait_for "$DB" "$(latest "$DB" | cut -d' ' -f1)"
   fi
   backup
