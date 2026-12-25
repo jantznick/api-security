@@ -194,7 +194,7 @@ There is **no** table for raw request/response bodies. `requestSchema` / `respon
 Connectors sample response **shapes**, not full payloads:
 
 - JSON via framework helpers (`res.json`, Fastify objects, FastAPI JSON, Go `Write` of JSON) → `response.bodyShape` + `responseBodyCaptured: true`
-- Empty bodies, binary (`octet-stream` / images), SSE/streaming, and bodies over the ~64 KiB client cap → not shaped (`responseBodyCaptured: false`)
+- Empty bodies, binary (`octet-stream` / images), SSE/streaming, and bodies over 1 MB → not shaped (`responseBodyCaptured: false`). The Node connectors do look at the beginning of a bigger JSON body (`partly: true`)
 - Fail-open: if the collector is down, the app response path is unchanged
 
 ## 9. Fail-open check

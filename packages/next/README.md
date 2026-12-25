@@ -81,7 +81,7 @@ A `Request` body stream can be read **once**. The wrapper **clones** the request
 
 If your handler returns a streaming body (`ReadableStream`, SSE, large transfers), response JSON capture is skipped (fail-open). Status, path, latency, and headers are still sampled when possible.
 
-Capture uses `response.clone()` + `text()` with a **64 KiB** cap. Oversized or non-JSON bodies are not shaped (`responseBodyCaptured: false`).
+Capture reads a copy (`response.clone()`) in the background, with a **1 MB** limit; of a bigger answer only the beginning is read. Other than JSON is not looked at (`responseBodyCaptured: false`).
 
 ### Edge runtime
 

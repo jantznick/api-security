@@ -2,7 +2,7 @@
  * Findings as people see them. The ingest server makes, closes and reopens them (ingest/lib/findings.js);
  * here they are read, accepted and marked as fixed.
  */
-import { CHECKS, visibleFindings } from '@apiglimpse/shared';
+import { CHECKS, byHarm, visibleFindings } from '@apiglimpse/shared';
 import { fixCode, howToTry } from './fixCode.js';
 import prisma from './prisma.js';
 import { countTotal } from './totals.js';
@@ -28,11 +28,15 @@ const CLOSES = {
 CLOSES.sign_in_sometimes_missing = CLOSES.data_without_sign_in;
 CLOSES.change_without_sign_in = CLOSES.data_without_sign_in;
 
+/** Where others are refused all along, one more refusal proves nothing by itself. */
+const CLOSES_AFTER_BUTTON =
+  'when a caller without sign-in is refused after you press "I fixed this", or after 20 good answers over at least a day';
+
 const isOpen = ({ status }) => status === 'open' || status === 'checking';
 
-/** Worst first, then newest, without what another finding already says. */
+/** Worst first, then what does most harm, then newest, without what another finding already says. */
 export const inOrder = (findings) =>
-  visibleFindings(findings).sort((a, b) => RANK[b.severity] - RANK[a.severity] || b.openedAt - a.openedAt);
+  visibleFindings(findings).sort((a, b) => byHarm(a, b) || b.openedAt - a.openedAt);
 
 /** Open findings, worst first. */
 export const openFindings = (findings) => inOrder(findings).filter(isOpen);
@@ -108,7 +112,7 @@ export async function findingDetail(service, id, now = new Date()) {
     why, fix, openedAt, timesOpened, markedAt, badSinceMark, acceptNote,
     proof: upTo(proof, finding.lastSeenAt, now),
     endpoint,
-    closes: CLOSES[finding.check],
+    closes: finding.alsoRefuses && CLOSES[finding.check] === CLOSES.data_without_sign_in ? CLOSES_AFTER_BUTTON : CLOSES[finding.check],
     code: fixCode({ check: finding.check, kinds }, endpoint),
     tryIt: howToTry(finding, endpoint),
     framework: service.framework ?? null,

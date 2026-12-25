@@ -79,7 +79,7 @@ const useCases = [
   },
   {
     t: 'Auth coverage gaps',
-    d: 'See endpoints that never showed bearer or cookie auth in real traffic — filter “no auth observed” in the dashboard.',
+    d: 'See endpoints that never showed a sign-in in real traffic: filter “Never signed in” in the dashboard.',
   },
 ];
 

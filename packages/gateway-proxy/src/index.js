@@ -26,7 +26,7 @@ const DEFAULT_MAX_FORWARD_BYTES = 10 * 1024 * 1024;
  * @param {string} [options.agentUrl]
  * @param {string} [options.apiKey]
  * @param {number} [options.sampleRate]
- * @param {number} [options.maxBodyBytes] - Cap for JSON shape sampling
+ * @param {number} [options.maxBodyBytes] - Kept in memory per body. Of a bigger one only the beginning is read
  * @param {number} [options.maxForwardBodyBytes] - Cap for buffering request bodies to forward
  */
 export function createGatewayProxy(options = {}) {
@@ -133,12 +133,8 @@ export function createGatewayProxy(options = {}) {
       const reqCt = requestHeaders['content-type'] || requestHeaders['Content-Type'];
       const resCt = responseHeaders['content-type'] || responseHeaders['Content-Type'];
 
-      const requestBody = !requestTruncatedForShape
-        ? tryParseJsonBody(requestBodyBuf, reqCt, maxBody)
-        : undefined;
-      const responseBody = !responseOverCap
-        ? tryParseJsonBody(responseBodyBuf, resCt, maxBody)
-        : undefined;
+      const requestBody = tryParseJsonBody(requestBodyBuf, reqCt, requestTruncatedForShape)?.value;
+      const answer = tryParseJsonBody(responseBodyBuf, resCt, responseOverCap);
 
       sampler.enqueue({
         method,
@@ -149,7 +145,9 @@ export function createGatewayProxy(options = {}) {
         requestHeaders,
         responseHeaders,
         requestBody,
-        responseBody,
+        responseBody: answer?.value,
+        responseBodyCaptured: answer !== undefined,
+        responseBodyPartly: answer?.partly,
       });
     } catch {
       /* fail-open */

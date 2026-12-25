@@ -3,14 +3,8 @@
  * card from a barcode and a customer from a restaurant. "We can't tell" is a good answer here: it is
  * better than a wrong warning.
  */
+import { wordsOf } from './secrets.js';
 
-/** "resetPassword_v2" -> ["reset", "password", "v2"] */
-const wordsOf = (text) =>
-  text
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean);
 const isPlaceholder = (part) => /^[{:]/.test(part);
 
 /** Where nobody can be signed in yet, or where someone signs out. */
@@ -53,18 +47,27 @@ export function isSignInEndpoint(method, pathTemplate) {
 }
 
 /** In a list at the top of an answer: "response.body[].email", "response.body.rows[].email". One's own data isn't. */
-export const inListOfRecords = (fieldPath) => /^response\.body(\.[^.[]+)?\[\]/.test(fieldPath);
+export const inListOfRecords = (fieldPath) => /^response\.body(\[\]|\.[^.[]+\[\]\.)/.test(fieldPath);
+
+/** A token per record: nobody lists other people's tokens on purpose, so the name is enough. */
+const isTokenInList = ({ fieldPath, category }) =>
+  category === 'token' && inListOfRecords(fieldPath) && /\b(session|access|refresh|auth|bearer|login|id) token$/.test(wordsOf(fieldPath.split('.').pop()).join(' '));
+
+/** A cart belongs to whoever filled it: its token is theirs, and changing it needs no sign-in. */
+const CART = new Set(['cart', 'carts', 'basket', 'baskets', 'checkout', 'checkouts', 'wishlist', 'wishlists']);
+export const isCart = (path) => about(path, CART);
 
 const MONEY = new Set(['card', 'cards', 'cc', 'pan', 'payment', 'payments', 'credit', 'debit', 'billing', 'wallet', 'wallets']);
 const about = (text, set) => wordsOf(text).some((word) => set.has(word));
 const count = (field) => (field.notSignedIn || 0) + (field.signedIn || 0) + (field.unsure || 0);
 
 /** Whoever signs in gets their own token and profile, not a list. In GraphQL only the field says so. */
-export function isOwnData({ fieldPath }, method, path) {
+export function isOwnData({ fieldPath, category }, method, path) {
   const isPost = String(method).toUpperCase() === 'POST';
   return (
     !inListOfRecords(fieldPath) &&
-    (isSignInEndpoint(method, path) || (isPost && fieldPath.split('.').slice(0, -1).some(saysSignIn)))
+    (isSignInEndpoint(method, path) ||
+      (isCart(path) && ['token', 'jwt'].includes(category)) || (isPost && fieldPath.split('.').slice(0, -1).some(saysSignIn)))
   );
 }
 
@@ -74,14 +77,17 @@ export function isOwnData({ fieldPath }, method, path) {
  * number in that field is one; then it is still not sure.
  *
  * @param {object[]} fields one entry per field and category
+ * @param {object} [responseSchema] for the names next to a number: a cvv says that it is a card
  */
-export function weighFields(fields, method, path) {
+export function weighFields(fields, method, path, responseSchema) {
+  const names = namesIn(responseSchema).map((name) => wordsOf(name).join(' '));
+  const isPayment = about(path, MONEY) || names.some((name) => /\b(cvv2?|cvc2?|card|exp(iry|iration)? ?(month|year))\b/.test(name));
   const long = new Map(fields.filter((f) => f.category === 'long_number').map((f) => [f.fieldPath, count(f)]));
   return fields.flatMap((field) => {
     if (field.category === 'long_number') return [];
     const one = { ...field, ownData: isOwnData(field, method, path) };
-    if (field.category !== 'card' || !field.byValue) return [{ ...one, sure: Boolean(field.byValue) }];
-    if (about(field.fieldPath, MONEY) || about(path, MONEY)) return [{ ...one, sure: true }];
+    if (field.category !== 'card' || !field.byValue) return [{ ...one, sure: Boolean(field.byValue) || isTokenInList(field) }];
+    if (isPayment || about(field.fieldPath, MONEY)) return [{ ...one, sure: true }];
     const cards = count(field);
     const likely = cards >= 3 && cards / (cards + (long.get(field.fieldPath) || 0)) >= 0.9;
     return likely ? [{ ...one, sure: false }] : [];
@@ -127,7 +133,52 @@ export function isAboutPeople({ pathTemplate, responseSchema }, given) {
 }
 
 /**
- * Many callers "without sign-in" were refused at the same endpoint: then those who got in may have
- * shown something we don't recognize.
+ * Again and again someone without a sign-in got in right after another one was refused: then those who
+ * got in may have shown something we don't recognize. Refusals before anyone got in don't say that, and
+ * neither does a sign-in that was fixed once or twice and broke again.
  */
-export const mayHaveOwnCheck = ({ ok, refused }) => refused > 0 && refused * 10 >= ok;
+export const mayHaveOwnCheck = ({ ok, turns }) => turns >= 3 && turns * 10 >= ok;
+
+/** People or places that want to be found: a phone number there is on a website, too. */
+const LISTED = new Set(`
+listing listings clinic clinics agency agencies restaurant restaurants venue venues hotel hotels store stores shop shops
+location locations branch branches office offices business businesses company companies organization organizations dealer dealers
+congress parliament senate legislators representatives officials politicians mayors actors players athletes artists authors
+speakers directory agents realtors doctors lawyers events vendors suppliers partners schools universities churches museums
+`.split(/\s+/).filter(Boolean));
+export const isListing = (path) => about(path, LISTED);
+
+/** Texts of the app itself in some language: "password" is a label there. */
+const TEXTS = new Set('locale locales i18n l10n translation translations lang langs language languages strings labels dictionary glossary'.split(' '));
+
+const SETS_UP_2FA = /\b(2fa|mfa|totp|otp|two factor|authenticator)\b/;
+const SETTING_UP = /\b(set ?up|enroll?|enable|generate|register|new|secret|qr|qrcode|activate|start|begin|init|provision|recovery|backup|regenerate)\b/;
+/** Sent to someone's own mailbox or phone, to prove that it is theirs. The answer must not hold it, too. */
+const SENT_ELSEWHERE = /\b(otp|one time|verification code|(sms|login|verify|email) code|(reset|confirm|confirmation|verification|verify|magic|unlock|activation)( password)? (token|key|link)|reset token|cvv2?|cvc2?)\b/;
+const MADE_NOW = /\b(create|generate|rotate|regenerate|new|add|issue|register|login|sign ?(in|up)|enable|setup)\b/;
+
+/** A secret for whoever just made it, shown once: a new API key, setting up two-factor sign-in. */
+function isShownOnce({ fieldPath, category }, method, path) {
+  if (category === 'password' || inListOfRecords(fieldPath)) return false;
+  const words = wordsOf(path.replace(/\{[^}]*\}/g, ' ')).join(' ');
+  if (SETS_UP_2FA.test(words) && SETTING_UP.test(words)) return true;
+  if (method !== 'POST') return false;
+  if (SENT_ELSEWHERE.test(wordsOf(fieldPath).join(' '))) return /\b(verify|validate|check|confirm)\b/.test(words) && /token$/i.test(fieldPath);
+  return !/\b(graphql|gql)\b/.test(words) || MADE_NOW.test(wordsOf(fieldPath).join(' '));
+}
+
+/** The fields nobody should get, not even someone who is signed in: passwords, keys, one-time codes. */
+export const secretFields = (fields, method, path) =>
+  fields.filter(
+    (field) =>
+      (field.category === 'password' && (field.byValue || !about(path, TEXTS))) ||
+      (field.category === 'secret' && !isShownOnce(field, method, path)) ||
+      isTokenInList(field),
+  );
+
+const FOR_BROWSERS = /\b(config|configuration|init|settings|env|public|bootstrap|client|maps?|recaptcha|firebase|algolia|search|pusher|analytics|segment|mapbox|places)\b/;
+/** An API key that a web page loads for itself, such as one for a map, can't be told from a secret one. */
+export const maybeForBrowsers = ({ fieldPath, category, byValue }, path) => {
+  const name = wordsOf(fieldPath.split('.').pop()).join(' ');
+  return category === 'secret' && !byValue && /\b(api|app) ?key$/.test(name) && FOR_BROWSERS.test(`${wordsOf(path).join(' ')} ${name}`);
+};

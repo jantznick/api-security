@@ -1,4 +1,4 @@
-import { cleanPath, createSample, createSender, observeSignIn, resolveCallerHints, resolveSettings } from '@apiglimpse/shared';
+import { MAX_JSON_BYTES, cleanPath, createSample, createSender, observeSignIn, readJson, resolveCallerHints, resolveSettings } from '@apiglimpse/shared';
 
 const DEFAULTS = {
   /**
@@ -9,28 +9,10 @@ const DEFAULTS = {
   captureRequestBody: true,
   /**
    * When true (default), clone the Response and attempt JSON body capture.
-   * Streaming / oversized / non-JSON responses are skipped (fail-open).
+   * Of an answer over 1 MB only the beginning is read. Other than JSON is skipped (fail-open).
    */
   captureResponseBody: true,
 };
-
-/** Max bytes we will attempt to parse from a cloned JSON body. */
-const MAX_BODY_CAPTURE_BYTES = 64 * 1024;
-
-function utf8ByteLength(text) {
-  try {
-    if (typeof Buffer !== 'undefined' && typeof Buffer.byteLength === 'function') {
-      return Buffer.byteLength(text, 'utf8');
-    }
-  } catch {
-    /* fall through */
-  }
-  try {
-    return new TextEncoder().encode(text).length;
-  } catch {
-    return String(text || '').length;
-  }
-}
 
 /** Hosts that stop the app right after the answer, such as Vercel, wait for the work they are told about. */
 const HOST_CONTEXTS = [Symbol.for('@next/request-context'), Symbol.for('@vercel/request-context')];
@@ -57,9 +39,7 @@ function statusOfThrown(error) {
 }
 
 function isJsonContentType(contentType) {
-  return String(contentType || '')
-    .toLowerCase()
-    .includes('application/json');
+  return /[/+]json\b/i.test(String(contentType || ''));
 }
 
 function headersToObject(headers) {
@@ -84,22 +64,6 @@ function headersToObject(headers) {
     /* fail-open */
   }
   return out;
-}
-
-function contentLengthBytes(headers) {
-  try {
-    const raw =
-      (typeof headers?.get === 'function'
-        ? headers.get('content-length')
-        : null) ||
-      headers?.['content-length'] ||
-      headers?.['Content-Length'];
-    if (raw == null) return null;
-    const n = Number(raw);
-    return Number.isFinite(n) ? n : null;
-  } catch {
-    return null;
-  }
 }
 
 /** "/api/(shop)/shops/[shop]" -> "/api/shops/{shop}" */
@@ -205,30 +169,43 @@ function routeOfCaller() {
   }
 }
 
-/**
- * Best-effort JSON parse from a Request/Response clone.
- * Never throws; returns undefined when body cannot be shaped.
- */
-async function peekJsonBody(source, { contentType, maxBytes = MAX_BODY_CAPTURE_BYTES } = {}) {
-  try {
-    if (!source || typeof source.clone !== 'function') return undefined;
-    if (contentType && !isJsonContentType(contentType)) return undefined;
-
-    const len = contentLengthBytes(source.headers);
-    if (len != null && len > maxBytes) return undefined;
-
-    const clone = source.clone();
-    const text = await clone.text();
-    if (!text) return undefined;
-    if (utf8ByteLength(text) > maxBytes) return undefined;
-    try {
-      const parsed = JSON.parse(text);
-      return parsed === null ? undefined : parsed;
-    } catch {
-      return undefined;
+/** Read a body that nobody else reads, but not more than we look at. */
+async function readStart(stream) {
+  const reader = stream.getReader();
+  const parts = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (value) {
+      parts.push(value);
+      size += value.length;
     }
+    if (done || size > MAX_JSON_BYTES) {
+      if (!done) reader.cancel().catch(() => {});
+      const all = new Uint8Array(size);
+      parts.reduce((at, part) => {
+        all.set(part, at);
+        return at + part.length;
+      }, 0);
+      return { bytes: all, more: !done };
+    }
+  }
+}
+
+/**
+ * The JSON in a request or answer. Copies it right away, so the app can use its own, and reads the copy
+ * without anybody waiting. Never throws; undefined when there is no JSON.
+ * @returns {Promise<{ value: unknown, partly: boolean } | undefined>}
+ */
+function peekJsonBody(source) {
+  try {
+    if (!source?.body || !isJsonContentType(source.headers?.get?.('content-type'))) return Promise.resolve(undefined);
+    const copy = source.clone();
+    return readStart(copy.body)
+      .then(({ bytes, more }) => readJson(bytes, more))
+      .catch(() => undefined);
   } catch {
-    return undefined;
+    return Promise.resolve(undefined);
   }
 }
 
@@ -284,6 +261,7 @@ export function createApiSensor(options = {}) {
    * @param {unknown} [meta.requestBody]
    * @param {unknown} [meta.responseBody]
    * @param {boolean} [meta.responseBodyCaptured]
+   * @param {ReturnType<typeof peekJsonBody>} [meta.readRequest] Already copied, because the handler used the request
    * @param {string} [meta.route] The route, like /api/users/{id}. Without one a cleaned path is sent
    * @param {object} [meta.context] What Next.js gives a Route Handler as its second argument
    */
@@ -292,50 +270,30 @@ export function createApiSensor(options = {}) {
       if (!wants()) return;
 
       const startMs = meta.startMs || Date.now();
+      const latencyMs = Date.now() - startMs;
       const reqHeaders = headersToObject(request?.headers);
-      let requestBody = meta.requestBody;
-      let responseBody = meta.responseBody;
-      let responseBodyCaptured = meta.responseBodyCaptured;
-
-      if (!('requestBody' in meta) && cfg.captureRequestBody) {
-        const ct =
-          reqHeaders['content-type'] ||
-          (typeof request?.headers?.get === 'function'
-            ? request.headers.get('content-type')
-            : '') ||
-          '';
-        requestBody = await peekJsonBody(request, { contentType: ct });
-      }
-
       const resHeaders = headersToObject(response?.headers);
-      if (
-        !('responseBody' in meta) &&
-        !('responseBodyCaptured' in meta) &&
-        cfg.captureResponseBody &&
-        response
-      ) {
-        const ct =
-          resHeaders['content-type'] ||
-          (typeof response.headers?.get === 'function'
-            ? response.headers.get('content-type')
-            : '') ||
-          '';
-        responseBody = await peekJsonBody(response, { contentType: ct });
-        responseBodyCaptured = responseBody !== undefined;
-      } else if (typeof responseBodyCaptured !== 'boolean') {
-        responseBodyCaptured = responseBody !== undefined && responseBody !== null;
-      }
+      // Copied before anything is awaited: the app reads its own right after this.
+      const wantsRequest = !('requestBody' in meta) && cfg.captureRequestBody;
+      const wantsResponse = !('responseBody' in meta) && !('responseBodyCaptured' in meta) && cfg.captureResponseBody;
+      const reading = [wantsRequest ? (meta.readRequest ?? peekJsonBody(request)) : null, wantsResponse ? peekJsonBody(response) : null];
+      const [ofRequest, ofResponse] = await Promise.all(reading);
+
+      const requestBody = wantsRequest ? ofRequest?.value : meta.requestBody;
+      const responseBody = wantsResponse ? ofResponse?.value : meta.responseBody;
+      const responseBodyCaptured = meta.responseBodyCaptured ?? (responseBody !== undefined && responseBody !== null);
 
       const sample = createSample({
         method: request?.method || 'GET',
         route: meta.route || (await cleanedPath(request, meta.context)),
         statusCode: response?.status ?? 0,
-        latencyMs: Date.now() - startMs,
+        latencyMs,
         requestHeaders: reqHeaders,
         responseHeaders: resHeaders,
         requestBody,
         responseBody: responseBodyCaptured ? responseBody : undefined,
         responseBodyCaptured: Boolean(responseBodyCaptured),
+        responseBodyPartly: Boolean(ofResponse?.partly),
         caller: resolveCallerHints({
           headers: reqHeaders,
           callers: cfg.callers,
@@ -367,48 +325,20 @@ export function createApiSensor(options = {}) {
       const startMs = Date.now();
       const route = folder ?? (await routeOfRequest());
 
-      // Clone+peek BEFORE the handler runs — Request bodies are single-consume.
-      let requestBody;
-      if (cfg.captureRequestBody) {
-        try {
-          const ct =
-            (typeof request?.headers?.get === 'function'
-              ? request.headers.get('content-type')
-              : '') || '';
-          requestBody = await peekJsonBody(request, { contentType: ct });
-        } catch {
-          requestBody = undefined;
-        }
-      }
+      // Copied BEFORE the handler runs: a request body can be read once.
+      const readRequest = cfg.captureRequestBody ? peekJsonBody(request) : undefined;
 
       let response;
       try {
         response = await handler(request, context);
       } catch (err) {
         const answer = new Response(null, { status: statusOfThrown(err) });
-        recordLater(request, answer, { startMs, route, context, requestBody, responseBodyCaptured: false });
+        recordLater(request, answer, { startMs, route, context, readRequest, responseBodyCaptured: false });
         throw err;
       }
 
-      // Peek response JSON via clone BEFORE returning — callers may consume
-      // the body stream immediately after this function resolves.
-      let responseBody;
-      let responseBodyCaptured = false;
-      if (cfg.captureResponseBody && response) {
-        try {
-          const ct =
-            (typeof response.headers?.get === 'function'
-              ? response.headers.get('content-type')
-              : '') || '';
-          responseBody = await peekJsonBody(response, { contentType: ct });
-          responseBodyCaptured = responseBody !== undefined;
-        } catch {
-          responseBody = undefined;
-          responseBodyCaptured = false;
-        }
-      }
-
-      recordLater(request, response, { startMs, route, context, requestBody, responseBody, responseBodyCaptured });
+      // Copies the answer before returning it; reading the copy happens later.
+      recordLater(request, response, { startMs, route, context, readRequest });
       return response;
     };
 

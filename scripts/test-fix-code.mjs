@@ -121,14 +121,16 @@ start();
       'app/layout.js': 'export default function Layout({ children }) { return <html><body>{children}</body></html>; }\n',
       ...(() => {
         const session = "import { headers } from 'next/headers';\nconst getSession = async () => (await headers()).get('authorization');\n";
+        // The snippets keep the customer's wrapper; test-npm-install.mjs runs the real one.
+        const wrapper = 'const withApiSensor = (handler) => handler;\n';
         const file = (snippet) => /^\/\/ (\S+)/.exec(snippet)[1];
         const one = signIn('next', 'GET', '/api/customers/{id}');
         const post = signIn('next', 'POST', '/api/orders');
         const failing = errors('next', '/api/reports/{id}');
         return {
-          [file(one)]: session + fill(one, 'return Response.json({ ok: (await params).id });'),
-          [file(post)]: session + fill(post, 'return Response.json({ ok: true });'),
-          [file(failing)]: fill(failing, "throw new Error('secret detail');"),
+          [file(one)]: wrapper + session + fill(one, 'return Response.json({ ok: (await params).id });'),
+          [file(post)]: wrapper + session + fill(post, 'return Response.json({ ok: true });'),
+          [file(failing)]: wrapper + fill(failing, "throw new Error('secret detail');"),
           'app/api/users/[id]/route.js': `const user = ${USER};\nexport async function GET(request, { params }) { await params; ${fields('next', '/api/users/{id}')} }\n`,
         };
       })(),

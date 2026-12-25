@@ -550,9 +550,15 @@ local MAYBE_WORDS = set_of(
     .. "credentials identity sid"
 )
 -- Also as a part of a word: x-authtoken, x-sessionid.
-local MAYBE_PARTS = { "token", "auth", "session", "secret", "passw" }
+local MAYBE_PARTS = { "token", "auth", "session", "secret", "passw", "init-data", "dpop" }
 -- Added by hosts to every request.
 local HOST_HEADERS = { "x-vercel-", "sec-" }
+-- Words in names of headers that are often long, but say nothing about who is calling.
+local NOT_ABOUT_WHO = set_of(
+  "accept agent ua trace traceparent tracestate traceid baggage span b3 request correlation id etag "
+    .. "match range referer origin url uri path host forwarded via version build content digest tree action "
+    .. "rsc cookie sentry newrelic datadog fingerprint device client"
+)
 -- What web apps send when there is no sign-in: "Bearer null", or a user name and password that are empty.
 local NO_VALUE = set_of("null undefined none nil false nan [object og==")
 -- Sent by browsers and libraries whether or not anyone is signed in.
@@ -611,6 +617,29 @@ local function is_maybe_header(name)
   end
   for word in name:gmatch("[^-_.]+") do
     if MAYBE_WORDS[word] then
+      return true
+    end
+  end
+  return false
+end
+
+--- A long value that was made by a computer, such as a signature, under a name that we don't know.
+local HEX4 = "%x%x%x%x"
+local UUID = HEX4 .. HEX4 .. "%-" .. HEX4 .. "%-" .. HEX4 .. "%-" .. HEX4 .. "%-" .. HEX4 .. HEX4 .. HEX4
+local function is_maybe_value(name, value)
+  if #value < 32 or starts(name, HOST_HEADERS) then
+    return false
+  end
+  if value:match("^eyJ[%w_-]+%.[%w_-]+%.") then
+    return true
+  end
+  for word in name:gmatch("[^-_.]+") do
+    if NOT_ABOUT_WHO[word] then
+      return false
+    end
+  end
+  for run in value:gsub(UUID, " "):gmatch("[%w+/_-]+") do
+    if #run >= 32 and select(2, run:gsub("%d", "")) >= 4 and select(2, run:gsub("%a", "")) >= 4 then
       return true
     end
   end
@@ -693,8 +722,8 @@ function _M.observe_sign_in(headers, query, user)
   if user then
     return "user"
   end
-  for name in pairs(sent) do
-    if is_maybe_header(name) then
+  for name, value in pairs(sent) do
+    if is_maybe_header(name) or is_maybe_value(name, value) then
       return "unsure"
     end
   end

@@ -97,10 +97,8 @@ async function apply(service, endpoint, rows, counts, newer, at) {
 async function create(service, endpoint, finding, at) {
   // An old version is also noticed when the new one is called, so its own last answer can be older.
   const lastSeenAt = finding.check === 'old_version' ? lastOk(endpoint.answers) : at;
-  const open = endpoint.answers.filter((row) => row.signIn === 'none');
-  const alsoRefuses = open.some((row) => row.lastRefusedAt && open.some((other) => other.firstOkAt && other.firstOkAt < row.lastRefusedAt));
   const { count } = await prisma.finding.createMany({
-    data: [{ ...finding, serviceId: service.id, endpointId: endpoint.id, alsoRefuses, firstSeenAt: lastSeenAt, lastSeenAt, openedAt: at }],
+    data: [{ ...finding, serviceId: service.id, endpointId: endpoint.id, firstSeenAt: lastSeenAt, lastSeenAt, openedAt: at }],
     skipDuplicates: true,
   });
   if (!count) return;

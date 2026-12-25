@@ -46,12 +46,13 @@ export class YourController {
 }`,
     },
     next: {
+      text: 'Keep withApiSensor around it. Without it we no longer see this route, and can’t tell that it is fixed.',
       code: `// ${handlerFile(path)}
-export async function ${method}(${nextArgs}) {
+export const ${method} = withApiSensor(async (${nextArgs}) => {
   const session = await getSession(); // your own sign-in check
   if (!session) return Response.json({ error: 'Sign in first' }, { status: 401 });
   // ...
-}`,
+});`,
     },
   };
 }
@@ -114,15 +115,16 @@ function safeErrors(method, path) {
       text: 'NestJS hides the details by itself. Look for your own exception filter (a class with @Catch) that sends them, and leave them out there.',
     },
     next: {
+      text: 'Keep withApiSensor around it, or we no longer see this route.',
       code: `// ${handlerFile(path)}
-export async function ${method}(${nextArgs}) {
+export const ${method} = withApiSensor(async (${nextArgs}) => {
   try {
     // ...
   } catch (error) {
     console.error(error);
     return Response.json({ error: 'Something went wrong' }, { status: 500 });
   }
-}`,
+});`,
     },
   };
 }
@@ -136,7 +138,7 @@ export function fixCode({ check, kinds = [] }, { method, pathTemplate }) {
   if (SIGN_IN.has(check)) return requireSignIn(method, pathTemplate);
   if (check === 'error_details') return safeErrors(method, pathTemplate);
   if (check === 'secret_in_answer') {
-    const field = kinds.map((kind) => /^a (\w+) field$/.exec(kind)?.[1]).find(Boolean) || 'cardNumber';
+    const field = kinds.map((kind) => /^an? (.+) field$/.exec(kind)?.[1]).find(Boolean) || 'cardNumber';
     return leaveFieldsOut(method, pathTemplate, field);
   }
   return null;

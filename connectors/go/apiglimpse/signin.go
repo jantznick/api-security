@@ -21,9 +21,19 @@ var (
 		"principal", "license", "licence", "credential", "credentials", "identity", "sid",
 	}
 	// Also as a part of a word: x-authtoken, x-sessionid.
-	maybeParts = []string{"token", "auth", "session", "secret", "passw"}
+	maybeParts = []string{"token", "auth", "session", "secret", "passw", "init-data", "dpop"}
 	// Added by hosts to every request.
 	hostHeaders = []string{"x-vercel-", "sec-"}
+	// Words in names of headers that are often long, but say nothing about who is calling.
+	notAboutWho = []string{
+		"accept", "agent", "ua", "trace", "traceparent", "tracestate", "traceid", "baggage", "span", "b3", "request",
+		"correlation", "id", "etag", "match", "range", "referer", "origin", "url", "uri", "path", "host",
+		"forwarded", "via", "version", "build", "content", "digest", "tree", "action", "rsc", "cookie", "sentry",
+		"newrelic", "datadog", "fingerprint", "device", "client",
+	}
+	uuidValue   = regexp.MustCompile(`(?i)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}`)
+	longRun     = regexp.MustCompile(`[A-Za-z0-9+/_-]{32,}`)
+	startsAsJWT = regexp.MustCompile(`^eyJ[\w-]+\.[\w-]+\.`)
 	// What web apps send when there is no sign-in: "Bearer null", or a user name and password that are empty.
 	noValue = []string{"null", "undefined", "none", "nil", "false", "nan", "[object", "og=="}
 
@@ -106,6 +116,34 @@ func queryWord(query string) string {
 	return word
 }
 
+// isMaybeValue: a long value that was made by a computer, such as a signature, under a name that we don't know.
+func isMaybeValue(name, value string) bool {
+	if len(value) < 32 || startsWith(name, hostHeaders) {
+		return false
+	}
+	if startsAsJWT.MatchString(value) {
+		return true
+	}
+	words := strings.FieldsFunc(name, func(r rune) bool { return strings.ContainsRune("-_.", r) })
+	if slices.ContainsFunc(words, func(w string) bool { return slices.Contains(notAboutWho, w) }) {
+		return false
+	}
+	for _, run := range longRun.FindAllString(uuidValue.ReplaceAllString(value, " "), -1) {
+		digits, letters := 0, 0
+		for _, c := range run {
+			if c >= '0' && c <= '9' {
+				digits++
+			} else if c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' {
+				letters++
+			}
+		}
+		if digits >= 4 && letters >= 4 {
+			return true
+		}
+	}
+	return false
+}
+
 // ObserveSignIn returns the word for these headers and the query part of the address.
 func ObserveSignIn(headers map[string]string, query string) string {
 	sent := map[string]string{}
@@ -138,8 +176,8 @@ func ObserveSignIn(headers map[string]string, query string) string {
 	if byCookie == "cookie" {
 		return byCookie
 	}
-	for name := range sent {
-		if isMaybeHeader(name) {
+	for name, value := range sent {
+		if isMaybeHeader(name) || isMaybeValue(name, value) {
 			return "unsure"
 		}
 	}

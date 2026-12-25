@@ -1,8 +1,9 @@
+import { joinStretches } from '@apiglimpse/shared';
 import prisma from './prisma.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const KEEP_DAYS = 30;
-const RESULTS = ['ok', 'refused', 'other', 'errors'];
+const RESULTS = ['ok', 'refused', 'other', 'errors', 'unread', 'partly'];
 const SIDES = ['notSignedIn', 'signedIn', 'unsure', 'inErrors'];
 
 export const count = (n) => Math.max(0, Math.floor(Number(n) || 0));
@@ -16,6 +17,20 @@ export function happenedAt(lastSeenAt, now = new Date()) {
   return at <= now && now - at < 4 * DAY ? at : now;
 }
 
+/** What this batch adds to the turns, and how it ends: see turns.js. */
+async function turnsOf(endpointId, signIn, { stretch }) {
+  if (!stretch) return {};
+  const last = await prisma.endpointAnswerDay.findFirst({
+    where: { endpointId, signIn, OR: [{ ok: { gt: 0 } }, { refused: { gt: 0 } }] },
+    orderBy: { day: 'desc' },
+  });
+  const gotIn = last && (last.ok > 0 || (await prisma.endpointAnswerDay.count({ where: { endpointId, signIn, ok: { gt: 0 } } })) > 0);
+  const before = last && { turns: 0, ok: gotIn ? 1 : 0, startsRefused: false, endsRefused: last.endsRefused };
+  const now = { turns: count(stretch.turns), ok: count(stretch.ok), startsRefused: Boolean(stretch.startsRefused), endsRefused: Boolean(stretch.endsRefused) };
+  const { turns, endsRefused } = joinStretches(before, now);
+  return { turns, endsRefused };
+}
+
 /** Add one batch to the rows of its day. The database does the adding, so batches can overlap. */
 export async function addDailyCounts(endpointId, delta, now = happenedAt(delta.lastSeenAt)) {
   const day = dayOf(now);
@@ -27,10 +42,11 @@ export async function addDailyCounts(endpointId, delta, now = happenedAt(delta.l
       ...(seen.refused ? { lastRefusedAt: now } : {}),
     };
     const where = { endpointId_day_signIn: { endpointId, day, signIn } };
+    const { turns = 0, ...end } = await turnsOf(endpointId, signIn, answer);
     await prisma.endpointAnswerDay.upsert({
       where,
-      create: { endpointId, day, signIn, ...seen, ...times, ...(seen.ok ? { firstOkAt: now } : {}) },
-      update: { ...increments(seen), ...times },
+      create: { endpointId, day, signIn, ...seen, turns, ...end, ...times, ...(seen.ok ? { firstOkAt: now } : {}) },
+      update: { ...increments({ ...seen, turns }), ...end, ...times },
     });
     if (seen.ok) {
       await prisma.endpointAnswerDay.updateMany({ where: { endpointId, day, signIn, firstOkAt: null }, data: { firstOkAt: now } });

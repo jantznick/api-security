@@ -20,7 +20,7 @@ local cfg = {
   request_timeout_ms = 2000,
   circuit_failure_threshold = 3,
   circuit_open_ms = 15000,
-  max_body_bytes = 65536, -- 64 KiB
+  max_body_bytes = 1048576, -- 1 MB
 }
 
 local buffer = {}
@@ -300,16 +300,20 @@ function _M.capture_response_chunk()
       return
     end
     if chunk and chunk ~= "" then
-      local buf = ngx.ctx.apiglimpse_res_body or ""
-      if #buf + #chunk > cfg.max_body_bytes then
+      local parts = ngx.ctx.apiglimpse_res_parts or {}
+      local size = (ngx.ctx.apiglimpse_res_size or 0) + #chunk
+      if size > cfg.max_body_bytes then
         ngx.ctx.apiglimpse_res_skip = true
-        ngx.ctx.apiglimpse_res_body = nil
+        ngx.ctx.apiglimpse_res_parts = nil
         return
       end
-      ngx.ctx.apiglimpse_res_body = buf .. chunk
+      parts[#parts + 1] = chunk
+      ngx.ctx.apiglimpse_res_parts = parts
+      ngx.ctx.apiglimpse_res_size = size
     end
-    if eof then
-      -- keep buffered body for log phase
+    if eof and ngx.ctx.apiglimpse_res_parts then
+      ngx.ctx.apiglimpse_res_body = table.concat(ngx.ctx.apiglimpse_res_parts)
+      ngx.ctx.apiglimpse_res_parts = nil
     end
   end)
   if not ok then

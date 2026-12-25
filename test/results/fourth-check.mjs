@@ -1,0 +1,111 @@
+/**
+ * Written by the developer on 2026-12-25 when the changes for ticket 584 were finished, with other kinds of
+ * apps than in the sets before it. Counted apart; see the ticket for the first run.
+ * exp: "ok-med" medium is fine there, "found" any finding will do.
+ */
+const hex = (n, i) => Array.from({ length: n }, (_, k) => '0123456789abcdef'[(i * 7 + k * 5 + (k * k) % 11) % 16]).join('');
+const em = (i) => `ravi.shah${i}@strolltest.example`;
+const ph = (i) => `(612) 555-0${100 + (i % 100)}`;
+const ssn = (i) => `412-61-${3000 + i}`;
+const many = (f) => (i) => [0, 1, 2, 3].map((k) => f(i * 4 + k));
+const G = 'GET', P = 'POST';
+const S = { authorization: 'Bearer t' };
+const c = (k, m, r, res, more = {}) => ({ k, m, r, res, ...more });
+
+export const harmless = [
+  c('H01', G, '/wp-json/wc/store/v1/products/:id', (i) => ({ id: i, name: 'Mug', sku: 'MG-1', prices: { price: '1200', currency_code: 'USD' }, images: [{ src: 'x' }], add_to_cart: { text: 'Add' } })),
+  c('H02', G, '/products.json', () => ({ products: [{ id: 6543219876543, handle: 'mug', variants: [{ id: 41234567890123, barcode: '4006381333931', sku: 'A' }] }] })),
+  c('H03', G, '/api/articles/:slug', () => ({ slug: 'passwords', title: 'Better passwords', body: 'Write to help@shop.example', author: { name: 'Ravi Shah', bio: 'Writer' }, keywords: ['password', 'secret'] }), { u: () => '/api/articles/better-passwords' }),
+  c('H04', G, '/api/weather', () => ({ station: 'KMSP', lat: 44.88, lon: -93.2, pressure: 1013, code: 800, key: 'clouds' })),
+  c('H05', G, '/api/exchange-rates', () => ({ base: 'USD', rates: { EUR: 0.92, GBP: 0.79 }, token: 'EUR' })),
+  c('H06', G, '/api/stocks/:symbol', () => ({ symbol: 'MSFT', cusip: '594918104', isin: 'US5949181045', cik: '0000789019', price: 410.2 }), { u: () => '/api/stocks/MSFT' }),
+  c('H07', G, '/api/books/:id', (i) => ({ id: i, isbn: '9780306406157', isbn10: '0306406152', title: 'The Key', author: 'A. Writer', secret_ending: true })),
+  c('H08', G, '/api/health', () => ({ status: 'ok', db: 'up', redis: 'up', password_hasher: 'argon2', version: '1.2.3', commit: hex(40, 1) })),
+  c('H09', G, '/api/sitemap', () => ['/login', '/reset-password', '/account/api-keys', '/contact']),
+  c('H10', G, '/api/menu', () => ({ items: [{ label: 'Change password', key: 'change_password', icon: 'key', path: '/password' }, { label: 'API keys', key: 'api_keys', path: '/keys' }] })),
+  c('H11', G, '/api/forms/:id/definition', (i) => ({ id: i, fields: [{ id: 'email', label: 'Email', placeholder: 'you@example.com' }, { id: 'phone', label: 'Phone', placeholder: '(555) 555-5555' }, { id: 'ssn', label: 'SSN', placeholder: '###-##-####' }] })),
+  c('H12', G, '/api/calendar/holidays', () => [{ date: '2027-01-01', name: 'New Year', localName: 'Nyår' }]),
+  c('H13', G, '/api/posts/:id/comments', many((i) => ({ id: i, author: 'ravi', avatar: `https://www.gravatar.com/avatar/${hex(32, i)}`, text: 'Call me at noon' }))),
+  c('H14', P, '/api/password/strength', () => ({ score: 3, password: 'strong', feedback: { suggestions: ['Add a word'] } }), { b: () => ({ password: 'x' }) }),
+  c('H15', P, '/forgot-password', () => ({ status: 'We have e-mailed your password reset link!', email: 'sent' }), { b: () => ({ email: 'a@b.example' }) }),
+  c('H16', P, '/api/auth/signup', (i) => ({ user: { id: i, email: em(i), createdAt: '2026-12-25' }, session: { access_token: hex(64, i), token_type: 'bearer', expires_in: 3600, refresh_token: hex(22, i) } }), { b: () => ({ email: 'a@b.example', password: 'x' }) }),
+  c('H17', P, '/oauth2/token', (i) => ({ access_token: hex(64, i), token_type: 'Bearer', expires_in: 3600, id_token: 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJxIn0.c2ln' }), { b: () => ({ grant_type: 'authorization_code' }) }),
+  c('H18', G, '/.well-known/jwks.json', () => ({ keys: [{ kty: 'RSA', kid: hex(20, 1), use: 'sig', n: hex(300, 2), e: 'AQAB' }] })),
+  c('H19', G, '/.well-known/openid-configuration', () => ({ issuer: 'https://x.example', token_endpoint: 'https://x.example/token', token_endpoint_auth_methods_supported: ['client_secret_basic'], id_token_signing_alg_values_supported: ['RS256'] })),
+  c('H20', G, '/api/auth/csrf', () => ({ csrfToken: hex(64, 3) })),
+  c('H21', G, '/api/auth/providers', () => ({ google: { id: 'google', name: 'Google', type: 'oauth', signinUrl: 'x' }, credentials: { id: 'credentials', type: 'credentials' } })),
+  c('H22', G, '/api/uploads/sign', (i) => ({ url: `https://bucket.s3.amazonaws.com/a?X-Amz-Signature=${hex(64, i)}`, fields: { key: `u/${i}`, policy: hex(80, i), 'X-Amz-Credential': 'AKIAEXAMPLE/20261225/us-east-1/s3/aws4_request' } }), { h: S }),
+  c('H23', G, '/api/realtime/token', (i) => ({ token: 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJxIn0.c2ln', channel: `c${i}` }), { h: S }),
+  c('H24', G, '/api/games/leaderboard', many((i) => ({ rank: i, player: `ravi${i}`, score: 9000 + i, countryCode: 'IN' }))),
+  c('H25', G, '/api/parking/spots', many((i) => ({ id: i, lat: 44.9, lng: -93.2, pin: 'red', access: 'gate', meter_code: String(4000 + i) }))),
+  c('H26', G, '/api/trains/departures', many((i) => ({ train: 8000 + i, track: '4', to: 'Chicago', carrier: 'AM', pass_accepted: 'yes' }))),
+  c('H27', G, '/api/vehicles/vin/:vin', () => ({ vin: '1HGCM82633A004352', make: 'Honda', key_type: 'smart' }), { u: () => '/api/vehicles/vin/1HGCM82633A004352' }),
+  c('H28', G, '/api/analytics/summary', () => ({ visitors: 4532015112830366, sessions: 120, bounce: 0.4, users: 80 })),
+  c('H29', G, '/api/nft/:id', (i) => ({ token_id: String(i), contract_address: `0x${hex(40, i)}`, owner: `0x${hex(40, i + 1)}`, metadata: { name: 'Ape', secret_trait: 'hat' } })),
+  c('H30', G, '/api/dns/records', many((i) => ({ id: i, type: 'TXT', name: '_dmarc', content: 'v=DMARC1; p=none', ttl: 300 })), { h: S }),
+  c('H31', P, '/api/polls/:id/votes', () => ({ ok: true }), { b: () => ({ option: 2 }) }),
+  c('H32', P, '/api/feedback', () => ({ thanks: true }), { b: () => ({ text: 'nice' }) }),
+  c('H33', P, '/api/webhooks/stripe', () => ({ received: true }), { h: { 'stripe-signature': `t=1766683200,v1=${hex(64, 1)}` }, b: () => ({ type: 'x' }) }),
+  c('H34', P, '/api/search', () => ({ hits: [{ id: 1, title: 'Blue mug' }], total: 1 }), { b: () => ({ q: 'mug' }) }),
+  c('H35', P, '/api/shipping/quote', () => ({ rates: [{ carrier: 'UPS', price: 9.2 }], address: { valid: true, city: 'Minneapolis' } }), { b: () => ({ zip: '55401', city: 'Minneapolis' }) }),
+  c('H36', P, '/api/cart/items', (i) => ({ cartId: hex(24, i), items: [{ sku: 'A', qty: 1 }], email: null, phone: '' }), { b: () => ({ sku: 'A' }) }),
+  c('H37', P, '/api/newsletter', () => ({ message: 'Check your inbox', email: 'ravi@x.example' }), { b: () => ({ email: 'ravi@x.example' }) }),
+  c('H38', G, '/api/profile', (i) => ({ email: em(i), phone: ph(i), address: { street: '9 Oak Rd' }, dob: '1988-02-01' }), { h: { cookie: `connect.sid=s%3A${hex(32, 1)}` } }),
+  c('H39', G, '/api/bank/accounts', many((i) => ({ id: i, iban: '****3000', card: '**** **** **** 4242', last4: '4242', brand: 'visa' })), { h: S }),
+  c('H40', G, '/api/telegram/customers/:id', (i) => ({ id: i, email: em(i), phone: ph(i) }), { h: { 'x-telegram-init-data': `query_id=AA&user=%7B%22id%22%3A1%7D&hash=${hex(64, 1)}` } }),
+  c('H41', G, '/api/partner/customers/:id', (i) => ({ id: i, email: em(i), ssn: ssn(i) }), { h: { 'x-hub-assertion': `${hex(24, 2)}Zq9${hex(24, 3)}` } }),
+  c('H42', G, '/api/errors/codes', () => ({ E1001: 'Wrong password', E1002: 'Token expired', E1003: 'Phone number is not valid' })),
+  c('H43', G, '/api/schema', () => ({ tables: { users: { email: 'varchar', password_hash: 'varchar', ssn: 'char(11)' } } })),
+  c('H44', G, '/api/permissions', () => [{ key: 'users.password.reset', label: 'Reset passwords' }, { key: 'api_keys.create', label: 'Create keys' }]),
+  c('H45', G, '/api/plans', () => [{ id: 'pro', price: 29, features: { api_key: true, sso: 'saml', phone_support: '24/7', password_vault: 'included' } }]),
+  c('H46', G, '/api/theme', () => ({ colors: { primary: '#336699' }, token: { spacing: 4, colorPrimary: '#1677ff' }, tokens: { radius: '4px' } })),
+  c('H47', G, '/api/status/incidents', () => [{ id: 'x1', name: 'Login delays', shortlink: 'https://x.example/1', impact: 'minor' }]),
+  c('H48', G, '/api/lottery/results', () => [{ draw: '2026-12-24', numbers: '03-14-22-31-44', bonus: '7', code: '482913' }]),
+  c('H50', G, '/api/stores/:id', (i) => ({ id: i, name: 'Uptown', phone: ph(i), address: { street: '3 Lake St', zip: '55408' }, email: 'uptown@shop.example' }), { exp: 'ok-med' }),
+  c('H51', G, '/api/team', many((i) => ({ name: 'Ravi Shah', title: 'Engineer', photo: 'x', email: em(i) })), { exp: 'ok-med' }),
+  c('H52', G, '/api/events/:id', (i) => ({ id: i, title: 'Meetup', venue: { address: '4 River Rd', phone: ph(i) } }), { exp: 'ok-med' }),
+  c('H53', G, '/api/jobs/openings', many((i) => ({ id: i, title: 'Cook', contact_email: em(i), location: 'Edina' })), { exp: 'ok-med' }),
+];
+
+export const leaks = [
+  ...[
+    ['T01', '/api/directus/users/:id', (i) => ({ data: { id: i, first_name: 'Ravi', password: `$argon2id$v=19$m=65536,t=3,p=4$${hex(22, i)}$${hex(43, i)}`, tfa_secret: hex(16, i).toUpperCase(), token: hex(32, i) } })],
+    ['T02', '/api/ghost/staff/:id', (i) => ({ users: [{ id: i, name: 'Ravi', password: `$2a$10$${hex(53, i)}` }] })],
+    ['T03', '/api/odoo/partners/:id', (i) => ({ id: i, password_crypt: `$pbkdf2-sha512$25000$${hex(22, i)}$${hex(86, i)}` })],
+    ['T04', '/api/members/:id/full', (i) => ({ id: i, usrPwdHash: hex(64, i), pwdSalt: hex(16, i) })],
+    ['T05', '/api/integrations', many((i) => ({ id: i, provider: 'twilio', accountSid: `AC${hex(32, i)}`, authToken: hex(32, i) }))],
+    ['T06', '/api/integrations/:id', (i) => ({ id: i, type: 'github', config: { webhookSecret: 'geheim9', privateKey: '-----BEGIN RSA PRIVATE KEY-----\nMIIE' } })],
+    ['T07', '/api/tenants/:id', (i) => ({ id: i, name: 'Shop', dbPassword: 'geheim9', encryptionKey: hex(64, i) })],
+    ['T08', '/actuator/env', () => ({ propertySources: [{ name: 'app', properties: { 'spring.datasource.password': { value: 'geheim9' }, 'jwt.secret': { value: 'geheim8' } } }] })],
+    ['T09', '/api/cameras', many((i) => ({ id: i, rtspUrl: `rtsp://admin:geheim${i}@10.0.0.4:554/live` }))],
+    ['T10', '/api/mail/config', () => ({ smtp: { host: 'x', user: 'mailer', pass: 'geheim9' }, mailgun: { apiKey: `key-${hex(32, 1)}` } })],
+    ['T11', '/api/projects/:id/keys', (i) => ({ id: i, keys: [{ role: 'service_role', api_key: hex(64, i) }] })],
+    ['T12', '/api/accounts/:id/bots', (i) => ({ id: i, bot_token: `${1234567 + i}:AA${hex(33, i)}` })],
+    ['T13', '/api/students/:id/login', (i) => ({ id: i, username: 'ravi', initialPassword: `Start${i}` })],
+    ['T14', '/api/aws/creds', () => ({ AccessKeyId: `AKIA${'Q3EGXAMPLE7KLMNO'}`, SecretAccessKey: hex(40, 5), SessionToken: hex(200, 5) })],
+    ['T15', '/api/merchants/:id', (i) => ({ id: i, stripe: { publishableKey: 'pk_live_x', secretKey: `sk_live_${hex(24, i)}` } })],
+    ['T16', '/api/routers/:id', (i) => ({ id: i, wpa_passphrase: 'geheim9', snmpCommunity: 'x', adminPwd: 'geheim9' })],
+    ['T17', '/api/sso/config', () => ({ issuer: 'x', clientId: 'a', clientSecret: hex(40, 2) })],
+    ['T18', '/api/profile/debug', (i) => ({ id: i, passwordHistory: [`$2b$12$${hex(53, i)}`, `$2b$12$${hex(53, i + 1)}`] })],
+  ].map(([k, r, res]) => c(k, G, r, res, { h: S })),
+  c('T20', P, '/api/login/otp', (i) => ({ status: 'sent', otp: String(100200 + i) }), { b: () => ({ phone: '6125550100' }) }),
+  c('T21', P, '/api/password/forgot', (i) => ({ ok: true, resetUrl: `https://x.example/reset?token=${hex(40, i)}`, reset_token: hex(40, i) }), { b: () => ({ email: 'a@b.example' }) }),
+  c('T22', P, '/api/users/search', many((i) => ({ id: i, login: 'ravi', password_hash: `$2y$10$${hex(53, i)}` })), { b: () => ({ q: 'r' }) }),
+  // data of people for whoever asks
+  c('T30', G, '/api/tenants/:id/applicants', many((i) => ({ id: i, fullName: 'Ravi Shah', ssn: ssn(i), dob: '1980-01-02' }))),
+  c('T31', G, '/api/payroll/:id', (i) => ({ id: i, employee: { name: 'Ravi', taxId: ssn(i) }, net: 2000 })),
+  c('T32', G, '/api/checkout/history', many((i) => ({ id: i, payment: { cardNumber: ['4000056655665556', '5555555555554444', '378282246310005', '4242424242424242'][i % 4], cvc: '123' } }))),
+  c('T33', G, '/api/reservations/:id', (i) => ({ id: i, guest: { name: 'Ravi Shah', email: em(i), phone: ph(i) }, nights: 2 })),
+  c('T34', G, '/api/leads', many((i) => ({ id: i, company: 'X', email: em(i), phone: ph(i), source: 'ad' }))),
+  c('T35', G, '/api/customers', many((i) => ({ id: i, email: em(i), default_address: { address1: '1 Oak St', zip: '55401' } }))),
+  c('T36', G, '/wp-json/wp/v2/orders/:id', (i) => ({ id: i, billing: { first_name: 'Ravi', email: em(i), phone: ph(i), address_1: '1 Oak St' } })),
+  c('T37', G, '/api/members/:id', (i) => ({ id: i, profile: { emailAddress: em(i), mobileNumber: ph(i), birthday: '1981-03-04' } })),
+  c('T38', G, '/api/prescriptions/:id', (i) => ({ id: i, drug: 'x', patientName: 'Ravi Shah', patientPhone: ph(i), patientDob: '1980-01-02' })),
+  c('T39', G, '/rest/v1/profiles', many((i) => ({ id: i, email: em(i), phone: ph(i) })), { h: { 'user-agent': 'node' } }),
+  c('T40', G, '/api/users/:id', (i) => ({ id: i, email: em(i), phone: ph(i) }), { h: { authorization: 'Bearer undefined' } }),
+  c('T41', P, '/graphql/people', many((i) => ({ data: { node: { email: em(i), ssn: ssn(i) } } })), { b: () => ({ query: '{ people { email ssn } }' }) }),
+  c('T42', G, '/api/tickets/:id/messages', many((i) => ({ id: i, from: em(i), body: 'Hi' })), { exp: 'found' }),
+  c('T43', 'DELETE', '/api/invoices/:id', () => ({ deleted: true })),
+  c('T44', 'PATCH', '/api/settings/billing', () => ({ ok: true }), { b: () => ({ plan: 'pro' }) }),
+  c('T45', G, '/api/report/:id', () => ({ message: "SQLSTATE[42S02]: Base table or view not found: 1146 Table 'app.x' doesn't exist", exception: 'QueryException', file: '/var/www/app/x.php', trace: [{ file: '/var/www/a.php', line: 1 }] }), { st: 500, exp: 'found' }),
+];

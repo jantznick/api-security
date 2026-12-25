@@ -24,9 +24,17 @@ const MAYBE_WORDS = [
   'principal', 'license', 'licence', 'credential', 'credentials', 'identity', 'sid',
 ];
 /** Also as a part of a word: x-authtoken, x-sessionid. */
-const MAYBE_PARTS = ['token', 'auth', 'session', 'secret', 'passw'];
+const MAYBE_PARTS = ['token', 'auth', 'session', 'secret', 'passw', 'init-data', 'dpop'];
 /** Added by hosts to every request. */
 const HOST_HEADERS = ['x-vercel-', 'sec-'];
+/** Words in names of headers that are often long, but say nothing about who is calling. */
+const NOT_ABOUT_WHO = [
+  'accept', 'agent', 'ua', 'trace', 'traceparent', 'tracestate', 'traceid', 'baggage', 'span', 'b3', 'request', 'correlation', 'id',
+  'etag', 'match', 'range', 'referer', 'origin', 'url', 'uri', 'path', 'host', 'forwarded', 'via', 'version', 'build', 'content',
+  'digest', 'tree', 'action', 'rsc', 'cookie', 'sentry', 'newrelic', 'datadog', 'fingerprint', 'device', 'client',
+];
+const UUID = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
+
 /** What web apps send when there is no sign-in: "Bearer null", or a user name and password that are empty. */
 const NO_VALUE = ['null', 'undefined', 'none', 'nil', 'false', 'nan', '[object', 'og=='];
 
@@ -93,6 +101,15 @@ const maybeHeader = (name) => {
   return has(plain, MAYBE_PARTS) || plain.split(/[-_.]/).some((word) => MAYBE_WORDS.includes(word));
 };
 
+/** A long value that was made by a computer, such as a signature, under a name that we don't know. */
+function maybeValue(name, value) {
+  if (value.length < 32 || HOST_HEADERS.some((start) => name.startsWith(start))) return false;
+  if (/^eyJ[\w-]+\.[\w-]+\./.test(value)) return true;
+  if (name.split(/[-_.]/).some((word) => NOT_ABOUT_WHO.includes(word))) return false;
+  const runs = value.replace(UUID, ' ').match(/[A-Za-z0-9+/_-]{32,}/g) || [];
+  return runs.some((run) => run.replace(/\D/g, '').length >= 4 && run.replace(/[^A-Za-z]/g, '').length >= 4);
+}
+
 /**
  * @param {{ headers?: Record<string, unknown>, url?: string, user?: unknown }} request
  *   url: the address with its query; user: whatever the app put on the request, if anything
@@ -122,7 +139,7 @@ export function observeSignIn({ headers = {}, url = '', user } = {}) {
     const known = userWord(user);
     if (known === 'user') return 'user';
 
-    const unsure = [query, cookie, known].includes('unsure') || Object.keys(sent).some(maybeHeader);
+    const unsure = [query, cookie, known].includes('unsure') || Object.entries(sent).some(([name, value]) => maybeHeader(name) || maybeValue(name, value));
     return unsure ? 'unsure' : 'none';
   } catch {
     return 'unsure';

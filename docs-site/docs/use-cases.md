@@ -24,7 +24,7 @@ Organize work as **org → project → service**. Each service gets its own API 
 
 ## Auth coverage gaps
 
-Each endpoint records observed **auth modes** (`bearer`, `cookie`, `none`). Filter **No auth observed** to find routes that never showed bearer or cookie auth in sampled traffic — useful before an audit or launch review.
+Each endpoint records observed **auth modes** (`bearer`, `cookie`, `none`). Filter **Never signed in** to find endpoints that never showed a sign-in in sampled traffic — useful before an audit or launch review.
 
 ## Next
 

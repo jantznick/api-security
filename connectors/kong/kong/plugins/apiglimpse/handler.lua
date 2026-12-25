@@ -253,7 +253,7 @@ function ApiglimpseHandler:log(conf)
     local req_headers = kong.request.get_headers() or {}
     local res_headers = kong.response.get_headers() or {}
 
-    local max_body = conf.max_body_bytes or 65536
+    local max_body = conf.max_body_bytes or 1048576
     local req_ct = req_headers["content-type"] or req_headers["Content-Type"]
     local res_ct = res_headers["content-type"] or res_headers["Content-Type"]
 

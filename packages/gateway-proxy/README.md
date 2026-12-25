@@ -45,7 +45,7 @@ Point clients at the proxy (`http://localhost:9080`), not the app. Traffic appea
 | `API_SENSOR_SAMPLE_RATE` | no | `1` | 0–1 sample rate |
 | `API_SENSOR_PROXY_PORT` | no | `9080` | Listen port |
 | `API_SENSOR_PROXY_HOST` | no | `0.0.0.0` | Listen host |
-| `API_SENSOR_MAX_BODY_BYTES` | no | `65536` | Max JSON body size for shape sampling |
+| `API_SENSOR_MAX_BODY_BYTES` | no | `1048576` | Kept in memory per JSON body (1 MB). Of a bigger one only the beginning is read |
 | `API_SENSOR_MAX_FORWARD_BYTES` | no | `10485760` | Largest request body it passes on. A bigger one gets 413 and never reaches your API |
 
 ## Programmatic use
@@ -63,7 +63,7 @@ await proxy.listen();
 ## Body capture limits
 
 - Method, path, status, latency, and redacted headers are always sampled (when sample rate allows).
-- JSON request/response bodies are shaped only when `Content-Type` looks like JSON (or the body starts with `{`/`[`) **and** size ≤ `API_SENSOR_MAX_BODY_BYTES` (64 KiB default).
+- JSON request/response bodies are shaped only when `Content-Type` looks like JSON (or the body starts with `{`/`[`) . Of a body over `API_SENSOR_MAX_BODY_BYTES` (1 MB) only the beginning is read.
 - Oversized / non-JSON / binary bodies skip `bodyShape` but still contribute inventory metadata.
 - Sampling never blocks or fails the proxied request (fail-open + circuit breaker).
 

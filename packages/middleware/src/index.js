@@ -1,44 +1,13 @@
-import { createSample, createSender, observeSignIn, resolveCallerHints, resolveSettings } from '@apiglimpse/shared';
+import { createSample, createSender, observeSignIn, readJson, resolveCallerHints, resolveSettings } from '@apiglimpse/shared';
 import { routeOf } from './route.js';
-
-const MAX_RESPONSE_CAPTURE_BYTES = 64 * 1024;
 
 function isJsonContentType(res) {
   try {
     const ct = res.getHeader?.('content-type') || res.getHeader?.('Content-Type') || '';
-    return String(ct).toLowerCase().includes('application/json');
+    return /[/+]json\b/i.test(String(ct));
   } catch {
     return false;
   }
-}
-
-function tryParseJsonChunk(chunk) {
-  try {
-    if (chunk == null || chunk === '') return undefined;
-    if (typeof chunk === 'function') return undefined;
-    if (typeof chunk === 'object' && !Buffer.isBuffer(chunk) && typeof chunk.pipe === 'function') {
-      return undefined;
-    }
-    if (typeof chunk === 'string') {
-      if (Buffer.byteLength(chunk, 'utf8') > MAX_RESPONSE_CAPTURE_BYTES) return undefined;
-      try {
-        return JSON.parse(chunk);
-      } catch {
-        return undefined;
-      }
-    }
-    if (Buffer.isBuffer(chunk)) {
-      if (chunk.length > MAX_RESPONSE_CAPTURE_BYTES) return undefined;
-      try {
-        return JSON.parse(chunk.toString('utf8'));
-      } catch {
-        return undefined;
-      }
-    }
-  } catch {
-    /* ignore */
-  }
-  return undefined;
 }
 
 /**
@@ -75,6 +44,11 @@ export function apiSensor(options = {}) {
       const originalSend = res.send.bind(res);
       const originalEnd = res.end.bind(res);
       let responseBody;
+      let responseBodyPartly = false;
+      const read = (text) => {
+        const json = readJson(text);
+        if (json) ({ value: responseBody, partly: responseBodyPartly } = json);
+      };
 
       res.json = (body) => {
         responseBody = body;
@@ -85,10 +59,9 @@ export function apiSensor(options = {}) {
         if (responseBody === undefined) {
           try {
             if (typeof body === 'string') {
-              const parsed = tryParseJsonChunk(body);
-              if (parsed !== undefined) responseBody = parsed;
+              read(body);
             } else if (Buffer.isBuffer(body)) {
-              // skip binary here
+              // comes by again in end()
             } else if (body !== undefined && typeof body !== 'function') {
               if (typeof body === 'object' && body !== null && typeof body.pipe === 'function') {
                 // stream
@@ -107,8 +80,7 @@ export function apiSensor(options = {}) {
         try {
           if (responseBody === undefined && chunk != null && typeof chunk !== 'function') {
             if (isJsonContentType(res)) {
-              const parsed = tryParseJsonChunk(chunk);
-              if (parsed !== undefined) responseBody = parsed;
+              if (typeof chunk === 'string' || Buffer.isBuffer(chunk)) read(chunk);
             }
           }
         } catch {
@@ -137,6 +109,7 @@ export function apiSensor(options = {}) {
             requestBody,
             responseBody,
             responseBodyCaptured,
+            responseBodyPartly,
             caller,
             authObserved: observeSignIn({ headers: req.headers, url: req.originalUrl || req.url, user: req.user }),
           });

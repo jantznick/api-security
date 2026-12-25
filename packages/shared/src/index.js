@@ -19,6 +19,10 @@ export { createSender, resolveSettings } from './sender.js';
 
 export { callerNameToSend, contentTypeToSend, headerNamesToSend, methodToSend } from './labels.js';
 
+export { MAX_JSON_BYTES, readJson } from './body.js';
+
+export { secretKindOf } from './secrets.js';
+
 export { UNMATCHED, cleanPath, routeTemplate, pathToSend } from './paths.js';
 
 export { SIGN_IN_WORDS, observeSignIn } from './signIn.js';
@@ -27,6 +31,7 @@ export { createSample, createEnvelope, validateEnvelope } from './envelope.js';
 
 export {
   CHECKS,
+  byHarm,
   FINDING_WINDOW_MS,
   checkEndpoint,
   countForCheck,
@@ -41,6 +46,8 @@ export {
 } from './findings.js';
 
 export { inListOfRecords, isSignInEndpoint } from './evidence.js';
+
+export { joinStretches, stretchOf } from './turns.js';
 
 export { inferSchemaFromShape, mergeSchemas } from './schema.js';
 

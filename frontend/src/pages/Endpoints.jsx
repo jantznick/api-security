@@ -136,7 +136,7 @@ export default function Endpoints() {
             </label>
             {check('findings', 'Has findings')}
             {check('sensitive', 'Has sensitive fields')}
-            {check('noSignIn', 'No auth observed')}
+            {check('noSignIn', 'Never signed in')}
             <p className="ml-auto text-ink-500">
               {filtered ? `${shown.length} of ${endpoints.length}` : `${endpoints.length} endpoints`}
             </p>

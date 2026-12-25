@@ -1,5 +1,5 @@
 import { normalizePath, endpointKey } from './normalize.js';
-import { SIGN_IN_WORDS, UNMATCHED, inListOfRecords, inferSchemaFromShape, mergeSchemas } from '@apiglimpse/shared';
+import { SIGN_IN_WORDS, UNMATCHED, inListOfRecords, inferSchemaFromShape, joinStretches, mergeSchemas, stretchOf } from '@apiglimpse/shared';
 import { LONG_NUMBER, bringsCredential, detectErrorDetails, detectSensitiveFields } from './heuristics.js';
 
 /** Map keys in a body can be anything; counts per field stay small whatever an app sends. */
@@ -25,6 +25,15 @@ const isSigningIn = (method, pathTemplate, sample, found) =>
   !pathTemplate.includes('{') &&
   bringsCredential(sample.request?.bodyShape) &&
   !found.some((field) => inListOfRecords(field.fieldPath));
+
+/** Answers that can hold data. Pages, pictures, fonts and scripts can't. */
+const NOT_DATA = /^(text\/(html|css|javascript|x-component)|image\/|font\/|audio\/|video\/|application\/(x-)?javascript|application\/(wasm|manifest\+json))/;
+
+/** "unread": a good answer we could not look into: a stream, a CSV, broken JSON. "partly": only its beginning. */
+function howRead({ response, responseBodyCaptured }) {
+  if (response?.bodyShape) return response.bodyShape.partly ? 'partly' : 'read';
+  return responseBodyCaptured === false && response?.contentType && !NOT_DATA.test(response.contentType) ? 'unread' : 'read';
+}
 
 /** Add `counts` onto the entry with this key, making it from `start` first. */
 function add(map, key, start, counts) {
@@ -120,7 +129,9 @@ export class InventoryAggregator {
     const signIn = said === 'none' && isSigningIn(method, pathTemplate, sample, found) ? 'unsure' : said;
     const result = resultOf(Number(sample.statusCode));
     const failed = Number(sample.statusCode) >= 400;
-    add(ep.answers, signIn, { signIn }, { [result]: 1, errors: failed ? 1 : 0 });
+    const read = result === 'ok' ? howRead(sample) : 'read';
+    const answers = add(ep.answers, signIn, { signIn }, { [result]: 1, errors: failed ? 1 : 0, ...(read === 'read' ? {} : { [read]: 1 }) });
+    answers.stretch = joinStretches(answers.stretch, stretchOf(result));
     // Only an answer shows how the endpoint can be used. A refusal shows that its check works.
     if (result === 'ok') {
       ep.authModes.add(signIn);
@@ -152,14 +163,16 @@ export class InventoryAggregator {
           const key = `${fieldPath}|${category}`;
           inThisAnswer.set(key, { fieldPath, category, byValue: byValue || Boolean(inThisAnswer.get(key)?.byValue) });
         }
-      } else if (failed) {
+      }
+      if (result === 'ok' || failed) {
         for (const path of detectErrorDetails(sample.response.bodyShape, 'response.body')) {
-          inThisAnswer.set(`${path}|error_detail`, { fieldPath: path, category: 'error_detail', byValue: false });
+          // GraphQL sends its errors with status 200.
+          if (failed || path.startsWith('response.body.errors[]')) inThisAnswer.set(`${path}|error_detail`, { fieldPath: path, category: 'error_detail', byValue: false });
         }
       }
       for (const [key, field] of inThisAnswer) {
         if (!ep.fields.has(key) && ep.fields.size >= MAX_FIELDS) continue;
-        const entry = add(ep.fields, key, field, { [failed ? 'inErrors' : sideOf(signIn)]: 1 });
+        const entry = add(ep.fields, key, field, { [field.category === 'error_detail' ? 'inErrors' : sideOf(signIn)]: 1 });
         entry.byValue = entry.byValue || field.byValue;
       }
     }
@@ -250,7 +263,10 @@ export class InventoryAggregator {
         for (const [code, n] of Object.entries(now.statusCodes)) ep.statusCodes[code] = (ep.statusCodes[code] || 0) + n;
         ep.requestSchema = mergeSchemas([ep.requestSchema, now.requestSchema]);
         ep.responseSchema = mergeSchemas([ep.responseSchema, now.responseSchema]);
-        for (const [word, { signIn, ...counts }] of now.answers) add(ep.answers, word, { signIn }, counts);
+        for (const [word, { signIn, stretch, ...counts }] of now.answers) {
+          const sum = add(ep.answers, word, { signIn }, counts);
+          sum.stretch = joinStretches(sum.stretch, stretch);
+        }
         for (const [id, { fieldPath, category, byValue, ...counts }] of now.fields) {
           const field = add(ep.fields, id, { fieldPath, category, byValue }, counts);
           field.byValue = field.byValue || byValue;

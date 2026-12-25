@@ -47,7 +47,13 @@
     { "word": "unsure", "headers": {"x-acme-license": "s3cr3t"} },
     { "word": "user", "headers": {}, "user": true },
     { "word": "user", "headers": { "x-shop-key": "s3cr3t" }, "user": true },
-    { "word": "bearer", "headers": { "authorization": "Bearer s3cr3t" }, "user": true }
+    { "word": "bearer", "headers": { "authorization": "Bearer s3cr3t" }, "user": true },
+    { "word": "unsure", "headers": { "x-telegram-init-data": "query_id=s3cr3t&hash=ab" } },
+    { "word": "unsure", "headers": { "x-webapp-context": "query_id=AAH&user=%7B%22id%22%3A279%7D&hash=s3cr3t0a1b2c3d4e5f60718293a4b5c6d7e8f9" } },
+    { "word": "unsure", "headers": { "x-acme-visitor": "s3cr3t0a1b2c3d4e5f60718293a4b5c6d7e8f9" } },
+    { "word": "none", "headers": { "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01", "x-request-id": "s3cr3t0a1b2c3d4e5f60718293a4b5c6d7e8f9" } },
+    { "word": "none", "headers": { "next-router-state-tree": "s3cr3t0a1b2c3d4e5f60718293a4b5c6d7e8f9", "next-action": "s3cr3t0a1b2c3d4e5f60718293a4b5c6d7e8f9", "x-client-data": "s3cr3t0a1b2c3d4e5f60718293a4b5c6d7e8f9", "if-none-match": "s3cr3t0a1b2c3d4e5f60718293a4b5c6d7e8f9" } },
+    { "word": "none", "headers": { "x-shop-visit": "0af76519-16cd-43dd-8448-eb211c80319c", "x-page-note": "a long text with many ordinary words in it and 2026" } }
   ],
   "neverSent": ["s3cr3t", "czNjcjN0"]
 }

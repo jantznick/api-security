@@ -93,6 +93,46 @@ describe('@apiglimpse/next Route Handler wrap', () => {
     });
   });
 
+  it('reads up to 1 MB of JSON, and of more only the beginning', async () => {
+    await withCollector(async ({ sensor, waitForEnvelope }) => {
+      for (const n of [10, 3000, 50_000]) {
+        const rows = Array.from({ length: n }, (_, i) => ({ id: i, email: `ann${i}@example.com` }));
+        const handler = sensor.wrap(async () => Response.json(rows));
+        const envelope = waitForEnvelope();
+        assert.equal((await (await handler(new Request('http://localhost/api/big'))).json()).length, n);
+        const [sample] = (await envelope).body.samples;
+        assert.equal(sample.responseBodyCaptured, true);
+        assert.equal(sample.response.bodyShape.items[0].properties.email.format, 'email');
+        assert.equal(Boolean(sample.response.bodyShape.partly), n > 10);
+      }
+    });
+  });
+
+  it('passes a slow answer on right away, while it is still being written', async () => {
+    await withCollector(async ({ sensor, waitForEnvelope }) => {
+      let finish;
+      const body = new ReadableStream({
+        start(out) {
+          out.enqueue(new TextEncoder().encode('{"email":"a@b.co",'));
+          finish = () => {
+            out.enqueue(new TextEncoder().encode('"id":1}'));
+            out.close();
+          };
+        },
+      });
+      const envelope = waitForEnvelope();
+      const res = await sensor.wrap(async () => new Response(body, { headers: { 'content-type': 'application/json' } }))(
+        new Request('http://localhost/api/slow'),
+      );
+      const reader = res.body.getReader();
+      assert.match(new TextDecoder().decode((await reader.read()).value), /^\{"email"/); // before finish()
+      finish();
+      while (!(await reader.read()).done);
+      const [sample] = (await envelope).body.samples;
+      assert.equal(sample.response.bodyShape.properties.email.format, 'email');
+    });
+  });
+
   it('clones request so handler can still read JSON body', async () => {
     await withCollector(async ({ sensor, waitForEnvelope }) => {
       const handler = sensor.wrap(async (request) => {

@@ -9,7 +9,8 @@
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const NUMERIC_RE = /^\d{1,18}$/;
+/** One or two digits are part of the route itself, as in /3/movie/{id}: connectors already replace ids. */
+const NUMERIC_RE = /^\d{3,18}$/;
 const HEX_RE = /^[0-9a-f]{8,64}$/i;
 // Many clients send the @ in a path as %40.
 const EMAIL_RE = /^[^\s@]+(?:@|%40)[^\s@]+\.[^\s@]+$/i;
@@ -61,8 +62,8 @@ function classifySegment(segment) {
   if (EMAIL_RE.test(segment)) return '{email}';
   if (NUMERIC_RE.test(segment)) return '{id}';
   if (HEX_RE.test(segment) && segment.length >= 16) return '{hex}';
-  // Long opaque tokens in path (not short words)
-  if (BASE64ISH_RE.test(segment) && !/^[a-z]+$/i.test(segment) && segment.length >= 24) {
+  // Long opaque tokens. Without a digit it is a route: /user/two-factor-recovery-codes
+  if (BASE64ISH_RE.test(segment) && /\d/.test(segment) && segment.length >= 24) {
     return '{token}';
   }
   return segment;

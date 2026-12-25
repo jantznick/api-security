@@ -6,18 +6,22 @@
  * proves nothing, and a caller we can't place ("unsure") never counts against anyone.
  *
  * Rows, one set per endpoint, the newest 30 days (backend/prisma: EndpointAnswerDay, EndpointFieldDay):
- *   answers  { day, signIn, ok, refused, other, errors, firstOkAt, lastOkAt, lastRefusedAt }
+ *   answers  { day, signIn, ok, refused, other, errors, turns, unread, partly, firstOkAt, lastOkAt, lastRefusedAt }
+ *            turns: see turns.js; unread and partly: good answers we could not (wholly) look into
  *   fields   { day, fieldPath, category, byValue, notSignedIn, signedIn, unsure, inErrors, lastAt }
  *            sensitive fields in answers; notSignedIn, signedIn and unsure count 2xx answers only
  */
 
-import { inListOfRecords, isAboutPeople, isOwnData, isSignInEndpoint, mayHaveOwnCheck, weighFields } from './evidence.js';
+import {
+  inListOfRecords, isAboutPeople, isCart, isListing, isOwnData, isSignInEndpoint, maybeForBrowsers, mayHaveOwnCheck, secretFields,
+  weighFields,
+} from './evidence.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Only the last 7 days count. */
 export const FINDING_WINDOW_MS = 7 * DAY;
 
-const OWN_CHECK = 'Other callers without sign-in were refused, so it may have a check that we do not recognize.';
+const OWN_CHECK = 'In between, other callers without sign-in were refused, so it may have a check that we do not recognize.';
 
 const RANK = { high: 3, medium: 2, low: 1 };
 
@@ -55,18 +59,13 @@ const MAYBE_PUBLIC = new Set([
 ]);
 /** Not checked by a sign-in: a webhook has a signature, a cart belongs to a visitor. */
 const OPEN_WRITES = new Set([
-  'webhook', 'webhooks', 'hook', 'hooks', 'callback', 'callbacks', 'cart', 'basket', 'graphql', 'analytics',
-  'track', 'health', 'csrf',
+  'webhook', 'webhooks', 'hook', 'hooks', 'callback', 'callbacks', 'graphql', 'gql', 'analytics', 'track', 'health', 'csrf',
 ]);
 /** Open forms. Only for POST: deleting an event is something else. */
-const OPEN_FORMS = new Set(['contact', 'newsletter', 'subscribe', 'feedback', 'search', 'events', 'checkout']);
+const OPEN_FORMS = new Set(['contact', 'newsletter', 'subscribe', 'feedback', 'search', 'events']);
 
 /** The last name in a field path, written one way: "items[].reset_token" -> "resettoken". */
 const leaf = (fieldPath) => fieldPath.split('.').pop().replace(/[^a-z0-9]/gi, '').toLowerCase();
-const PASSWORDS = new Set(['password', 'passwd', 'pwd', 'passwordhash', 'resettoken', 'cvv', 'cvc']);
-/** Showing these once, to whoever just made them, is normal. */
-const SECRETS = new Set(['privatekey', 'clientsecret', 'secret']);
-
 const list = (items) => {
   const all = [...new Set(items)];
   return all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}` : all[0];
@@ -76,13 +75,13 @@ const seen = (n) => (n === 1 ? 'Seen once' : 'Seen twice');
 const time = (value) => (value ? new Date(value).getTime() : NaN);
 const inWindow = (rows, now) => rows.filter((row) => time(row.day) > now - FINDING_WINDOW_MS);
 
-/** Totals per caller: { notSignedIn, signedIn, unsure }, each { ok, refused, other }. */
+/** Totals per caller: { notSignedIn, signedIn, unsure }, each { ok, refused, other, turns, unread, partly }. */
 export function sumAnswers(rows) {
-  const zero = () => ({ ok: 0, refused: 0, other: 0 });
+  const zero = () => ({ ok: 0, refused: 0, other: 0, turns: 0, unread: 0, partly: 0 });
   const sum = { notSignedIn: zero(), signedIn: zero(), unsure: zero() };
   for (const row of rows || []) {
     const side = row.signIn === 'none' ? sum.notSignedIn : row.signIn === 'unsure' ? sum.unsure : sum.signedIn;
-    for (const result of ['ok', 'refused', 'other']) side[result] += row[result] || 0;
+    for (const result of Object.keys(side)) side[result] += row[result] || 0;
   }
   return sum;
 }
@@ -133,11 +132,7 @@ function gotInAfterRefusal(answers) {
 }
 
 const ofKind = (fields) => fields.filter((field) => kindOf(field));
-const secretsIn = (fields, method) =>
-  fields.filter((field) => {
-    const last = leaf(field.fieldPath);
-    return isCard(field) || PASSWORDS.has(last) || (SECRETS.has(last) && method !== 'POST');
-  });
+const secretsIn = (fields, method, path) => [...fields.filter(isCard), ...secretFields(fields, method, path)];
 const isCard = (field) => field.category === 'card' && Boolean(field.byValue);
 const inOk = (field) => (field.notSignedIn || 0) + (field.signedIn || 0) + (field.unsure || 0);
 const most = (fields, count) => Math.max(0, ...fields.map(count));
@@ -155,17 +150,18 @@ export function versionOf(pathTemplate) {
   };
 }
 
-/** The newest other version of this endpoint that gives answers, or null. */
+/** The newest other version of this endpoint that is in use, or that is locked while this one is open; or null. */
 export function newerVersion(endpoint, endpoints, at = Date.now()) {
   const own = versionOf(endpoint.pathTemplate);
   if (!own) return null;
+  const isOpen = sumAnswers(inWindow(endpoint.answers || [], Number(at))).notSignedIn.ok > 0;
   const newer = (endpoints || []).filter((other) => {
     const theirs = versionOf(other.pathTemplate);
     return (
       theirs?.version > own.version &&
       other.method === endpoint.method &&
       theirs.with(own.version) === own.with(own.version) &&
-      okAnswers(other, Number(at)) > 0
+      (okAnswers(other, Number(at)) > 0 || (isOpen && sumAnswers(inWindow(other.answers || [], Number(at))).notSignedIn.refused > 0))
     );
   });
   return newer.sort((a, b) => versionOf(b.pathTemplate).version - versionOf(a.pathTemplate).version)[0] || null;
@@ -185,8 +181,8 @@ const okAnswers = (endpoint, now) => {
  * @param {Date|number} [at] now, for tests
  * @param {object|null} [newer] the newer version of the same endpoint, see newerVersion
  * @returns {{ check: string, severity: 'high'|'medium'|'low', times: number, title: string, why: string,
- *   proof: string, fix: string, kinds: string[] }[]} times: seen in the last 7 days; kinds: what was in the
- *   answers, in words
+ *   proof: string, fix: string, kinds: string[], alsoRefuses: boolean }[]} times: seen in the last 7 days; kinds: what was in the
+ *   answers, in words; alsoRefuses: others are refused in between, so one refusal proves no fix
  */
 export function runChecks(endpoint, at = Date.now(), newer = null) {
   const now = Number(at);
@@ -194,19 +190,19 @@ export function runChecks(endpoint, at = Date.now(), newer = null) {
   const path = String(endpoint?.pathTemplate || '/');
   const name = `${method} ${path}`;
   const sum = sumAnswers(inWindow(endpoint?.answers || [], now));
-  const fields = weighFields(sumFields(inWindow(endpoint?.fields || [], now)), method, path);
+  const fields = weighFields(sumFields(inWindow(endpoint?.fields || [], now)), method, path, endpoint?.responseSchema);
   const open = sum.notSignedIn;
   const found = [];
+  /** Someone who got in may have shown something we don't recognize. */
+  const ownCheck = mayHaveOwnCheck(open) && !signInWentMissing(endpoint?.answers || []);
   const add = (check, severity, times, title, why, proof, fix, kinds = []) =>
-    found.push({ check, severity, times, title, why, proof, fix, kinds });
+    found.push({ check, severity, times, title, why, proof, fix, kinds, alsoRefuses: ownCheck });
 
   const signIn = isSignInEndpoint(method, path);
   const given = ofKind(fields).filter((field) => field.notSignedIn > 0 && !field.ownData);
   if (!signIn || given.length) {
     const missingSince = open.ok > 0 ? signInWentMissing(endpoint?.answers || []) : null;
-    /** Someone who got in may have shown something we don't recognize. */
-    const ownCheck = !missingSince && mayHaveOwnCheck(open);
-    const quiet = signIn || hasWord(path, OPEN_WRITES) || (method === 'POST' && hasWord(path, OPEN_FORMS));
+    const quiet = signIn || isCart(path) || hasWord(path, OPEN_WRITES) || (method === 'POST' && hasWord(path, OPEN_FORMS));
     const changes = !quiet && WRITES.includes(method) && open.ok >= 3;
     const signInFix = 'Ask for sign-in before this endpoint runs. Use the same check as your other endpoints.';
 
@@ -219,7 +215,12 @@ export function runChecks(endpoint, at = Date.now(), newer = null) {
       const worst = given.some((field) => (['ssn', 'card'].includes(field.category) || isToken(field)) && field.sure && !maybeTheirs(field));
       const onlyTheirs = given.every(maybeTheirs);
       const many = hasId(path) || kinds.length > 1 || given.some((field) => field.fieldPath.includes('[]'));
-      const maybePublic = !worst && (hasWord(path, MAYBE_PUBLIC) || !isAboutPeople({ pathTemplate: path, responseSchema: endpoint?.responseSchema }, given));
+      /** Nobody puts a list of personal addresses with phone numbers online on purpose. */
+      const contactList = ['email', 'phone'].every((category) => given.some((field) => field.category === category && inListOfRecords(field.fieldPath)));
+      const maybePublic =
+        !worst &&
+        (hasWord(path, MAYBE_PUBLIC) || isListing(path) ||
+          !(contactList || isAboutPeople({ pathTemplate: path, responseSchema: endpoint?.responseSchema }, given)));
       const byNameOnly = !given.some((field) => field.sure);
       const high = (worst || many) && !byNameOnly && !maybePublic && !onlyTheirs && !ownCheck;
       const count = most(given, (field) => field.notSignedIn);
@@ -270,10 +271,11 @@ export function runChecks(endpoint, at = Date.now(), newer = null) {
     }
 
     if (changes) {
-      const high = !ownCheck && ((method !== 'POST' && hasId(path)) || hasWord(path, new Set(['admin'])));
+      const matters = (method !== 'POST' && hasId(path)) || hasWord(path, new Set(['admin']));
+      const high = matters && !ownCheck;
       add(
         'change_without_sign_in',
-        high ? 'high' : 'medium',
+        high ? 'high' : matters ? 'medium' : 'low',
         open.ok,
         `${name} works without sign-in`,
         high
@@ -287,10 +289,16 @@ export function runChecks(endpoint, at = Date.now(), newer = null) {
     }
   }
 
-  const secrets = secretsIn(fields, method).filter((field) => inOk(field) > 0);
+  const secrets = secretsIn(fields, method, path).filter((field) => inOk(field) > 0);
   if (secrets.length) {
-    const shown = (field) => field.fieldPath.replace(/^response\.body\.?/, '').replace(/^\[\]\.?/, '');
-    const word = (field) => (isCard(field) ? 'a full card number' : `a ${shown(field).split('.').pop()} field`);
+    // "{password}" stands for a name that we didn't send, and in "db_password.value" the name is one level up.
+    const shown = (field) => field.fieldPath.replace(/^response\.body\.?/, '').replace(/^\[\]\.?/, '').replace('{code}', 'one-time code').replace(/\{(password|secret|api_key)\}/g, '$1');
+    const word = (field) => {
+      if (isCard(field)) return 'a full card number';
+      const own = shown(field).replace(/\[\]$/, '').replace(/\.(value|val|current|raw)$/i, '').split('.').pop();
+      const called = own.startsWith('{') ? field.category : own;
+      return `${/^[aeiou]/i.test(called) ? 'an' : 'a'} ${called} field`;
+    };
     const kinds = [...new Set(secrets.map(word))];
     const lines = secrets.map((field) => {
       const count = inOk(field);
@@ -300,15 +308,17 @@ export function runChecks(endpoint, at = Date.now(), newer = null) {
     });
     add(
       'secret_in_answer',
-      secrets.some((field) => !isCard(field) || field.sure) ? 'high' : 'medium',
+      secrets.some((field) => (isCard(field) ? field.sure : !maybeForBrowsers(field, path))) ? 'high' : 'medium',
       most(secrets, inOk),
       `${name} returns ${list(kinds)}`,
       secrets.every(isCard)
         ? 'A page should show the last four digits at most.'
-        : secrets.some((field) => /^pass|^pwd/.test(leaf(field.fieldPath)))
+        : secrets.some((field) => field.category === 'password')
           ? 'Even a scrambled password helps an attacker. No page needs this field.'
-          : 'Whoever reads this answer can use it. No page needs this field.',
-      `${lines.join(' ')} We only saw the ${secrets.some(isCard) ? 'name and the format' : 'name'}, not what was in it.`,
+          : secrets.every((field) => maybeForBrowsers(field, path))
+            ? 'This may be a key that is made for web pages, such as one for a map. If so, accept it.'
+            : 'Whoever reads this answer can use it. No page needs this field.',
+      `${lines.join(' ')} We only saw the ${secrets.some((field) => field.byValue) ? 'name and the format' : 'name'}, not what was in it.`,
       'Choose the fields you send, instead of sending the whole record.',
       kinds,
     );
@@ -326,7 +336,7 @@ export function runChecks(endpoint, at = Date.now(), newer = null) {
       count,
       `${name} is still used next to ${newer.pathTemplate}`,
       locked ? 'The new version is locked, the old one is still open.' : 'Old versions often miss later fixes.',
-      `${oldName}: **${number(count)} ${count === 1 ? 'answer' : 'answers'}**, last used {day:${new Date(lastOk).toISOString()}}. ${newName}: ${number(okAnswers(newer, now))} answers.`,
+      `${oldName}: **${number(count)} ${count === 1 ? 'answer' : 'answers'}**, last used {day:${new Date(lastOk).toISOString()}}. ${newName}: ${number(okAnswers(newer, now))} answers${locked ? `, ${number(theirs.notSignedIn.refused)} refused` : ''}.`,
       `Find who still uses ${oldName}, move them, then switch it off. Answer 410 (gone) for a while, so you notice who is left.`,
     );
   }
@@ -363,9 +373,19 @@ export function visibleFindings(findings) {
   return findings.filter((f) => !HIDDEN_BY_DATA.has(f.check) || !data.has(f.endpointId));
 }
 
+/** Social security and card numbers, then passwords and tokens, then other data of people, then the rest. */
+function harmOf({ check, kinds = [] }) {
+  if (kinds.some((kind) => [KINDS[2], KINDS[3], 'a full card number'].includes(kind))) return 3;
+  if (check === 'secret_in_answer' || kinds.includes(KINDS[6])) return 2;
+  return check === 'data_without_sign_in' ? 1 : 0;
+}
+
+/** Worst first. For the same severity, what does most harm. */
+export const byHarm = (a, b) => RANK[b.severity] - RANK[a.severity] || harmOf(b) - harmOf(a);
+
 /** What to show for one endpoint, worst first. */
 export function checkEndpoint(endpoint, at = Date.now(), newer = null) {
-  return visibleFindings(runChecks(endpoint, at, newer)).sort((a, b) => RANK[b.severity] - RANK[a.severity]);
+  return visibleFindings(runChecks(endpoint, at, newer)).sort(byHarm);
 }
 
 /** For a file, an email or a log: without marks, times in one time zone. */
@@ -399,7 +419,7 @@ export function countForCheck(check, { method, pathTemplate, answers = [], field
     case 'change_without_sign_in':
       return { bad: sum.notSignedIn.ok, good: sum.signedIn.ok, refused };
     case 'secret_in_answer': {
-      const bad = most(secretsIn(fields, String(method).toUpperCase()), inOk);
+      const bad = most(secretsIn(fields, String(method).toUpperCase(), pathTemplate), inOk);
       return { bad, good: Math.max(0, ok + sum.unsure.ok - bad), refused: 0 };
     }
     case 'old_version':
@@ -444,7 +464,7 @@ export function nextFinding(row, { bad, good, refused }, { at, finding = null, n
   if (bad > 0) {
     const kinds = finding?.kinds ?? row.kinds ?? [];
     const change = {
-      lastSeenAt: at, cleanRefused: 0, cleanAnswers: 0, cleanFrom: null, alsoRefuses: row.alsoRefuses || row.cleanRefused > 0,
+      lastSeenAt: at, cleanRefused: 0, cleanAnswers: 0, cleanFrom: null, alsoRefuses: finding ? finding.alsoRefuses : row.alsoRefuses,
       ...(finding ? { title: finding.title, severity: finding.severity, times: finding.times, why: finding.why, proof: finding.proof, fix: finding.fix, kinds } : {}),
     };
     const again = { ...change, ...REOPEN, openedAt: at, timesOpened: (row.timesOpened || 1) + 1 };

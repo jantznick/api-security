@@ -85,7 +85,7 @@ return {
             max_body_bytes = {
               type = "number",
               required = false,
-              default = 65536,
+              default = 1048576,
             },
           },
         },
