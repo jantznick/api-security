@@ -35,7 +35,11 @@ export class AppModule {}`,
     where: 'In app/api/…/route.js. Wrap each handler you want to see',
     code: `import { withApiSensor } from '@apiglimpse/next';
 
-export const GET = withApiSensor(async () => Response.json({ users: [] }));`,
+export const GET = withApiSensor(async (request) => {
+  const page = new URL(request.url).searchParams.get('page');
+  return Response.json({ users: [], page });
+});
+// Next.js answers a GET that never reads the request from a stored copy. We can't see those.`,
   },
 };
 

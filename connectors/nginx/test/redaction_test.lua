@@ -50,8 +50,19 @@ for value, want in pairs({
   ["078-05-1120"] = "ssn",
   ["4111 1111 1111 1111"] = "card",
   ["+1 (555) 010-4477"] = "phone",
-  ["4111111111111112"] = "none", -- fails the card check digit, too long for a phone
-  ["1735689600123456"] = "none",
+  ["4111111111111112"] = "digits", -- fails the card check digit, too long for a phone
+  ["1735689600123456"] = "digits",
+  ["5555555555554444"] = "card",
+  ["378282246310005"] = "card",
+  ["30569309025904"] = "card",
+  ["5901234123457"] = "none",
+  ["192.168.100.200"] = "none",
+  ["978-0-306-40615-7"] = "none",
+  ["support@example.com"] = "none",
+  ["000-12-3456"] = "none",
+  ["***-**-1234"] = "masked",
+  ["\226\128\162\226\128\162\226\128\162\226\128\162 4242"] = "masked",
+  [""] = "empty",
   ["short"] = "none",
 }) do
   assert_eq(redaction.detect_format(value) or "none", want, "format of " .. value)
@@ -123,8 +134,16 @@ local labels = fixture_of("labels.json")
 local function or_null(value)
   return value == nil and cjson.null or value
 end
+for list, ours in pairs({ methods = lists.methods, contentTypeList = lists.content_types, headerWords = lists.header }) do
+  assert_eq((ours:gsub("%s+", " "):match("^%s*(.-)%s*$")), labels[list], list)
+end
+for _, c in ipairs(labels.methodCases) do
+  assert_eq(redaction.method(c.value), c.sent, "method " .. c.value)
+end
 for _, c in ipairs(labels.serviceNames) do
-  assert_eq(or_null(redaction.resolve_caller({ ["x-service-name"] = c.value }).serviceName), c.sent, "service " .. c.value)
+  local sent = { ["x-service-name"] = c.value, ["x-client-name"] = "checkout" }
+  assert_eq(or_null(redaction.resolve_caller(sent, nil, labels.callers).serviceName), c.sent, "service " .. c.value)
+  assert_eq(redaction.resolve_caller(sent).serviceName, nil, "nothing listed")
 end
 for _, c in ipairs(labels.contentTypes) do
   assert_eq(or_null(redaction.content_type_base(c.value)), c.sent, "content type " .. c.value)
@@ -138,7 +157,7 @@ end
 local c1 = redaction.resolve_caller({ ["user-agent"] = "curl/8.0" }, "nginx-gateway")
 assert_eq(c1.key, "svc:nginx-gateway", "caller svc key")
 assert_eq(c1.userAgentFamily, "curl", "caller ua curl")
-local c2 = redaction.resolve_caller({ ["user-agent"] = "curl/8.0", ["x-service-name"] = "payments" }, nil)
+local c2 = redaction.resolve_caller({ ["user-agent"] = "curl/8.0", ["x-service-name"] = "payments" }, nil, "web,payments")
 assert_eq(c2.key, "svc:payments", "caller x-service-name")
 
 -- The same fixture every connector must pass: no value from headers or body is sent.
@@ -172,6 +191,23 @@ assert_true(same(sent.request, fixture.sentRequestHeaders), "fixture request hea
 assert_true(same(sent.response, fixture.sentResponseHeaders), "fixture response headers")
 assert_true(same(sent.body, fixture.bodyShape), "fixture body shape: " .. cjson.encode(sent.body))
 local text = cjson.encode(sent)
+
+-- What the caller sent and gets back is marked. Deep answers and every row of a list are looked at.
+local given = redaction.values_in({ contact = { email = "Ada@Example.com", phone = "+1 612 555 0142" } })
+local answer = redaction.shape_body({ email = "ada@example.com", phone = "(612) 555-0142", city = "Turin" }, nil, given)
+assert_eq(answer.properties.email.sent, true, "the caller's own email")
+assert_eq(answer.properties.phone.sent, true, "the caller's own phone")
+assert_eq(answer.properties.city.sent, nil, "not sent before")
+local rows, deep = {}, { email = "ada@example.com" }
+for i = 1, 40 do
+  rows[i] = { id = i }
+end
+rows[41] = { id = 41, email = "ada@example.com" }
+assert_eq(#redaction.shape_body(rows).items, 2, "rows that look the same once")
+for _ = 1, 8 do
+  deep = { data = deep }
+end
+assert_true(cjson.encode(redaction.shape_body(deep)):find('"email"', 1, true), "deep fields")
 for _, value in ipairs(fixture.neverSent) do
   assert_eq(text:find(value, 1, true), nil, "value sent: " .. value)
 end

@@ -11,7 +11,7 @@ from .words import FIELD_WORDS, PATH_WORDS
 Look = Callable[[str], Callable[[str], bool]]
 
 _WORDS = frozenset((PATH_WORDS + FIELD_WORDS).split())
-# gizmoId, gizmo_count, isGizmo: a field name, whatever a gizmo is.
+# gizmoId, gizmo_count, isGizmo: likely a field name, whatever a gizmo is. But so is ann_id.
 _ENDINGS = frozenset(
     "id ids at by on code count type date time url uri key ref number no name amount total status flag"
     " enabled index size".split()
@@ -22,7 +22,7 @@ _IDENTIFIER = re.compile(r"[$@_]*[A-Za-z][A-Za-z0-9_]*")
 
 
 def _kind_of(key: str) -> str:
-    """"ordinary" words, "new" (an unknown field name, or a name such as "jane") or "data"."""
+    """"ordinary" words, "likely" (gizmoId, or ann_id), "new" (an unknown field name, or a name such as "jane") or "data"."""
     text = re.sub(r"([a-z])([A-Z])", r"\1_\2", re.sub(r"^[$@_]+", "", key)).lower()
     parts = re.split(r"[-_.:/ ]", text)
     if len(key) > 40:
@@ -35,7 +35,7 @@ def _kind_of(key: str) -> str:
     if len(digits) > 1 or len("".join(digits)) > 2:
         return "data"
     is_field = len(parts) > 1 and (parts[-1] in _ENDINGS or parts[0] in _BEGINNINGS)
-    return "ordinary" if is_field else "new"
+    return "likely" if is_field else "new"
 
 
 class FieldMemory:
@@ -97,11 +97,10 @@ class FieldMemory:
 
 def names_to_send(keys: list[str], is_field: Callable[[str], bool]) -> list[str]:
     """{"jane": 1, "bob": 2} is data used as names: both become {key}. A name we don't know is only
-    sent when most of its neighbours are ordinary field names, none of them is data, and it keeps
-    coming back."""
+    sent when it keeps coming back, no neighbour is data, and most are ordinary or likely names."""
     kinds = [_kind_of(key) for key in keys]
-    is_map = "data" in kinds or kinds.count("new") >= kinds.count("ordinary")
+    is_map = "data" in kinds or kinds.count("new") >= kinds.count("ordinary") + kinds.count("likely")
     return [
-        key if kind == "ordinary" or (kind == "new" and not is_map and is_field(key)) else "{key}"
+        key if kind == "ordinary" or (kind != "data" and not is_map and is_field(key)) else "{key}"
         for key, kind in zip(keys, kinds)
     ]

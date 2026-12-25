@@ -2,6 +2,10 @@
 
 API Glimpse turns live traffic into inventory you can browse and export. These are the stories teams run today — no protect mode or gateway required.
 
+## What is wrong right now
+
+Open a service and the first tab, **Findings**, says which endpoints gave out personal data, passwords or card numbers without sign-in, which ones can be changed by anyone, which old versions are still in use and which errors show your code. Each finding comes with how often it was seen, and code for your framework. It closes by itself once the traffic shows that it is fixed. See [Concepts](/concepts#findings).
+
 ## Docs vs reality
 
 Specs and OpenAPI files drift. Inventory lists the **methods and path templates that actually got hit**, with hit counts. Export OpenAPI from the dashboard to compare “what we documented” vs “what traffic touched.”

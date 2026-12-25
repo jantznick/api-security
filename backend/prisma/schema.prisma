@@ -426,7 +426,8 @@ model Signal {
 
 
 /// Requests that match no route of the app, as one total per service, day (UTC) and status. Kept 30
-/// days. Not endpoints: they don't use up the plan.
+/// days. Not endpoints: they don't use up the plan. Status "lost": requests nobody looked at, because
+/// the app had more of them than its connector could send.
 model UnmatchedDay {
   serviceId String
   service   Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)

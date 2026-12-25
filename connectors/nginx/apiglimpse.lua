@@ -223,6 +223,7 @@ local function read_env_defaults()
   if svc and svc ~= "" then
     cfg.service_name = svc
   end
+  cfg.callers = text(os.getenv("API_SENSOR_CALLERS")) or cfg.callers
   cfg.sample_rate = getenv_num("API_SENSOR_SAMPLE_RATE", cfg.sample_rate)
   cfg.max_body_bytes = getenv_num("API_SENSOR_MAX_BODY_BYTES", cfg.max_body_bytes)
 end
@@ -336,7 +337,7 @@ function _M.log_request()
     local method = ngx.req.get_method()
     local path = redaction.clean_path(ngx.var.uri)
     local status = tonumber(ngx.status) or 0
-    local endpoint = tostring(method) .. " " .. path
+    local endpoint = redaction.method(method) .. " " .. path
     local req_headers = ngx.req.get_headers() or {}
     local auth = redaction.observe_sign_in(req_headers, ngx.var.args)
 
@@ -349,11 +350,12 @@ function _M.log_request()
         req_raw = data
       end
     end
-    local req_shape = nil
+    local req_shape, sent = nil, nil
     if req_raw then
       local decoded = try_parse_json_body(req_raw, req_ct, cfg.max_body_bytes)
       if decoded ~= nil then
         req_shape = redaction.shape_body(decoded, redaction.look(endpoint .. " request"))
+        sent = redaction.values_in(decoded)
       end
     end
 
@@ -376,15 +378,15 @@ function _M.log_request()
     if res_raw and not ngx.ctx.apiglimpse_res_skip then
       local decoded = try_parse_json_body(res_raw, res_ct, cfg.max_body_bytes)
       if decoded ~= nil then
-        res_shape = redaction.shape_body(decoded, redaction.look(endpoint .. (status >= 400 and " error" or " response")))
+        res_shape = redaction.shape_body(decoded, redaction.look(endpoint .. (status >= 400 and " error" or " response")), sent)
         response_body_captured = true
       end
     end
 
-    local caller = redaction.resolve_caller(req_headers, cfg.service_name)
+    local caller = redaction.resolve_caller(req_headers, cfg.service_name, cfg.callers)
 
     local sample = {
-      method = string.upper(tostring(method or "GET")),
+      method = redaction.method(method),
       path = path,
       statusCode = status,
       latencyMs = tonumber(ngx.var.request_time) and (tonumber(ngx.var.request_time) * 1000) or 0,

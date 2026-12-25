@@ -74,6 +74,6 @@ Soft launch stays **User → Project**. Next tenancy model (not shipped yet): **
 
 **Why:** Matches how enterprise traffic already flows; easier install story for platform teams; same envelope v1 as app connectors.
 
-**Topology:** Callers should set `API_SENSOR_SERVICE_NAME` or `X-Service-Name` for quality edges (UA-only is fallback noise).
+**Topology:** Callers send `X-Service-Name`, and the called service lists those names in `API_SENSOR_CALLERS` (since 2026-12-25; a name that isn't listed never leaves the app). UA-only is fallback noise.
 
 **Non-goals for v1:** Full body capture at the gateway, blocking inside Kong/Nginx (use an external WAF).

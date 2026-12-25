@@ -17,7 +17,7 @@ export { DEFAULT_AGENT_URL, NO_KEY_MESSAGE, PRIVATE_KEY_MESSAGE, resolveConnecti
 
 export { createSender, resolveSettings } from './sender.js';
 
-export { contentTypeToSend, headerNamesToSend, serviceNameToSend } from './labels.js';
+export { callerNameToSend, contentTypeToSend, headerNamesToSend, methodToSend } from './labels.js';
 
 export { UNMATCHED, cleanPath, routeTemplate, pathToSend } from './paths.js';
 
@@ -30,7 +30,6 @@ export {
   FINDING_WINDOW_MS,
   checkEndpoint,
   countForCheck,
-  isSignInEndpoint,
   newerVersion,
   nextFinding,
   plainText,
@@ -40,6 +39,8 @@ export {
   versionOf,
   visibleFindings,
 } from './findings.js';
+
+export { inListOfRecords, isSignInEndpoint } from './evidence.js';
 
 export { inferSchemaFromShape, mergeSchemas } from './schema.js';
 

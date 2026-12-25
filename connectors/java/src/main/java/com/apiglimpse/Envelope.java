@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.Optional;
 
 /**
@@ -57,7 +58,7 @@ public final class Envelope {
         ? Labels.headerNames(in.responseHeaderNames)
         : Labels.headerNames(resHeaders.keySet());
 
-    String method = in.method == null || in.method.isBlank() ? "GET" : in.method.toUpperCase(Locale.ROOT);
+    String method = Labels.method(in.method);
     String path = Paths.toSend(in.route, in.path, in.statusCode);
     String endpoint = method + " " + path + " ";
     String side = in.statusCode >= 400 ? "error" : "response";
@@ -69,14 +70,15 @@ public final class Envelope {
     request.put("headerNames", reqNames);
     request.put("headers", Redaction.redactHeaders(reqHeaders));
     request.put("bodyShape", in.hasRequestBody
-        ? Redaction.shapeBody(in.requestBody, FIELDS.look(endpoint + "request"), "", 0) : null);
+        ? Redaction.shapeBody(in.requestBody, FIELDS.look(endpoint + "request"), Set.of()) : null);
 
     Map<String, Object> response = new LinkedHashMap<>();
     response.put("contentType", contentType(resHeaders));
     response.put("headerNames", resNames);
     response.put("headers", Redaction.redactHeaders(resHeaders));
     response.put("bodyShape", in.hasResponseBody
-        ? Redaction.shapeBody(in.responseBody, FIELDS.look(endpoint + side), "", 0) : null);
+        ? Redaction.shapeBody(in.responseBody, FIELDS.look(endpoint + side),
+            in.hasRequestBody ? Redaction.valuesIn(in.requestBody) : Set.of()) : null);
 
     Map<String, Object> sample = new LinkedHashMap<>();
     sample.put("method", method);
@@ -132,8 +134,9 @@ public final class Envelope {
     return ValidationResult.success();
   }
 
-  /** Build SF3 caller hints. A service name in a safe format is preferred. */
-  public static Map<String, Object> resolveCaller(Map<String, String> headers, String serviceName) {
+  /** Build SF3 caller hints. The name in X-Service-Name counts when it is one of callers. */
+  public static Map<String, Object> resolveCaller(
+      Map<String, String> headers, String serviceName, String callers) {
     Map<String, String> lower = new LinkedHashMap<>();
     if (headers != null) {
       for (Map.Entry<String, String> e : headers.entrySet()) {
@@ -143,8 +146,7 @@ public final class Envelope {
       }
     }
     String explicit = firstNonEmpty(
-        Labels.serviceName(lower.get("x-service-name")),
-        Labels.serviceName(lower.get("x-client-name")),
+        Labels.callerName(lower.get("x-service-name"), callers),
         serviceName);
     explicit = explicit == null ? null : explicit.substring(0, Math.min(explicit.length(), 64));
     String ua = String.valueOf(lower.getOrDefault("user-agent", "")).toLowerCase(Locale.ROOT);

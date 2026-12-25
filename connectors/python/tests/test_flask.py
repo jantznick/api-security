@@ -103,7 +103,7 @@ def test_flask_request_body_shape(transport):
     sample = _wait_envelope(transport)["samples"][0]
     assert sample["request"]["bodyShape"]["properties"]["password"] == {"type": "string"}
     assert sample["request"]["bodyShape"]["properties"]["email"] == {"type": "string", "format": "email"}
-    assert sample["response"]["bodyShape"]["properties"]["echo"] == {"type": "string", "format": "email"}
+    assert sample["response"]["bodyShape"]["properties"]["echo"] == {"type": "string", "format": "email", "sent": True}
 
 
 def test_flask_empty_and_binary_not_captured(transport):

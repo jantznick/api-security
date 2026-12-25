@@ -33,6 +33,12 @@ return {
             },
           },
           {
+            callers = {
+              type = "string",
+              required = false,
+            },
+          },
+          {
             sample_rate = {
               type = "number",
               required = false,

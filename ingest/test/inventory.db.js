@@ -258,6 +258,12 @@ it('pages that do not exist are one total, not endpoints', async () => {
   await upsert(collector.drain());
   assert.deepEqual((await endpointAt('/api/carts/{id}')).statusCodes, { 200: 2, 404: 1 });
   assert.equal((await totals()).at(-1).count, 5);
+
+  // Requests the app had no room to send.
+  collector.addLost(7);
+  collector.addLost(2);
+  await upsert(collector.drain());
+  assert.deepEqual((await totals()).map((t) => [t.status, t.count]).at(-1), ['lost', 9]);
 });
 
 it('at the limit of the plan the message is still accepted, and the rest is counted once', async () => {

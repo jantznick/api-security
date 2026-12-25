@@ -7,6 +7,8 @@ export interface ApiSensorOptions {
   sampleRate?: number;
   /** Name of this app when it calls others. Default: API_SENSOR_SERVICE_NAME. */
   serviceName?: string;
+  /** Names your other services send in X-Service-Name. Others are not sent. Default: API_SENSOR_CALLERS, "web,billing-api". */
+  callers?: string | string[];
   flushIntervalMs?: number;
   maxBatchSize?: number;
   maxBufferSize?: number;

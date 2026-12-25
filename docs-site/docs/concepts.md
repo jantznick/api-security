@@ -16,6 +16,8 @@ API Glimpse stores **schemas, counters, and tags** — not long-lived raw reques
 - Connectors remove secrets (authorization, cookies, and similar) before data leaves your app
 - We sample response *shapes* (field names and types), not full payloads
 - Streaming responses, binary bodies, and oversized JSON are **not** captured
+- A connector sends up to 50 requests a second per copy of your app. If you have more, the rest is counted and the dashboard says how many weren't looked at
+- In very big answers we look at the first 2,000 things, up to 12 levels deep and 200 fields per object
 - Samples may include optional `responseBodyCaptured` so you can tell when a response schema came from a real body
 - Samples exist briefly for aggregation, then are discarded
 

@@ -1,6 +1,6 @@
 import { normalizePath, endpointKey } from './normalize.js';
-import { SIGN_IN_WORDS, UNMATCHED, inferSchemaFromShape, mergeSchemas } from '@apiglimpse/shared';
-import { detectErrorDetails, detectSensitiveFields } from './heuristics.js';
+import { SIGN_IN_WORDS, UNMATCHED, inListOfRecords, inferSchemaFromShape, mergeSchemas } from '@apiglimpse/shared';
+import { LONG_NUMBER, bringsCredential, detectErrorDetails, detectSensitiveFields } from './heuristics.js';
 
 /** Map keys in a body can be anything; counts per field stay small whatever an app sends. */
 const MAX_FIELDS = 100;
@@ -9,9 +9,22 @@ const MAX_FIELDS = 100;
 const MAX_ENDPOINTS = 2000;
 const MAX_EDGES = 5000;
 
+/** Kept with the requests for pages that don't exist: also no endpoints, and also only a number per day. */
+const LOST = 'lost';
+
 const resultOf = (status) =>
   status >= 200 && status < 300 ? 'ok' : status === 401 || status === 403 ? 'refused' : 'other';
 const sideOf = (signIn) => (signIn === 'none' ? 'notSignedIn' : signIn === 'unsure' ? 'unsure' : 'signedIn');
+
+/**
+ * A POST that brings a password, a code or a passkey is a sign-in or a sign-up, whatever its address
+ * says: we can't call that caller "not signed in". An answer with a list of records is no sign-in.
+ */
+const isSigningIn = (method, pathTemplate, sample, found) =>
+  method === 'POST' &&
+  !pathTemplate.includes('{') &&
+  bringsCredential(sample.request?.bodyShape) &&
+  !found.some((field) => inListOfRecords(field.fieldPath));
 
 /** Add `counts` onto the entry with this key, making it from `start` first. */
 function add(map, key, start, counts) {
@@ -41,6 +54,13 @@ export class InventoryAggregator {
 
   get isEmpty() {
     return !this.hello && this.endpoints.size + this.edges.size + this.unmatched.size === 0;
+  }
+
+  /** Requests nobody looked at: the app had more than it could send, or we had no room. */
+  addLost(count, now = new Date()) {
+    if (!Number.isInteger(count) || count < 1) return;
+    const at = now.toISOString();
+    add(this.unmatched, `${at.slice(0, 10)} ${LOST}`, { status: LOST }, { count: Math.min(count, 1_000_000) }).lastSeenAt = at;
   }
 
   /**
@@ -94,7 +114,10 @@ export class InventoryAggregator {
     ep.statusCodes[status] = (ep.statusCodes[status] || 0) + 1;
 
     // A connector that says nothing, or something new, is not saying "nobody was signed in".
-    const signIn = SIGN_IN_WORDS.includes(sample.authObserved) ? sample.authObserved : 'unsure';
+    const said = SIGN_IN_WORDS.includes(sample.authObserved) ? sample.authObserved : 'unsure';
+    const inAnswer = detectSensitiveFields(sample.response?.bodyShape, 'response.body');
+    const found = inAnswer.filter((field) => field.type !== LONG_NUMBER);
+    const signIn = said === 'none' && isSigningIn(method, pathTemplate, sample, found) ? 'unsure' : said;
     const result = resultOf(Number(sample.statusCode));
     const failed = Number(sample.statusCode) >= 400;
     add(ep.answers, signIn, { signIn }, { [result]: 1, errors: failed ? 1 : 0 });
@@ -114,19 +137,18 @@ export class InventoryAggregator {
     if (sample.request?.bodyShape) {
       const inferred = inferSchemaFromShape(sample.request.bodyShape);
       ep.requestSchema = mergeSchemas([ep.requestSchema, inferred].filter(Boolean));
-      ep.signals.push(...detectSensitiveFields(sample.request.bodyShape, 'request.body'));
+      ep.signals.push(...detectSensitiveFields(sample.request.bodyShape, 'request.body').filter((field) => field.type !== LONG_NUMBER));
     }
 
     if (sample.response?.bodyShape) {
       const inferred = inferSchemaFromShape(sample.response.bodyShape);
       ep.responseSchema = mergeSchemas([ep.responseSchema, inferred].filter(Boolean));
-      const found = detectSensitiveFields(sample.response.bodyShape, 'response.body');
       ep.signals.push(...found);
 
       // Each field once per answer, however many rows a list has.
       const inThisAnswer = new Map();
       if (result === 'ok') {
-        for (const { fieldPath, category, byValue } of found) {
+        for (const { fieldPath, category, byValue } of [...found, ...inAnswer.filter((field) => field.type === LONG_NUMBER)]) {
           const key = `${fieldPath}|${category}`;
           inThisAnswer.set(key, { fieldPath, category, byValue: byValue || Boolean(inThisAnswer.get(key)?.byValue) });
         }

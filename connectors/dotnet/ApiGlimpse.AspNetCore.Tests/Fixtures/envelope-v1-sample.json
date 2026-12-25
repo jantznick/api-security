@@ -64,7 +64,8 @@
             },
             "email": {
               "type": "string",
-              "format": "email"
+              "format": "email",
+              "sent": true
             },
             "token": {
               "type": "string"

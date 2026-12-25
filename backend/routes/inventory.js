@@ -34,7 +34,7 @@ router.get('/:serviceId/status', async (req, res) => {
     const { service } = found;
     const [endpoints, unmatched, findings] = await Promise.all([
       prisma.endpoint.findMany({ where: { serviceId: service.id }, orderBy: { firstSeenAt: 'asc' } }),
-      prisma.unmatchedDay.count({ where: { serviceId: service.id } }),
+      prisma.unmatchedDay.count({ where: { serviceId: service.id, status: { not: 'lost' } } }),
       prisma.finding.findMany({ where: { serviceId: service.id } }),
     ]);
     const [worst] = openFindings(findings);
@@ -48,12 +48,15 @@ router.get('/:serviceId/status', async (req, res) => {
 /** What the lists leave out, and why: pages that don't exist, and endpoints over the plan's limit. */
 async function notListed(service, used) {
   const lastWeek = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-  const [unmatched, unchecked] = await Promise.all([
-    prisma.unmatchedDay.aggregate({ where: { serviceId: service.id, day: { gte: lastWeek } }, _sum: { count: true } }),
+  const total = (status) =>
+    prisma.unmatchedDay.aggregate({ where: { serviceId: service.id, day: { gte: lastWeek }, status }, _sum: { count: true } });
+  const [unmatched, lost, unchecked] = await Promise.all([
+    total({ not: 'lost' }),
+    total('lost'),
     prisma.uncheckedEndpoint.count({ where: { serviceId: service.id, lastSeenAt: { gte: lastWeek } } }),
   ]);
   const limit = service.endpointLimit || null;
-  return { unmatched: unmatched._sum.count ?? 0, limit, unchecked: limit && used >= limit ? unchecked : 0 };
+  return { unmatched: unmatched._sum.count ?? 0, lost: lost._sum.count ?? 0, limit, unchecked: limit && used >= limit ? unchecked : 0 };
 }
 
 router.get('/:serviceId/findings', async (req, res) => {
@@ -191,7 +194,7 @@ router.get('/:serviceId/topology', async (req, res) => {
     res.json({
       edges,
       callers: [...callers.values()],
-      hint: 'Set API_SENSOR_SERVICE_NAME or X-Service-Name on callers for topology edges.',
+      hint: 'Callers send X-Service-Name; list their names in API_SENSOR_CALLERS of the service they call.',
     });
   } catch (error) {
     console.error('Topology error:', error);

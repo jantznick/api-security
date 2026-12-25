@@ -109,7 +109,7 @@ public static class EnvelopeFactory
             ? DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'")
             : input.Timestamp!;
         var auth = string.IsNullOrEmpty(input.AuthObserved) ? "unsure" : input.AuthObserved!;
-        var method = string.IsNullOrEmpty(input.Method) ? "GET" : input.Method.ToUpperInvariant();
+        var method = Labels.Method(input.Method);
         var path = Paths.ToSend(input.Route, input.RouteKnown, input.Path, input.StatusCode);
 
         var reqHeaders = input.RequestHeaders ?? new Dictionary<string, string>();
@@ -118,10 +118,13 @@ public static class EnvelopeFactory
         var reqNames = Labels.HeaderNames(input.RequestHeaderNames is { Count: > 0 } req ? req : reqHeaders.Keys);
         var resNames = Labels.HeaderNames(input.ResponseHeaderNames is { Count: > 0 } res ? res : resHeaders.Keys);
 
-        object? Shape(string side, object? body) =>
-            Redaction.ShapeBody(body, Fields.At($"{method} {path} {side}"), string.Empty, 0);
-        var reqShape = input.HasRequestBody ? Shape("request", input.RequestBody) : null;
-        var resShape = input.HasResponseBody ? Shape(input.StatusCode >= 400 ? "error" : "response", input.ResponseBody) : null;
+        object? Shape(string side, object? body, HashSet<string> sent) =>
+            Redaction.ShapeBody(body, Fields.At($"{method} {path} {side}"), sent);
+        var reqShape = input.HasRequestBody ? Shape("request", input.RequestBody, []) : null;
+        var sentValues = input is { HasRequestBody: true, HasResponseBody: true } ? Redaction.ValuesIn(input.RequestBody) : [];
+        var resShape = input.HasResponseBody
+            ? Shape(input.StatusCode >= 400 ? "error" : "response", input.ResponseBody, sentValues)
+            : null;
 
         return new Sample
         {
@@ -169,8 +172,8 @@ public static class EnvelopeFactory
         return (true, null);
     }
 
-    /// <summary>Build SF3 caller hints. A service name in a safe format is preferred.</summary>
-    public static Dictionary<string, object?> ResolveCaller(IDictionary<string, string>? headers, string? serviceName)
+    /// <summary>Build SF3 caller hints. The name in X-Service-Name counts when it is one of callers.</summary>
+    public static Dictionary<string, object?> ResolveCaller(IDictionary<string, string>? headers, string? serviceName, string? callers = null)
     {
         var lower = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (headers is not null)
@@ -179,8 +182,7 @@ public static class EnvelopeFactory
         }
 
         lower.TryGetValue("x-service-name", out var xSvc);
-        lower.TryGetValue("x-client-name", out var xClient);
-        var explicitName = FirstNonEmpty(Labels.ServiceName(xSvc), Labels.ServiceName(xClient), serviceName);
+        var explicitName = FirstNonEmpty(Labels.CallerName(xSvc, callers), serviceName);
         if (explicitName?.Length > 64) explicitName = explicitName[..64];
         lower.TryGetValue("user-agent", out var uaRaw);
         var ua = (uaRaw ?? string.Empty).ToLowerInvariant();

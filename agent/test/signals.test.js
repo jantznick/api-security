@@ -135,3 +135,49 @@ test('a request the app has no route for is not an endpoint', () => {
   const unmatched = [{ status: '404', count: 2, lastSeenAt: at.toISOString() }, { status: '401', count: 1, lastSeenAt: at.toISOString() }];
   assert.deepEqual(agg.drain(), { endpoints: [], edges: [], unmatched, hello: false });
 });
+
+test('getting back what you just sent is no leak, except a password', () => {
+  const sent = (format) => ({ ...text(format), sent: true });
+  assert.deepEqual(fieldsOf(answer('none', 200, object({ email: sent('email'), phone: sent('phone'), address: sent() }))), []);
+  assert.deepEqual(fieldsOf(answer('none', 200, object({ password: sent() }))).map((f) => f.category), ['password']);
+  const others = object({ rows: { type: 'array', items: [object({ email: sent('email') }), object({ email: text('email') })] } });
+  assert.equal(fieldsOf(answer('none', 200, others)).length, 1);
+});
+
+test('names say when a number is something else', () => {
+  const kinds = (name, format) => detectSensitiveFields(object({ [name]: text(format) })).map((s) => s.category);
+  for (const name of ['barcode', 'orderNumber', 'tracking_number', 'id', 'postId', 'cursor']) assert.deepEqual(kinds(name, 'card'), [], name);
+  for (const name of ['number', 'value', 'cardNumber', 'paymentReference']) assert.ok(kinds(name, 'card').includes('card'), name);
+  assert.deepEqual(kinds('partNumber', 'ssn'), []);
+  assert.deepEqual(kinds('taxId', 'ssn'), ['ssn']);
+  assert.deepEqual(kinds('number', 'digits'), ['long_number']);
+});
+
+test('long numbers are counted next to cards, and are not a signal', () => {
+  const agg = new InventoryAggregator();
+  agg.ingestSample(answer('none', 200, object({ number: text('digits') })));
+  const [endpoint] = agg.drain().endpoints;
+  assert.deepEqual(endpoint.fields.map((f) => f.category), ['long_number']);
+  assert.deepEqual(ofType(endpoint, 'long_number'), []);
+});
+
+test('a POST that brings a password is someone signing in, whatever the address says', () => {
+  const word = (path, response, request) => {
+    const agg = new InventoryAggregator();
+    agg.ingestSample({ ...answer('none', 200, response, request), method: 'POST', path });
+    return agg.drain().endpoints[0].answers[0].signIn;
+  };
+  const token = object({ token: text('jwt') });
+  assert.equal(word('/api/entry', token, object({ name: text(), password: text() })), 'unsure');
+  assert.equal(word('/api/entry', token, object({ variables: object({ passcode: text() }) })), 'unsure');
+  assert.equal(word('/api/entry', token, object({ name: text(), hasPassword: { type: 'boolean' } })), 'none');
+  assert.equal(word('/api/customers/42', token, object({ password: text() })), 'none');
+  const list = object({ rows: { type: 'array', items: [object({ email: text('email') })] } });
+  assert.equal(word('/api/export', list, object({ password: text() })), 'none');
+});
+
+test('requests nobody looked at are counted per day, whatever number comes in', () => {
+  const agg = new InventoryAggregator();
+  for (const count of [3, 4, undefined, -1, '9', 1.5]) agg.addLost(count, new Date('2026-12-25T10:00:00Z'));
+  assert.deepEqual(agg.drain().unmatched, [{ status: 'lost', count: 7, lastSeenAt: '2026-12-25T10:00:00.000Z' }]);
+});

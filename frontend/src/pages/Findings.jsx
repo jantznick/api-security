@@ -9,7 +9,7 @@ import ServiceLayout from '../components/ServiceLayout';
 import Severity from '../components/Severity';
 import { useLoaded } from '../hooks/useLoaded';
 import { seenText } from '../lib/findingText';
-import { limitText, unmatchedText } from '../lib/notListed';
+import { limitText, lostText, unmatchedText } from '../lib/notListed';
 import { agoWords, dateWords, dayTimeWords } from '../lib/when';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -37,7 +37,7 @@ export default function Findings() {
 
 function Loaded({ data, serviceId, basePath }) {
   const [listName, setListName] = useState('open');
-  const { findings, endpoints, open, limit, unchecked, unmatched, lastRequestAt, checks } = data;
+  const { findings, endpoints, open, limit, unchecked, unmatched, lost, lastRequestAt, checks } = data;
 
   if (!endpoints && !findings.length) {
     return (
@@ -133,6 +133,7 @@ function Loaded({ data, serviceId, basePath }) {
       )}
 
       {unmatched > 0 ? <p className="mt-4 text-sm italic text-ink-500">{unmatchedText(unmatched)}</p> : null}
+      {lost > 0 ? <p className="mt-2 text-sm text-ink-700">{lostText(lost)}</p> : null}
     </>
   );
 }

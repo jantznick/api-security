@@ -31,6 +31,9 @@ type Config struct {
 	APIKey string
 	// ServiceName labels this app as a topology caller (API_SENSOR_SERVICE_NAME).
 	ServiceName string
+	// Callers are the names your other services send in X-Service-Name, "web,billing-api"
+	// (API_SENSOR_CALLERS). Other names are not sent.
+	Callers string
 	// SampleRate is 0–1. nil means default 1.0 (sample everything).
 	SampleRate              *float64
 	FlushInterval           time.Duration
@@ -54,6 +57,9 @@ func ConfigFromEnv() Config {
 	}
 	if v := os.Getenv("API_SENSOR_SERVICE_NAME"); v != "" {
 		cfg.ServiceName = v
+	}
+	if v := os.Getenv("API_SENSOR_CALLERS"); v != "" {
+		cfg.Callers = v
 	}
 	if v := os.Getenv("API_SENSOR_SAMPLE_RATE"); v != "" {
 		if f, err := strconv.ParseFloat(v, 64); err == nil {
@@ -256,7 +262,7 @@ func (s *sensor) enqueue(next http.Handler, r *http.Request, path string, rw *ca
 		HasRequestBody:       hasReq,
 		HasResponseBody:      hasRes,
 		ResponseBodyCaptured: &captured,
-		Caller:               ResolveCaller(reqHeaders, s.cfg.ServiceName),
+		Caller:               ResolveCaller(reqHeaders, s.cfg.ServiceName, s.cfg.Callers),
 		AuthObserved:         ObserveSignIn(reqHeaders, r.URL.RawQuery),
 	})
 	s.buffer = append(s.buffer, sample)

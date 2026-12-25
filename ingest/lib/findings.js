@@ -10,13 +10,14 @@ const VERSIONS = Array.from({ length: 20 }, (_, i) => i + 1);
 
 /** The newest 30 days of an endpoint, as the checks want them. */
 async function withCounts(endpoint) {
-  const [answers, fields] = await Promise.all([
+  const [answers, fields, stored] = await Promise.all([
     prisma.endpointAnswerDay.findMany({ where: { endpointId: endpoint.id } }),
     prisma.endpointFieldDay.findMany({
       where: { endpointId: endpoint.id, day: { gt: new Date(Date.now() - FINDING_WINDOW_MS) } },
     }),
+    prisma.endpoint.findUnique({ where: { id: endpoint.id }, select: { responseSchema: true } }),
   ]);
-  return { id: endpoint.id, method: endpoint.method, pathTemplate: endpoint.pathTemplate, answers, fields };
+  return { id: endpoint.id, method: endpoint.method, pathTemplate: endpoint.pathTemplate, answers, fields, responseSchema: stored?.responseSchema };
 }
 
 /** The same endpoint under other version numbers: /v1/orders and /v2/orders. */
@@ -50,6 +51,7 @@ async function store(row, { status, ...change }, at) {
 export async function updateFindings(service, endpoint, delta, at) {
   const batch = {
     method: endpoint.method,
+    pathTemplate: endpoint.pathTemplate,
     answers: Array.isArray(delta.answers) ? delta.answers : [],
     fields: Array.isArray(delta.fields) ? delta.fields : [],
   };

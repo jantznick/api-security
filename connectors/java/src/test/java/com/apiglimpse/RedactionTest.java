@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,7 +54,10 @@ class RedactionTest {
     assertJsonEqual(f.get("sentRequestHeaders"), request.get("headers"));
     assertJsonEqual(f.get("sentResponseHeaders"), response.get("headers"));
     assertJsonEqual(f.get("bodyShape"), request.get("bodyShape"));
-    assertJsonEqual(f.get("bodyShape"), response.get("bodyShape"));
+    // The same values came back: each is marked, and otherwise the shape is the same.
+    String marked = mapper.writeValueAsString(response.get("bodyShape"));
+    assertTrue(marked.contains(",\"sent\":true"));
+    assertJsonEqual(f.get("bodyShape"), mapper.readValue(marked.replace(",\"sent\":true", ""), Object.class));
     String sent = mapper.writeValueAsString(sample);
     for (Object v : (List<?>) f.get("neverSent")) {
       assertFalse(sent.contains((String) v), v + " leaked");
@@ -73,7 +77,16 @@ class RedactionTest {
     assertEquals("jwt", Redaction.detectFormat("eyJhbGciOiJIUzI1NiJ9.payload.signature"));
     assertEquals("ssn", Redaction.detectFormat("123-45-6789"));
     assertEquals("card", Redaction.detectFormat("4111-1111-1111-1111"));
-    assertNull(Redaction.detectFormat("4111 1111 1111 1112"));
+    assertEquals("digits", Redaction.detectFormat("4111 1111 1111 1112"));
+    assertEquals("card", Redaction.detectFormat("5555555555554444"));
+    assertEquals("card", Redaction.detectFormat("30569309025904"));
+    assertEquals("digits", Redaction.detectFormat("555555555555444"));
+    assertNull(Redaction.detectFormat("5901234123457"));
+    assertNull(Redaction.detectFormat("192.168.100.200"));
+    assertNull(Redaction.detectFormat("support@example.com"));
+    assertNull(Redaction.detectFormat("000-12-3456"));
+    assertEquals("masked", Redaction.detectFormat("***-**-1234"));
+    assertEquals("empty", Redaction.detectFormat(""));
     assertEquals("phone", Redaction.detectFormat("+1 (555) 010-4477"));
     assertNull(Redaction.detectFormat("2026-12-24"));
     assertNull(Redaction.detectFormat("hello"));
@@ -93,33 +106,28 @@ class RedactionTest {
 
   @Test
   void shapeBodyCaps() {
-    Map<String, Object> deep = Map.of("x", Map.of("y", Map.of("z", Map.of("id", Map.of("name", "too deep")))));
-    Map<String, Object> shaped = Redaction.shapeBody(deep);
-    @SuppressWarnings("unchecked")
-    Map<String, Object> a = (Map<String, Object>) ((Map<?, ?>) shaped.get("properties")).get("x");
-    @SuppressWarnings("unchecked")
-    Map<String, Object> b = (Map<String, Object>) ((Map<?, ?>) a.get("properties")).get("y");
-    @SuppressWarnings("unchecked")
-    Map<String, Object> c = (Map<String, Object>) ((Map<?, ?>) b.get("properties")).get("z");
-    @SuppressWarnings("unchecked")
-    Map<String, Object> d = (Map<String, Object>) ((Map<?, ?>) c.get("properties")).get("id");
-    assertEquals("truncated", d.get("type"));
-
-    List<Integer> many = new ArrayList<>();
-    for (int i = 0; i < 10; i++) {
-      many.add(i);
+    Object deep = "too deep";
+    for (int i = 0; i < 13; i++) {
+      deep = Map.of("data", deep);
     }
-    Map<String, Object> arr = Redaction.shapeBody(many);
-    assertEquals(10, arr.get("length"));
-    assertEquals(5, ((List<?>) arr.get("items")).size());
+    Map<?, ?> shaped = Redaction.shapeBody(deep);
+    for (int i = 0; i < 12; i++) {
+      shaped = (Map<?, ?>) ((Map<?, ?>) shaped.get("properties")).get("data");
+    }
+    assertEquals("truncated", shaped.get("type"));
+
+    // Every row counts, rows that look the same are described once.
+    List<Object> rows = new ArrayList<>(Collections.nCopies(40, Map.of("id", 1)));
+    rows.add(Map.of("id", 1, "email", "ada@example.com"));
+    Map<String, Object> arr = Redaction.shapeBody(rows);
+    assertEquals(41, arr.get("length"));
+    assertEquals(2, ((List<?>) arr.get("items")).size());
 
     Map<String, Object> keys = new LinkedHashMap<>();
-    for (int i = 0; i < 50; i++) {
+    for (int i = 0; i < 250; i++) {
       keys.put("value" + i, i);
     }
-    Map<String, Object> obj = Redaction.shapeBody(keys);
-    assertEquals(40, ((Map<?, ?>) obj.get("properties")).size());
-    assertEquals(true, obj.get("truncatedKeys"));
+    assertEquals(true, Redaction.shapeBody(keys).get("truncatedKeys"));
   }
 
   @Test
@@ -133,20 +141,10 @@ class RedactionTest {
     profile.put("age", 36);
     reqBody.put("profile", profile);
 
-    Map<String, Object> resBody = new LinkedHashMap<>();
-    resBody.put("id", "usr_01");
-    resBody.put("email", "user@example.com");
-    resBody.put("token", "tok_live");
-
     @SuppressWarnings("unchecked")
     Map<String, Object> wantReq =
         (Map<String, Object>) ((Map<?, ?>) fixture.get("request")).get("bodyShape");
-    @SuppressWarnings("unchecked")
-    Map<String, Object> wantRes =
-        (Map<String, Object>) ((Map<?, ?>) fixture.get("response")).get("bodyShape");
-
     assertJsonEqual(wantReq, Redaction.shapeBody(reqBody));
-    assertJsonEqual(wantRes, Redaction.shapeBody(resBody));
   }
 
   @SuppressWarnings("unchecked")

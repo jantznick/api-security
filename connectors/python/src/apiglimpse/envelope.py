@@ -6,9 +6,9 @@ from datetime import datetime, timezone
 from typing import Any
 
 from .field_names import FieldMemory
-from .labels import content_type_to_send, header_names_to_send
+from .labels import content_type_to_send, header_names_to_send, method_to_send
 from .paths import UNKNOWN, path_to_send
-from .redaction import ENVELOPE_VERSION, redact_headers, shape_body
+from .redaction import ENVELOPE_VERSION, redact_headers, shape_body, values_in
 
 
 # One for the whole process.
@@ -53,11 +53,14 @@ def create_sample(
     req_headers = request_headers or {}
     res_headers = response_headers or {}
 
-    verb = str(method or "GET").upper()
+    verb = method_to_send(method)
     sent_path = path_to_send(route, path, status_code)
 
-    def shape(side: str, body: Any) -> dict[str, Any] | None:
-        return None if body is ... else shape_body(body, _fields.look(f"{verb} {sent_path} {side}"))
+    def shape(side: str, body: Any, sent: Any = ()) -> dict[str, Any] | None:
+        return None if body is ... else shape_body(body, _fields.look(f"{verb} {sent_path} {side}"), sent)
+
+    both = request_body not in (..., None) and response_body not in (..., None)
+    sent = values_in(request_body) if both else ()
 
     sample = {
         "method": verb,
@@ -76,7 +79,7 @@ def create_sample(
             "contentType": _content_type(res_headers),
             "headerNames": header_names_to_send(res_headers),
             "headers": redact_headers(res_headers),
-            "bodyShape": shape("error" if (status_code or 0) >= 400 else "response", response_body),
+            "bodyShape": shape("error" if (status_code or 0) >= 400 else "response", response_body, sent),
         },
     }
     if response_body_captured is not None:

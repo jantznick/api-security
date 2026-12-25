@@ -11,7 +11,7 @@ import LoadError from '../components/LoadError';
 import ServiceLayout from '../components/ServiceLayout';
 import Severity from '../components/Severity';
 import { useLoaded } from '../hooks/useLoaded';
-import { limitText, unmatchedText } from '../lib/notListed';
+import { limitText, lostText, unmatchedText } from '../lib/notListed';
 import { agoWords } from '../lib/when';
 
 const REFRESH_MS = 10_000;
@@ -158,6 +158,7 @@ export default function Endpoints() {
         </>
       ) : null}
       {data?.unmatched > 0 ? <p className="mt-4 text-sm italic text-ink-500">{unmatchedText(data.unmatched)}</p> : null}
+      {data?.lost > 0 ? <p className="mt-2 text-sm text-ink-700">{lostText(data.lost)}</p> : null}
     </ServiceLayout>
   );
 }

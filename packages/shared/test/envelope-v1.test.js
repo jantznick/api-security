@@ -103,7 +103,10 @@ describe('createSample + redaction stable shapes', () => {
     assert.deepEqual(sample.request.headers, f.sentRequestHeaders);
     assert.deepEqual(sample.response.headers, f.sentResponseHeaders);
     assert.deepEqual(sample.request.bodyShape, f.bodyShape);
-    assert.deepEqual(sample.response.bodyShape, f.bodyShape);
+    // The same values came back: each is marked, and otherwise the shape is the same.
+    const marked = JSON.stringify(sample.response.bodyShape);
+    assert.ok(marked.includes('"sent":true'));
+    assert.deepEqual(JSON.parse(marked.replaceAll(',"sent":true', '')), f.bodyShape);
     const sent = JSON.stringify(sample);
     for (const v of f.neverSent) assert.ok(!sent.includes(v), `${v} leaked`);
     assert.ok(sample.request.headerNames.includes('referer'));

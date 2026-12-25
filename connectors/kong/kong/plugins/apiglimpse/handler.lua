@@ -249,7 +249,7 @@ function ApiglimpseHandler:log(conf)
     local method = kong.request.get_method()
     local path = redaction.clean_path(kong.request.get_path(), route_words())
     local status = tonumber(kong.response.get_status()) or 0
-    local endpoint = tostring(method) .. " " .. path
+    local endpoint = redaction.method(method) .. " " .. path
     local req_headers = kong.request.get_headers() or {}
     local res_headers = kong.response.get_headers() or {}
 
@@ -257,13 +257,14 @@ function ApiglimpseHandler:log(conf)
     local req_ct = req_headers["content-type"] or req_headers["Content-Type"]
     local res_ct = res_headers["content-type"] or res_headers["Content-Type"]
 
-    local req_shape = nil
+    local req_shape, sent = nil, nil
     -- Kong refuses to give bodies in the log phase, with an error. Everything else always ships.
     local has_req, req_raw = pcall(kong.request.get_raw_body)
     if has_req and req_raw then
       local decoded = try_parse_json_body(req_raw, req_ct, max_body)
       if decoded ~= nil then
         req_shape = redaction.shape_body(decoded, redaction.look(endpoint .. " request"))
+        sent = redaction.values_in(decoded)
       end
     end
 
@@ -273,7 +274,7 @@ function ApiglimpseHandler:log(conf)
     if has_res and res_raw then
       local decoded = try_parse_json_body(res_raw, res_ct, max_body)
       if decoded ~= nil then
-        res_shape = redaction.shape_body(decoded, redaction.look(endpoint .. (status >= 400 and " error" or " response")))
+        res_shape = redaction.shape_body(decoded, redaction.look(endpoint .. (status >= 400 and " error" or " response")), sent)
         response_body_captured = true
       end
     end
@@ -285,14 +286,14 @@ function ApiglimpseHandler:log(conf)
       latency_ms = (tonumber(ngx.var.request_time) or 0) * 1000
     end
 
-    local caller = redaction.resolve_caller(req_headers, conf.service_name or "kong-gateway")
+    local caller = redaction.resolve_caller(req_headers, conf.service_name or "kong-gateway", conf.callers)
 
     -- Kong's own auth plugins may remove the header after checking it.
     local signed_in = kong.client and kong.client.get_credential and kong.client.get_credential()
     local query = kong.request.get_raw_query and kong.request.get_raw_query()
 
     local sample = {
-      method = string.upper(tostring(method or "GET")),
+      method = redaction.method(method),
       path = path,
       statusCode = status,
       latencyMs = latency_ms,

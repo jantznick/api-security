@@ -11,9 +11,13 @@
  *            sensitive fields in answers; notSignedIn, signedIn and unsure count 2xx answers only
  */
 
+import { inListOfRecords, isAboutPeople, isOwnData, isSignInEndpoint, mayHaveOwnCheck, weighFields } from './evidence.js';
+
 const DAY = 24 * 60 * 60 * 1000;
 /** Only the last 7 days count. */
 export const FINDING_WINDOW_MS = 7 * DAY;
+
+const OWN_CHECK = 'Other callers without sign-in were refused, so it may have a check that we do not recognize.';
 
 const RANK = { high: 3, medium: 2, low: 1 };
 
@@ -41,26 +45,9 @@ const words = (path) =>
     .flatMap((part) => part.split(/[-_.]/))
     .map((word) => word.toLowerCase());
 const hasWord = (path, set) => words(path).some((word) => set.has(word));
+/** A word was hidden here, so one route may have a sign-in and another not. */
+const mayBeSeveral = (path) => path.includes('{value}');
 const hasId = (path) => /\/[{:]/.test(path);
-
-const SIGN_IN_ENDS = new Set([
-  'login', 'log-in', 'signin', 'sign-in', 'signup', 'sign-up', 'register', 'registration', 'logout', 'log-out',
-  'signout', 'sign-out', 'forgot', 'forgot-password', 'reset', 'reset-password', 'password-reset', 'magic-link',
-  'magic-login', 'token', 'refresh', 'refresh-token', 'verify-email', 'otp',
-]);
-const AUTH_WORDS = new Set(['auth', 'oauth', 'oauth2', 'sso', 'oidc', 'saml', 'login', 'signin']);
-
-/** Where people sign in, sign up or reset a password: nobody can be signed in yet. */
-export function isSignInEndpoint(method, pathTemplate) {
-  const parts = String(pathTemplate || '').toLowerCase().split('/').filter(Boolean);
-  // A code or provider may follow the name: /reset-password/{token}, /auth/callback/google.
-  while (parts.length && /^[{:]/.test(parts[parts.length - 1])) parts.pop();
-  const last = parts[parts.length - 1];
-  if (!last) return false;
-  if (SIGN_IN_ENDS.has(last)) return true;
-  if (['session', 'sessions'].includes(last) && String(method).toUpperCase() === 'POST') return true;
-  return parts.some((part) => AUTH_WORDS.has(part)) && parts.some((part) => part === 'callback');
-}
 
 /** Often public on purpose. */
 const MAYBE_PUBLIC = new Set([
@@ -194,7 +181,7 @@ const okAnswers = (endpoint, now) => {
  * The texts are for people: **bold**, and {date:…}, {time:…} and {day:…} with an ISO time, so that each
  * reader sees their own time zone. plainText() makes them plain.
  *
- * @param {{ method: string, pathTemplate: string, answers?: object[], fields?: object[] }} endpoint
+ * @param {{ method: string, pathTemplate: string, answers?: object[], fields?: object[], responseSchema?: object }} endpoint
  * @param {Date|number} [at] now, for tests
  * @param {object|null} [newer] the newer version of the same endpoint, see newerVersion
  * @returns {{ check: string, severity: 'high'|'medium'|'low', times: number, title: string, why: string,
@@ -207,27 +194,34 @@ export function runChecks(endpoint, at = Date.now(), newer = null) {
   const path = String(endpoint?.pathTemplate || '/');
   const name = `${method} ${path}`;
   const sum = sumAnswers(inWindow(endpoint?.answers || [], now));
-  const fields = sumFields(inWindow(endpoint?.fields || [], now));
+  const fields = weighFields(sumFields(inWindow(endpoint?.fields || [], now)), method, path);
   const open = sum.notSignedIn;
   const found = [];
   const add = (check, severity, times, title, why, proof, fix, kinds = []) =>
     found.push({ check, severity, times, title, why, proof, fix, kinds });
 
-  if (!isSignInEndpoint(method, path)) {
+  const signIn = isSignInEndpoint(method, path);
+  const given = ofKind(fields).filter((field) => field.notSignedIn > 0 && !field.ownData);
+  if (!signIn || given.length) {
     const missingSince = open.ok > 0 ? signInWentMissing(endpoint?.answers || []) : null;
-    const quiet = hasWord(path, OPEN_WRITES) || (method === 'POST' && hasWord(path, OPEN_FORMS));
+    /** Someone who got in may have shown something we don't recognize. */
+    const ownCheck = !missingSince && mayHaveOwnCheck(open);
+    const quiet = signIn || hasWord(path, OPEN_WRITES) || (method === 'POST' && hasWord(path, OPEN_FORMS));
     const changes = !quiet && WRITES.includes(method) && open.ok >= 3;
     const signInFix = 'Ask for sign-in before this endpoint runs. Use the same check as your other endpoints.';
 
-    const given = ofKind(fields).filter((field) => field.notSignedIn > 0);
     if (given.length) {
       const kinds = KINDS.filter((kind) => given.some((field) => kindOf(field) === kind));
       const what = list(kinds);
-      const worst = given.some((field) => ['ssn', 'card', 'token', 'jwt'].includes(field.category) && field.byValue);
+      const isToken = (field) => ['token', 'jwt'].includes(field.category);
+      // One token in the answer to a POST can be the caller's own.
+      const maybeTheirs = (field) => isToken(field) && method === 'POST' && !inListOfRecords(field.fieldPath);
+      const worst = given.some((field) => (['ssn', 'card'].includes(field.category) || isToken(field)) && field.sure && !maybeTheirs(field));
+      const onlyTheirs = given.every(maybeTheirs);
       const many = hasId(path) || kinds.length > 1 || given.some((field) => field.fieldPath.includes('[]'));
-      const maybePublic = !worst && hasWord(path, MAYBE_PUBLIC);
-      const byNameOnly = !given.some((field) => field.byValue);
-      const high = !byNameOnly && (worst || (many && !maybePublic));
+      const maybePublic = !worst && (hasWord(path, MAYBE_PUBLIC) || !isAboutPeople({ pathTemplate: path, responseSchema: endpoint?.responseSchema }, given));
+      const byNameOnly = !given.some((field) => field.sure);
+      const high = (worst || many) && !byNameOnly && !maybePublic && !onlyTheirs && !ownCheck;
       const count = most(given, (field) => field.notSignedIn);
       const proof = [
         count < 3
@@ -246,16 +240,20 @@ export function runChecks(endpoint, at = Date.now(), newer = null) {
         `${name} gives out ${what} without sign-in`,
         high
           ? "Anyone who finds this address can read other people's data."
-          : maybePublic
-            ? 'This may be meant to be public. If so, accept it.'
-            : 'Anyone who finds this address can read it.',
+          : ownCheck
+            ? OWN_CHECK
+            : onlyTheirs
+              ? "It may be the caller's own token. If so, accept it."
+              : maybePublic
+                ? 'This may be meant to be public. If so, accept it.'
+                : 'Anyone who finds this address can read it.',
         proof.join(' '),
         `${signInFix} Then make sure a signed-in customer can only read their own record.`,
         kinds,
       );
     }
 
-    if (missingSince || (open.ok >= 3 && open.refused >= 3 && gotInAfterRefusal(endpoint.answers))) {
+    if (!signIn && (missingSince || (!mayBeSeveral(path) && open.ok >= 3 && open.refused >= 3 && gotInAfterRefusal(endpoint.answers)))) {
       const first = Math.min(...(endpoint.answers || []).filter((row) => row.signIn === 'none' && row.firstOkAt).map((row) => time(row.firstOkAt)));
       const since = missingSince ?? (Number.isFinite(first) ? new Date(first) : null);
       add(
@@ -272,7 +270,7 @@ export function runChecks(endpoint, at = Date.now(), newer = null) {
     }
 
     if (changes) {
-      const high = (method !== 'POST' && hasId(path)) || hasWord(path, new Set(['admin']));
+      const high = !ownCheck && ((method !== 'POST' && hasId(path)) || hasWord(path, new Set(['admin'])));
       add(
         'change_without_sign_in',
         high ? 'high' : 'medium',
@@ -280,7 +278,9 @@ export function runChecks(endpoint, at = Date.now(), newer = null) {
         `${name} works without sign-in`,
         high
           ? 'Anyone who finds this address can change or delete it.'
-          : 'Anyone can send data here. That may be fine for a public form.',
+          : ownCheck
+            ? OWN_CHECK
+            : 'Anyone can send data here. That may be fine for a public form.',
         `**${number(open.ok)} successful calls without sign-in** in the last 7 days. ${number(open.refused)} refused.`,
         signInFix,
       );
@@ -300,7 +300,7 @@ export function runChecks(endpoint, at = Date.now(), newer = null) {
     });
     add(
       'secret_in_answer',
-      'high',
+      secrets.some((field) => !isCard(field) || field.sure) ? 'high' : 'medium',
       most(secrets, inOk),
       `${name} returns ${list(kinds)}`,
       secrets.every(isCard)
@@ -384,15 +384,15 @@ export function plainText(text, timeZone = 'UTC') {
 /**
  * What one batch of answers says about each check: how often the problem was seen, how often it could
  * have been but wasn't, and how many callers without a sign-in were refused.
- * @param {{ method: string, answers?: object[], fields?: object[] }} batch counts of this batch only
+ * @param {{ method: string, pathTemplate: string, answers?: object[], fields?: object[] }} batch counts of this batch only
  */
-export function countForCheck(check, { method, answers = [], fields = [] }) {
+export function countForCheck(check, { method, pathTemplate, answers = [], fields = [] }) {
   const sum = sumAnswers(answers);
   const ok = sum.notSignedIn.ok + sum.signedIn.ok;
   const { refused } = sum.notSignedIn;
   switch (check) {
     case 'data_without_sign_in': {
-      const bad = most(ofKind(fields), (field) => field.notSignedIn || 0);
+      const bad = most(ofKind(fields).filter((field) => !isOwnData(field, method, pathTemplate)), (field) => field.notSignedIn || 0);
       return { bad, good: Math.max(0, ok - bad), refused };
     }
     case 'sign_in_sometimes_missing':

@@ -2,11 +2,10 @@
 /**
  * How much the Express connector adds to a request. The same app twice, with and without it, in turns.
  *
- *   cd packages/middleware && npm ci && node ../../scripts/speed.mjs
+ *   npm ci --prefix packages/middleware && node scripts/speed.mjs
  */
 import { createRequire } from 'node:module';
 import http from 'node:http';
-import { join } from 'node:path';
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -15,7 +14,7 @@ const REQUESTS = 4000;
 const PARALLEL = 10;
 
 if (process.argv[2] === 'app') {
-  const express = createRequire(join(process.cwd(), 'package.json'))('express');
+  const express = createRequire(new URL('../packages/middleware/package.json', import.meta.url))('express');
   const app = express();
   app.use(express.json());
   if (process.argv[3] === 'with') {

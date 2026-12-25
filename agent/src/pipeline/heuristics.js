@@ -42,8 +42,21 @@ const FORMAT_RULES = {
   card: { category: 'card', severity: 'high' },
 };
 
-/** Ten digits in a row are a phone, unless the name says they are some other number. */
-const OTHER_NUMBER = /\b(account|acct|bank|iban|routing|order|invoice|tracking|serial|tax|vat|number|no|id|ref|reference|code|sku|ean|upc|isbn)\b/;
+/**
+ * Digits can look like a phone, a card or a social security number by chance, unless the name says they
+ * are something else. A name that only says "number" could still be a card.
+ */
+const OTHER_NUMBER =
+  /\b(ids?|account|acct|bank|iban|routing|order|invoice|tracking|parcel|serial|part|product|model|version|tax|vat|no|ref|reference|code|bar ?code|sku|ean|upc|gtin|isbn|cursor|time ?stamp|hash|checksum)\b/;
+const MONEY_NAME = /\b(card|cc|pan|payment|credit|debit)\b/;
+
+/** The value looks like `category`, but its name says it is some other number. */
+function isOtherNumber(category, name) {
+  // A tax id can be someone's social security number.
+  if (category === 'ssn' && /\btax\b/.test(name)) return false;
+  if (category === 'phone' || category === 'ssn') return OTHER_NUMBER.test(name) || /\bnumber$/.test(name);
+  return category === 'card' && OTHER_NUMBER.test(name) && !MONEY_NAME.test(name);
+}
 
 /** Older envelopes: a short sample value, checked here and dropped. */
 const VALUE_RULES = [
@@ -79,6 +92,9 @@ const VALUE_RULES = [
 /** The connector looked at the value: nothing in it to protect. */
 const NOTHING_IN_IT = new Set(['masked', 'empty']);
 
+/** Long numbers that are no card. Counted to tell a field of cards from a field of ids, never shown. */
+export const LONG_NUMBER = 'long_number';
+
 /**
  * Walk a body shape and emit signal descriptors.
  * @returns {Array<{ type: string, fieldPath: string, category: string, severity: string, byValue: boolean }>}
@@ -94,6 +110,10 @@ export function detectSensitiveFields(shape, prefix = 'body') {
         signals.push({ type: 'sensitive_field', fieldPath: path, category, severity, byValue });
       const name = spaced(key);
       const format = child?.format;
+      // `sent`: the caller had just sent this very value, so getting it back tells them nothing new.
+      // A password is the exception: no answer needs one.
+      const theirOwn = (category) => child?.sent === true && category !== 'password';
+      if (format === 'digits') signals.push({ type: LONG_NUMBER, fieldPath: path, category: LONG_NUMBER, severity: 'info', byValue: true });
       if (!NOTHING_IN_IT.has(format)) {
         const byValue =
           (Object.hasOwn(FORMAT_RULES, format ?? '') && FORMAT_RULES[format]) ||
@@ -105,10 +125,9 @@ export function detectSensitiveFields(shape, prefix = 'body') {
             // hasPassword: true says something about a password, tokenCount: 3 about tokens.
             (rule.text ? child?.type === 'string' : ['string', 'integer', 'number'].includes(child?.type)),
         );
-        const otherNumber =
-          byValue?.category === 'phone' && byName?.category !== 'phone' && OTHER_NUMBER.test(name);
-        if (byValue && !otherNumber) add(byValue, true);
-        if (byName && byName.category !== byValue?.category) add(byName, false);
+        const otherNumber = byValue && byName?.category !== byValue.category && isOtherNumber(byValue.category, name);
+        if (byValue && !otherNumber && !theirOwn(byValue.category)) add(byValue, true);
+        if (byName && byName.category !== byValue?.category && !theirOwn(byName.category)) add(byName, false);
       }
       signals.push(...detectSensitiveFields(child, path));
     }
@@ -120,6 +139,20 @@ export function detectSensitiveFields(shape, prefix = 'body') {
   }
 
   return signals;
+}
+
+/** What people prove who they are with. */
+const CREDENTIAL = /\b(pass ?(word|wd|code|phrase)|pwd|pin|otp|totp|mfa code|one time code|credentials?|assertion|client secret|(refresh|id) token)$/;
+
+/** A request that brings a password, a code or a passkey: someone is signing in, whatever the address is called. */
+export function bringsCredential(shape, depth = 0) {
+  if (shape?.type === 'array') return (shape.items || []).some((item) => bringsCredential(item, depth + 1));
+  if (shape?.type !== 'object' || depth > 4) return false;
+  return Object.entries(shape.properties || {}).some(
+    ([key, child]) =>
+      (CREDENTIAL.test(spaced(key)) && !['null', 'boolean'].includes(child?.type) && child?.format !== 'empty') ||
+      bringsCredential(child, depth + 1),
+  );
 }
 
 const ERROR_DETAIL = /^(stack|stack_?trace|traceback|sql_?message|exception)$/i;
