@@ -1,8 +1,10 @@
+> **Old, kept to look back at:** a plan or checklist from August 2026. Things have changed since; what is true now is in the [README](../../README.md).
+
 # Sales demo environment — multi-service “Acme” stack
 
 **Audience:** Nick + sales — review → implement as a small compose/Railway pack.  
 **Product story this unlocks:** *See → Understand* live on a call: inventory, sensitive-field classification, auth gaps, and caller→endpoint topology across languages.  
-**Related:** [SALES_FEATURES_PLAN.md](./SALES_FEATURES_PLAN.md) (SF1–SF4 already demoable), [RAILWAY.md](./RAILWAY.md), [INTEGRATING.md](./INTEGRATING.md).
+**Related:** [SALES_FEATURES_PLAN.md](./SALES_FEATURES_PLAN.md) (SF1–SF4 already demoable), [RAILWAY.md](../RAILWAY.md), [INTEGRATING.md](../INTEGRATING.md).
 
 ---
 
@@ -187,7 +189,7 @@ Bake two intentional mismatches into the traffic script so the compare view *doe
 | **B** (SF9 MVP) | Upload JSON + project diff API + simple graph UI | Live compare on calls |
 | **C** | Drift alerts on topology (`topology.edge.missing` / `.shadow`) | Ties SF2 + SF9 for renewal |
 
-**Format of record:** [TOPOLOGY_BASELINE.md](./TOPOLOGY_BASELINE.md) — baseline JSON, compare result, and drift event payloads.
+**Format of record:** [TOPOLOGY_BASELINE.md](../TOPOLOGY_BASELINE.md) — baseline JSON, compare result, and drift event payloads.
 
 **Recommendation:** Start phase A in `demo/acme/` immediately; prioritize SF9-B right after the five-service stack is running — it is the demo’s headline feature.
 

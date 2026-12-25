@@ -1,3 +1,5 @@
+> **Old, kept to look back at:** a plan or checklist from August 2026. Things have changed since; what is true now is in the [README](../../README.md).
+
 # Nick’s next steps — single checklist
 
 **Audience:** You (Nick).  
@@ -64,7 +66,7 @@ Detail: [LAUNCH_NEXT.md](./LAUNCH_NEXT.md) §1.
 2. [ ] Redeploy / sign out and in at `https://app.apiglimpse.com`
 3. [ ] Confirm **Admin** appears in nav → `https://app.apiglimpse.com/admin`
 
-Detail: [STRIPE.md](./STRIPE.md) §1.
+Detail: [STRIPE.md](../STRIPE.md) §1.
 
 ---
 
@@ -93,7 +95,7 @@ Detail: [ORG_PLAN_LIMITS.md](./ORG_PLAN_LIMITS.md).
 **npm (order matters):**
 
 1. [ ] `npm login` / org `apiglimpse`
-2. [ ] `node scripts/npm-packages.mjs publish` ([NPM_PUBLISH.md](./NPM_PUBLISH.md))
+2. [ ] `node scripts/npm-packages.mjs publish` ([NPM_PUBLISH.md](../NPM_PUBLISH.md))
 3. [ ] Confirm: `npm view @apiglimpse/middleware version` (and shared / fastify)
 
 **PyPI:**
@@ -103,10 +105,10 @@ Detail: [ORG_PLAN_LIMITS.md](./ORG_PLAN_LIMITS.md).
 
 **Go:**
 
-6. [ ] Tag + push module version (e.g. `connectors/go/v0.1.0`) per [CONNECTOR_PUBLISH.md](./CONNECTOR_PUBLISH.md)
+6. [ ] Tag + push module version (e.g. `connectors/go/v0.1.0`) per [CONNECTOR_PUBLISH.md](../CONNECTOR_PUBLISH.md)
 7. [ ] Confirm: `go get github.com/jantznick/api-security/connectors/go/apiglimpse@v0.1.0`
 
-Full runbook: [CONNECTOR_PUBLISH.md](./CONNECTOR_PUBLISH.md) · npm deep dive: [NPM_PUBLISH.md](./NPM_PUBLISH.md).
+Full runbook: [CONNECTOR_PUBLISH.md](../CONNECTOR_PUBLISH.md) · npm deep dive: [NPM_PUBLISH.md](../NPM_PUBLISH.md).
 
 ---
 
@@ -121,7 +123,7 @@ Full runbook: [CONNECTOR_PUBLISH.md](./CONNECTOR_PUBLISH.md) · npm deep dive: [
 5. [ ] `POST https://collect.apiglimpse.com/v1/samples` with **no** key → not 2xx
 6. [ ] Optional: revoke key → further samples rejected
 
-Detail: [TESTING.md](./TESTING.md) · [LAUNCH_NEXT.md](./LAUNCH_NEXT.md) §3.
+Detail: [TESTING.md](../TESTING.md) · [LAUNCH_NEXT.md](./LAUNCH_NEXT.md) §3.
 
 **Phase A gate:** A stranger can sign up (email works), install from a public registry, and see inventory.
 
@@ -177,7 +179,7 @@ Remember: these limits apply to **new assignments / signups**. Existing orgs kee
 2. [ ] Update Admin Pro `stripePriceId` to the live price
 3. [ ] Do one real $0.00 or small live smoke carefully
 
-Detail: [STRIPE.md](./STRIPE.md).
+Detail: [STRIPE.md](../STRIPE.md).
 
 **Phase B gate:** Test Checkout works end-to-end; marketing Pro CTA is honest.
 
@@ -307,14 +309,14 @@ Detail: [MARKETING_PLAN.md](./MARKETING_PLAN.md) phases G0–G1.
 | Doc | Use when |
 | --- | --- |
 | [LAUNCH_NEXT.md](./LAUNCH_NEXT.md) | Resend + publish + smoke |
-| [CONNECTOR_PUBLISH.md](./CONNECTOR_PUBLISH.md) | Multi-language publish |
-| [NPM_PUBLISH.md](./NPM_PUBLISH.md) | npm org / 2FA deep dive |
-| [STRIPE.md](./STRIPE.md) | Stripe + Admin plans |
+| [CONNECTOR_PUBLISH.md](../CONNECTOR_PUBLISH.md) | Multi-language publish |
+| [NPM_PUBLISH.md](../NPM_PUBLISH.md) | npm org / 2FA deep dive |
+| [STRIPE.md](../STRIPE.md) | Stripe + Admin plans |
 | [ORG_PLAN_LIMITS.md](./ORG_PLAN_LIMITS.md) | Why catalog ≠ org entitlements |
 | [MARKETING_PLAN.md](./MARKETING_PLAN.md) | Positioning, ads, M0–M8 |
 | [MARKETING_READY.md](./MARKETING_READY.md) | Product readiness streams (mostly done on main) |
 | [PROTECT_MODE.md](./PROTECT_MODE.md) | Future blocking — not launch |
-| [TESTING.md](./TESTING.md) | Manual verification |
+| [TESTING.md](../TESTING.md) | Manual verification |
 
 ---
 

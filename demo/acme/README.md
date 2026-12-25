@@ -143,8 +143,8 @@ endpoints and callers. The home server runs it with these services: [deploy/acme
 
 ## Railway
 
-Full deploy runbook: **[docs/RAILWAY_ACME_DEMO.md](../../docs/RAILWAY_ACME_DEMO.md)**  
-Smoke checklist: **[docs/ACME_DEMO_SMOKE.md](../../docs/ACME_DEMO_SMOKE.md)**  
+Full deploy runbook: **[docs/old/RAILWAY_ACME_DEMO.md](../../docs/old/RAILWAY_ACME_DEMO.md)**  
+Smoke checklist: **[docs/old/ACME_DEMO_SMOKE.md](../../docs/old/ACME_DEMO_SMOKE.md)**  
 Env template: [railway.env.example](./railway.env.example)
 
 Quick summary:
@@ -163,7 +163,6 @@ export STOREFRONT_URL=https://<storefront-api>.up.railway.app
 node demo/acme/scripts/smoke-test.mjs --once
 ```
 
-Set Render dashboard vars (optional): `VITE_ACME_DEMO_STOREFRONT_URL`, `VITE_ACME_DEMO_PROJECT_ID` — see RAILWAY doc.
 
 ## Synthetic data
 

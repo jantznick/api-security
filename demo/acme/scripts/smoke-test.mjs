@@ -112,7 +112,7 @@ Dashboard checklist:
   5. Run: node demo/acme/traffic.mjs --profile partial --once
   6. Refresh compare — missing fulfillment hop (demo drift)
 
-Docs: docs/ACME_DEMO_SMOKE.md · docs/RAILWAY_ACME_DEMO.md
+Docs: docs/old/ACME_DEMO_SMOKE.md · docs/old/RAILWAY_ACME_DEMO.md
 `);
 }
 

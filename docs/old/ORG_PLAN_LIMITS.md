@@ -1,8 +1,10 @@
+> **Old, kept to look back at:** a plan or checklist from August 2026. Things have changed since; what is true now is in the [README](../../README.md).
+
 # Org plan-limit snapshots — multi-agent plan
 
 **Audience:** Nick reviews → launches / continues parallel agents.  
 **Why:** GTM needs to change catalog plan limits (Free/Pro/Enterprise) without rewriting entitlements for existing orgs/teams.  
-**Extends:** [SAAS_PLAN.md](./SAAS_PLAN.md) S5 (org billing) and [STRIPE.md](./STRIPE.md).  
+**Extends:** [SAAS_PLAN.md](./SAAS_PLAN.md) S5 (org billing) and [STRIPE.md](../STRIPE.md).  
 **Status:** **Shipped on main** (2026-08-26, PR #29) — PL1–PL4 in repo; migrate + redeploy if not yet applied. Catalog edits do **not** cascade to existing orgs.
 
 Plan mode is unavailable in this Cloud Agent session; this doc is the reviewable plan of record.

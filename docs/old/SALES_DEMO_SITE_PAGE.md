@@ -2,6 +2,8 @@
 title: Sales demo (Acme stack)
 ---
 
+> **Old, kept to look back at:** a plan or checklist from August 2026. Things have changed since; what is true now is in the [README](../../README.md).
+
 # Sales demo — Acme Retail stack
 
 Five instrumented services demonstrate multi-hop topology, sensitive-field classification, and **baseline vs observed** architecture compare.

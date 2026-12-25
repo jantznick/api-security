@@ -1,3 +1,5 @@
+> **Old, kept to look back at:** a plan or checklist from August 2026. Things have changed since; what is true now is in the [README](../../README.md).
+
 # Productization
 
 Turning this POC into a Traceable/Noname-shaped **API discovery SaaS** — public brand **API Glimpse** (`apiglimpse.com`).
@@ -8,7 +10,7 @@ Turning this POC into a Traceable/Noname-shaped **API discovery SaaS** — publi
 
 | Piece | Host |
 | --- | --- |
-| Postgres, private ingest, public agent, public core | **Railway** — [RAILWAY.md](./RAILWAY.md) |
+| Postgres, private ingest, public agent, public core | **Railway** — [RAILWAY.md](../RAILWAY.md) |
 | Dashboard (static SPA) | **Render** — [RENDER.md](./RENDER.md) |
 
 Soft-launch: Railway `*.up.railway.app` + Render `*.onrender.com` are OK as interim hosts. Custom domains on **apiglimpse.com**: `app.apiglimpse.com` (dashboard), `collect.apiglimpse.com` (agent), `api.apiglimpse.com` (core).
@@ -26,7 +28,7 @@ Billing (Stripe, per-endpoint plans) comes later. At launch we only need an **en
 | Core | **1** public | Session users + projects |
 | Postgres | **1** | `projectId` on every inventory row |
 
-Customers never get a dedicated agent container. Scale later = **replicas of the same multi-tenant services**, not per-customer deploys. Details: [RAILWAY.md](./RAILWAY.md#tenancy-vs-service-count).
+Customers never get a dedicated agent container. Scale later = **replicas of the same multi-tenant services**, not per-customer deploys. Details: [RAILWAY.md](../RAILWAY.md#tenancy-vs-service-count).
 
 ---
 
@@ -153,7 +155,7 @@ Existing endpoints still update schemas/counters. Until Stripe: `ENDPOINT_LIMIT`
 | `agent` | `agent/` | Railway | `*.up.railway.app` (later `collect.apiglimpse.com`) | Multi-tenant collector |
 | `web` | `frontend/` | **Render** | `*.onrender.com` (later `app.apiglimpse.com`) | `VITE_API_URL` → core |
 
-Publish `@apiglimpse/middleware` to npm so customers don’t use `file:` paths — [NPM_PUBLISH.md](./NPM_PUBLISH.md).
+Publish `@apiglimpse/middleware` to npm so customers don’t use `file:` paths — [NPM_PUBLISH.md](../NPM_PUBLISH.md).
 
 ---
 
@@ -169,14 +171,14 @@ Publish `@apiglimpse/middleware` to npm so customers don’t use `file:` paths �
 
 ### Phase 1 — Soft launch (Railway + Render)
 
-**Repo prep (done):** Dockerfiles, [RAILWAY.md](./RAILWAY.md), [RENDER.md](./RENDER.md), frontend `VITE_API_URL` wiring, npm package metadata.
+**Repo prep (done):** Dockerfiles, [RAILWAY.md](../RAILWAY.md), [RENDER.md](./RENDER.md), frontend `VITE_API_URL` wiring, npm package metadata.
 
 **Click-ops (Nick):**
 
 - [ ] Deploy Postgres + private ingest + public core + public agent on Railway
 - [ ] Deploy static frontend on Render with `VITE_API_URL`
 - [ ] Set core `FRONTEND_URL` to Render origin
-- [ ] Publish the npm packages ([NPM_PUBLISH.md](./NPM_PUBLISH.md))
+- [ ] Publish the npm packages ([NPM_PUBLISH.md](../NPM_PUBLISH.md))
 - [ ] Run [launch verification checklist](#launch-verification-checklist)
 - [ ] Endpoint limit via env as needed; basic metrics optional post-launch
 
@@ -256,10 +258,10 @@ Cannot be fully automated from this repo — run against live URLs after click-o
 
 ## Related docs
 
-- [RAILWAY.md](./RAILWAY.md) — Railway services, env matrix, deploy runbook
+- [RAILWAY.md](../RAILWAY.md) — Railway services, env matrix, deploy runbook
 - [RENDER.md](./RENDER.md) — static dashboard on Render
-- [ARCHITECTURE.md](./ARCHITECTURE.md) — component internals
-- [DECISIONS.md](./DECISIONS.md) — why these defaults
-- [INTEGRATING.md](./INTEGRATING.md) — customer middleware install + npm publish
-- [TESTING.md](./TESTING.md) — local verification
+- [ARCHITECTURE.md](../ARCHITECTURE.md) — component internals
+- [DECISIONS.md](../DECISIONS.md) — why these defaults
+- [INTEGRATING.md](../INTEGRATING.md) — customer middleware install + npm publish
+- [TESTING.md](../TESTING.md) — local verification
 - [PROTECT_MODE.md](./PROTECT_MODE.md) — future blocking hooks

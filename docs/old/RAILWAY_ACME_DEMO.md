@@ -1,8 +1,10 @@
+> **Old, kept to look back at:** a plan or checklist from August 2026. Things have changed since; what is true now is in the [README](../../README.md).
+
 # Railway — Acme sales demo stack
 
 Deploy the five-service **Acme Retail** demo in a **separate Railway project** from product prod (`api-glimpse` Postgres / ingest / core / agent). Demo apps point at the existing hosted collector — do not run a second agent.
 
-**Related:** [demo/acme/README.md](../demo/acme/README.md) · [ACME_DEMO_SMOKE.md](./ACME_DEMO_SMOKE.md) · [TOPOLOGY_BASELINE.md](./TOPOLOGY_BASELINE.md) · product [RAILWAY.md](./RAILWAY.md)
+**Related:** [demo/acme/README.md](../../demo/acme/README.md) · [ACME_DEMO_SMOKE.md](./ACME_DEMO_SMOKE.md) · [TOPOLOGY_BASELINE.md](../TOPOLOGY_BASELINE.md) · product [RAILWAY.md](../RAILWAY.md)
 
 ---
 
@@ -102,7 +104,7 @@ Rename each Railway service to match the **service name** column (stable `*.rail
 
 Use **fixed `PORT` values** so internal URLs stay stable. Railway may inject `PORT`; set these explicitly on each service.
 
-Copy from [demo/acme/railway.env.example](../demo/acme/railway.env.example).
+Copy from [demo/acme/railway.env.example](../../demo/acme/railway.env.example).
 
 ### ledger-api (internal only)
 

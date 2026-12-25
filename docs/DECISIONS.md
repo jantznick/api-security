@@ -8,7 +8,7 @@ Wallarm-style API firewall is a **future optional enforcement backend** (feed it
 
 ## Self-hosted agent first
 
-~~Traceable-style customer agent.~~ **Superseded:** product path is **hosted multi-tenant agent** (Noname-style). Customers point middleware at our collector. Customer-hosted agent is an explicit non-goal. See [PRODUCTIZATION.md](./PRODUCTIZATION.md).
+~~Traceable-style customer agent.~~ **Superseded:** product path is **hosted multi-tenant agent** (Noname-style). Customers point middleware at our collector. Customer-hosted agent is an explicit non-goal. See [PRODUCTIZATION.md](./old/PRODUCTIZATION.md).
 
 ## Separate ingest from core
 
@@ -19,13 +19,13 @@ Wallarm-style API firewall is a **future optional enforcement backend** (feed it
 
 Same Postgres. Two Express entrypoints so ingest stays independently scalable/securable when productizing.
 
-In production the **agent is public**; **ingest is private** (Railway internal). Middleware never calls ingest. The agent validates keys via ingest introspect (cached) before accepting samples, and keeps **per-project** aggregators.
+In production the **agent is public**; **ingest is private** (127.0.0.1 inside the same process). Middleware never calls ingest. The agent validates keys via ingest introspect (cached) before accepting samples, and keeps **per-project** aggregators.
 
 Prisma schema lives in `backend/prisma/` and is shared. Two generators (`client` + `ingestClient`) ensure `prisma generate` populates both packages’ `node_modules` — a single default generate only lands under backend and leaves ingest with an uninitialized client.
 
-## Production migrations = migrate-on-boot
+## Migrations run before a new version starts
 
-There is no separate migrate job. On merge to `main`, Railway redeploys **core** and **ingest**; both run `prisma migrate deploy` via `npm start` (`backend/scripts/safe-migrate.js`) before listening. Deploy is idempotent (Prisma advisory lock), so parallel boots are safe. Local/dev still uses `npx prisma migrate deploy` once when bringing up Postgres.
+`server/release.js` runs `prisma migrate deploy` before the new version gets traffic: on Railway as the pre-deploy command, on the home copy when the container starts. If it fails, the old version stays up. Migrations only add, so an older version keeps working. Nothing deploys on a merge. Local/dev still uses `npx prisma migrate deploy` once when bringing up Postgres.
 
 ## Fail-open middleware
 
@@ -53,7 +53,7 @@ Same language as middleware/shared for one envelope type and fast iteration. Rev
 
 ## Protect mode deferred
 
-Blocking is designed for (local policy cache, fail-open default) but **not implemented** in v0. See [PROTECT_MODE.md](./PROTECT_MODE.md).
+Blocking is designed for (local policy cache, fail-open default) but **not implemented** in v0. See [PROTECT_MODE.md](./old/PROTECT_MODE.md).
 
 ## Out of scope for v0
 
@@ -66,7 +66,7 @@ Blocking is designed for (local policy cache, fail-open default) but **not imple
 
 ## Multi-seat SaaS hierarchy (planned)
 
-Soft launch stays **User → Project**. Next tenancy model (not shipped yet): **Organization → Project → Service**, with org-scoped RBAC and billing moving to the org. Plan of record: [SAAS_PLAN.md](./SAAS_PLAN.md). Do not invent a second hierarchy in ad-hoc PRs.
+Soft launch stays **User → Project**. Next tenancy model (not shipped yet): **Organization → Project → Service**, with org-scoped RBAC and billing moving to the org. Plan of record: [SAAS_PLAN.md](./old/SAAS_PLAN.md). Do not invent a second hierarchy in ad-hoc PRs.
 
 ## Gateway discovery: Nginx / Kong first (SF5)
 

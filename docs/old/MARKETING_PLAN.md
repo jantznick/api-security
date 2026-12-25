@@ -1,3 +1,5 @@
+> **Old, kept to look back at:** a plan or checklist from August 2026. Things have changed since; what is true now is in the [README](../../README.md).
+
 # Marketing GTM plan — API Glimpse
 
 **Audience:** Nick reviews → locks decisions → launches parallel agents.  
@@ -34,7 +36,7 @@ Soft-launch infra is live (`apiglimpse.com` / `app` / `docs` / `api` / `collect`
 | --- | --- |
 | Brand | **API Glimpse** locked; forest-teal site; Syne + Figtree + IBM Plex Mono |
 | Positioning line | “See what your API actually serves” / endpoints, schemas, field types from real traffic |
-| Connectors (docs / code) | **Offer today:** Express, Fastify, NestJS, Next.js. **Say "coming soon"** (code in the repo, not published): FastAPI, Django, Flask, Go (chi), Spring Boot, ASP.NET Core, Nginx/OpenResty, Kong, Node gateway sidecar. **Also coming:** Hono, Envoy. Truth: [INTEGRATING.md](./INTEGRATING.md) |
+| Connectors (docs / code) | **Offer today:** Express, Fastify, NestJS, Next.js. **Say "coming soon"** (code in the repo, not published): FastAPI, Django, Flask, Go (chi), Spring Boot, ASP.NET Core, Nginx/OpenResty, Kong, Node gateway sidecar. **Also coming:** Hono, Envoy. Truth: [INTEGRATING.md](../INTEGRATING.md) |
 | Marketing site | Landing, how-it-works, get-started, pricing, privacy, terms |
 | Pricing page | Live catalog via `GET /api/billing/plans` when API wired; no invented $ |
 | Docs | VitePress at `docs.apiglimpse.com` |
@@ -46,7 +48,7 @@ Soft-launch infra is live (`apiglimpse.com` / `app` / `docs` / `api` / `collect`
 | Case studies / social proof | **None** |
 | Email lifecycle beyond magic link | **None** |
 
-Ops gates that block credible marketing: Resend domain mail ([LAUNCH_NEXT.md](./LAUNCH_NEXT.md)), npm/PyPI/Go publish honesty ([NPM_PUBLISH.md](./NPM_PUBLISH.md), [CONNECTOR_PUBLISH.md](./CONNECTOR_PUBLISH.md)), Stripe live if we advertise paid Checkout ([STRIPE.md](./STRIPE.md)).
+Ops gates that block credible marketing: Resend domain mail ([LAUNCH_NEXT.md](./LAUNCH_NEXT.md)), npm/PyPI/Go publish honesty ([NPM_PUBLISH.md](../NPM_PUBLISH.md), [CONNECTOR_PUBLISH.md](../CONNECTOR_PUBLISH.md)), Stripe live if we advertise paid Checkout ([STRIPE.md](../STRIPE.md)).
 
 **Plan catalog vs entitlements:** Admin can edit Free/Pro/Enterprise templates safely. Signup / assign **snapshots** `endpointLimit` + `seatLimit` onto the Organization; later catalog edits do not rewrite existing orgs/teams. See [ORG_PLAN_LIMITS.md](./ORG_PLAN_LIMITS.md). Marketing `/pricing` reads the **live catalog** (L8); usage/billing UI should report **org snapshots**.
 
@@ -256,7 +258,7 @@ Do **not** run meaningful Google/LinkedIn spend before: [MARKETING_READY.md](./M
 
 | Change | Why |
 | --- | --- |
-| Sync connector list with docs | **Done for wave-2 stacks** — keep Home / How-it-works / Get started / docs-site aligned with [INTEGRATING.md](./INTEGRATING.md) when new connectors land |
+| Sync connector list with docs | **Done for wave-2 stacks** — keep Home / How-it-works / Get started / docs-site aligned with [INTEGRATING.md](../INTEGRATING.md) when new connectors land |
 | Soft-launch honesty refresh | Billing exists; avoid “billing later” stale lines where wrong |
 | Campaign LPs (`/lp/...`) | Ads need single-message pages (hero + one CTA + proof) |
 | OG / Twitter cards + sitemap + canonicals | Share + SEO hygiene |
@@ -472,7 +474,7 @@ Approve first-wave ad copy and LP screenshots; set search/LinkedIn daily caps.
 - Invented customer logos or ROI %
 - Invented prices not returned by billing API
 - “Stores full request bodies for analysis”
-- Invented “Available” connectors that are not in [INTEGRATING.md](./INTEGRATING.md) (only rows marked Available; everything else is coming soon)
+- Invented “Available” connectors that are not in [INTEGRATING.md](../INTEGRATING.md) (only rows marked Available; everything else is coming soon)
 
 **Out of scope:** Implementing LPs or ads UI.
 
@@ -508,7 +510,7 @@ Approve first-wave ad copy and LP screenshots; set search/LinkedIn daily caps.
 
 **Tasks:**
 
-1. Keep Home / How it works / Get started connector lists matched to [INTEGRATING.md](./INTEGRATING.md) (its Available rows; the rest soon).  
+1. Keep Home / How it works / Get started connector lists matched to [INTEGRATING.md](../INTEGRATING.md) (its Available rows; the rest soon).  
 2. Refresh any “billing later / Express-only” stale copy.  
 3. Add OG title/description/image; Twitter card tags.  
 4. Add `sitemap.xml` + `robots.txt`.  
@@ -709,7 +711,7 @@ Vanity metrics (raw impressions, unattributed traffic) are secondary.
 | [PARALLEL_PLAN.md](./PARALLEL_PLAN.md) | Older W1–W8 — much already shipped; don’t rebuild blindly |
 | [SAAS_PLAN.md](./SAAS_PLAN.md) | Orgs/teams — unlocks multi-seat marketing later |
 | [LAUNCH_NEXT.md](./LAUNCH_NEXT.md) | Resend + connector publish + smoke |
-| [STRIPE.md](./STRIPE.md) | When Checkout is real for Pro $ |
+| [STRIPE.md](../STRIPE.md) | When Checkout is real for Pro $ |
 | [PRODUCTIZATION.md](./PRODUCTIZATION.md) | Hosted multi-tenant agent product shape |
 
 ---

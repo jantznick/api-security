@@ -12,13 +12,8 @@ import { fileURLToPath } from 'node:url';
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 
-/** Plans and checklists from before December 2026. They say what was meant then, so they aren't checked. */
-const OLD = new Set(
-  `ACME_DEMO_SMOKE ACME_EVIDENCE AGENTS_VS_LANGUAGE_CONNECTORS LAUNCH_NEXT MARKETING_PLAN MARKETING_READY NEXT_PHASE NEXT_STEPS
-   PARALLEL_PLAN PRODUCTIZATION PROTECT_MODE RAILWAY RAILWAY_ACME_DEMO RENDER SAAS_PLAN SALES_DEMO_PLAN SALES_FEATURES_PLAN`
-    .split(/\s+/)
-    .map((name) => `docs/${name}.md`),
-);
+/** Plans and checklists from before December 2026. They say what was meant then: only their links are checked. */
+const old = (file) => file.startsWith('docs/old/');
 
 /** Sentences that were true once. */
 const NOT_TRUE_ANYMORE = [
@@ -35,14 +30,14 @@ const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclud
   .split('\n')
   .filter((file) => file && existsSync(file));
 const read = (file) => readFileSync(file, 'utf8');
-const docs = files.filter((file) => file.endsWith('.md') && !OLD.has(file));
+const docs = files.filter((file) => file.endsWith('.md') && !old(file));
 const site = files.filter((file) => /^(marketing|frontend)\/src\/.*\.jsx?$/.test(file) && !/\.test\./.test(file));
 const code = files.filter((file) => /\.(m?[jt]sx?|mts|cjs|py|go|java|cs|lua|sh|ya?ml|env|prisma|conf|example)$|Dockerfile$/.test(file));
 
 // 1. Every setting in the docs exists in the code, and every setting of the server is in the docs.
 const allCode = code.filter((file) => file !== 'scripts/check-docs.mjs').map(read).join('\n');
 const inCode = new Set(allCode.match(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g));
-const allDocs = files.filter((file) => /\.md$|\.example$/.test(file)).map(read).join('\n');
+const allDocs = files.filter((file) => /\.md$|\.example$/.test(file) && !old(file)).map(read).join('\n');
 /** From other programs, or a placeholder in an example. */
 const NOT_OURS = /^(DEV|YOUR|NEW)_|^POSTGRES_HOST_AUTH_METHOD$/;
 for (const file of docs) {
@@ -62,7 +57,7 @@ for (const [name] of table.matchAll(/\b[A-Z]+(?:_[A-Z]+)+\b/g)) {
 }
 
 // 3. Links and file names.
-for (const file of docs) {
+for (const file of files.filter((name) => name.endsWith('.md'))) {
   const text = read(file).replace(/```.*?```/gs, '');
   for (const [, link] of text.matchAll(/\]\(([^)\s]+)\)/g)) {
     if (/^(https?:|mailto:|#)/.test(link)) continue;
@@ -70,6 +65,7 @@ for (const file of docs) {
     const at = target.startsWith('/') ? join('docs-site/docs', `${target}.md`) : join(dirname(file), target);
     if (!existsSync(at)) report(file, `the link ${link} leads nowhere`);
   }
+  if (old(file)) continue;
   for (const [, name] of text.matchAll(/`((?:agent|backend|connectors|demo|deploy|docs|docs-site|frontend|ingest|marketing|packages|scripts|server)\/[\w./@-]+\.\w+)`/g)) {
     if (/\/v[\dX.]+[\dXYZ.]+$|\.env$/.test(name)) continue; // a git tag, or a file you make yourself
     if (!existsSync(name) && !existsSync(join(dirname(file), name))) report(file, `there is no ${name}`);
