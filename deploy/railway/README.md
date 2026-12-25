@@ -73,7 +73,8 @@ without it the dumps can't be opened. Railway's own volume backups need the
 Pro plan.
 
 The dump goes over Railway's SSH, which needs a public key on the Railway account: the owner adds
-one at https://railway.com/account/ssh-keys. Without it there is no backup, and the script refuses to deploy a copy that
+one at https://railway.com/account/ssh-keys. The private key must have no passphrase, because nobody is
+there to type it; set `BACKUP_SSH_KEY` to its path if it isn't a default one. Without it there is no backup, and the script refuses to deploy a copy that
 has its public domain.
 
 Production also has an older database service called `Postgres`, from September 2026. It is off,
