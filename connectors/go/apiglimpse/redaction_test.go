@@ -39,7 +39,16 @@ func TestNoValueIsEverInASample(t *testing.T) {
 	assertJSONEqual(t, f["sentRequestHeaders"], sample.Request.Headers)
 	assertJSONEqual(t, f["sentResponseHeaders"], sample.Response.Headers)
 	assertJSONEqual(t, f["bodyShape"], sample.Request.BodyShape)
-	assertJSONEqual(t, f["bodyShape"], sample.Response.BodyShape)
+	// The same values came back: each is marked, and otherwise the shape is the same.
+	marked, _ := json.Marshal(sample.Response.BodyShape)
+	if !strings.Contains(string(marked), `"sent":true`) {
+		t.Error("values the caller sent should be marked")
+	}
+	var unmarked any
+	if err := json.Unmarshal([]byte(strings.ReplaceAll(string(marked), `"sent":true,`, "")), &unmarked); err != nil {
+		t.Fatal(err)
+	}
+	assertJSONEqual(t, f["bodyShape"], unmarked)
 	sent, err := json.Marshal(sample)
 	if err != nil {
 		t.Fatal(err)
@@ -61,7 +70,13 @@ func TestDetectFormat(t *testing.T) {
 		"eyJhbGciOiJIUzI1NiJ9.payload.signature": "jwt",
 		"123-45-6789":                            "ssn",
 		"4111-1111-1111-1111":                    "card",
-		"4111 1111 1111 1112":                    "",
+		"4111 1111 1111 1112":                    "digits",
+		"5901234123457":                          "",
+		"192.168.100.200":                        "",
+		"support@example.com":                    "",
+		"000-12-3456":                            "",
+		"***-**-1234":                            "masked",
+		"":                                       "empty",
 		"+1 (555) 010-4477":                      "phone",
 		"2026-12-24":                             "",
 		"short":                                  "",
@@ -88,20 +103,11 @@ func TestShapeBodyMatchesFixture(t *testing.T) {
 			"age":  36,
 		},
 	}
-	resBody := map[string]any{
-		"id":    "usr_01",
-		"email": "user@example.com",
-		"token": "tok_live",
-	}
-
 	reqShape := ShapeBody(reqBody, 0)
-	resShape := ShapeBody(resBody, 0)
 
 	wantReq := fixture["request"].(map[string]any)["bodyShape"]
-	wantRes := fixture["response"].(map[string]any)["bodyShape"]
 
 	assertJSONEqual(t, wantReq, reqShape)
-	assertJSONEqual(t, wantRes, resShape)
 }
 
 func TestCreateSampleMatchesFixture(t *testing.T) {

@@ -9,9 +9,10 @@ local _M = {}
 local words = require((((...) or "redaction"):gsub("redaction$", "redaction_words")))
 
 local MAX_HEADER_NAMES = 60
-local MAX_DEPTH = 4
-local MAX_KEYS = 40
-local MAX_ARRAY_ITEMS = 5
+local MAX_DEPTH = 12 -- deep enough for JSON:API and GraphQL answers
+local MAX_KEYS = 200
+-- Things described per body, however it is nested. The rest is cut off, so a big answer can't cost much.
+local MAX_NODES = 2000
 
 local SENSITIVE_HEADERS = {
   authorization = true,
@@ -69,59 +70,138 @@ function _M.redact_headers(headers)
   return out
 end
 
--- 13 to 19 digits that start like a card and pass its check digit. Timestamps and ids don't.
-local function is_card(v)
-  if #v < 13 or #v > 30 or not v:match("^[%d %-]+$") then
-    return false
-  end
-  local digits = v:gsub("[ %-]", "")
-  if #digits < 13 or #digits > 19 or not digits:match("^[2-6]") then
-    return false
-  end
-  local sum = 0
-  for i = 1, #digits do
-    local d = tonumber(digits:sub(-i, -i)) * (i % 2 == 0 and 2 or 1)
-    sum = sum + (d > 9 and d - 9 or d)
-  end
-  return sum % 10 == 0
-end
-
-local function is_phone(v)
-  local rest = v:gsub("^%+", "")
-  if #rest < 10 or #rest > 20 or not rest:match("^[%d%s().%-]+$") then
-    return false
-  end
-  local _, digits = rest:gsub("%d", "")
-  return digits >= 10 and digits <= 15
-end
-
---- What kind of sensitive value a string looks like, or nil.
-function _M.detect_format(v)
-  if #v <= 320 and v:match("^[^%s@]+@[^%s@]+%.[^%s@]+$") then
-    return "email"
-  end
-  local token = v:gsub("^Bearer%s+", "")
-  if token:match("^eyJ[%w_%-]+%.[%w_%-]+%.[%w_%-]+") then
-    return "jwt"
-  end
-  if v:match("^%d%d%d%-%d%d%-%d%d%d%d$") then
-    return "ssn"
-  end
-  if is_card(v) then
-    return "card"
-  end
-  if is_phone(v) then
-    return "phone"
-  end
-  return nil
-end
-
 local function set_of(text)
   local set = {}
   for word in text:gmatch("%S+") do
     set[word] = true
   end
   return set
+end
+
+-- How card numbers start and how long they are then. Without it 1 in 10 long numbers looks like a card.
+local function starts_like_a_card(digits)
+  local n, two, three, four = #digits, tonumber(digits:sub(1, 2)), tonumber(digits:sub(1, 3)), tonumber(digits:sub(1, 4))
+  if two == 34 or two == 37 then -- American Express
+    return n == 15
+  end
+  if (three >= 300 and three <= 305) or two == 36 or two == 38 or two == 39 then -- Diners
+    return n == 14 or n == 16
+  end
+  if two == 62 then -- UnionPay
+    return n >= 16
+  end
+  return n == 16
+    and (digits:sub(1, 1) == "4" -- Visa
+      or (two >= 51 and two <= 55) or (four >= 2221 and four <= 2720) -- Mastercard
+      or four == 6011 or two == 65 or (three >= 644 and three <= 649) -- Discover
+      or (four >= 3528 and four <= 3589)) -- JCB
+end
+
+--- "card", or "digits" for another number that is as long: a field with both kinds holds no cards.
+local function long_number(v)
+  if #v < 13 or #v > 31 or not v:match("^%d[%d %-]+%d$") then
+    return nil
+  end
+  local digits = v:gsub("[ %-]", "")
+  if #digits < 14 or #digits > 19 then
+    return nil
+  end
+  local sum = 0
+  for i = 1, #digits do
+    local d = tonumber(digits:sub(-i, -i)) * (i % 2 == 0 and 2 or 1)
+    sum = sum + (d > 9 and d - 9 or d)
+  end
+  return sum % 10 == 0 and starts_like_a_card(digits) and "card" or "digits"
+end
+
+-- Names that say a number is a phone.
+local PHONE_WORDS = { "phone", "mobile", "cell", "whatsapp", "fax" }
+local function is_phone_name(name)
+  name = name:lower()
+  for _, word in ipairs(PHONE_WORDS) do
+    if name:find(word, 1, true) then
+      return true
+    end
+  end
+  for word in name:gmatch("%a+") do
+    if word == "tel" or word == "sms" or word == "msisdn" then
+      return true
+    end
+  end
+  return false
+end
+
+--- +1 612 555 0142 and (612) 555-0142 are phones. Other digits only when the name says so.
+local function is_phone(v, name)
+  local rest = v:gsub("^%+", "")
+  if #rest < 7 or #rest > 20 or not rest:match("^[%d%s().%-]+$") then
+    return false
+  end
+  local _, digits = rest:gsub("%d", "")
+  if digits > 15 then
+    return false
+  end
+  if is_phone_name(name) then
+    return digits >= 7
+  end
+  local us = v:gsub("^1[ .%-]", "")
+  return (digits >= 10 and v:sub(1, 1) == "+")
+    or us:match("^%(%d%d%d%) ?%d%d%d[ .%-]%d%d%d%d$") ~= nil
+    or us:match("^%d%d%d[ .%-]%d%d%d[ .%-]%d%d%d%d$") ~= nil
+end
+
+-- A mailbox of a company, not of a person (RFC 2142 and the usual others).
+local OFFICE_MAIL = set_of(
+  "info contact hello help support sales marketing office team service billing press jobs privacy legal security "
+    .. "abuse admin postmaster webmaster feedback noreply no-reply donotreply do-not-reply do-notreply donot-reply"
+)
+
+--- Hidden before it got here: ***-**-1234, xxxx.
+local function is_masked(v)
+  if #v > 120 then
+    return false
+  end
+  local plain = v:gsub("\226\128\162", "*"):gsub("\226\151\143", "*") -- the two round bullets
+  for shown = 0, math.min(4, #plain) do
+    local head, tail = plain:sub(1, #plain - shown), plain:sub(#plain - shown + 1)
+    local _, stars = head:gsub("[*xX.]", "")
+    if #plain <= 40 and stars >= 3 and head:match("^[%s().*xX%-]+$") and tail:match("^%w*$") then
+      return true
+    end
+  end
+  return false
+end
+
+local function is_ssn(v)
+  local area, group, serial = v:match("^(%d%d%d)%-(%d%d)%-(%d%d%d%d)$")
+  return area and area ~= "000" and area ~= "666" and area:sub(1, 1) ~= "9" and group ~= "00" and serial ~= "0000"
+end
+
+--- What kind of value a string looks like, or nil: email, jwt, ssn, card, phone; "masked" and "empty"
+--- for nothing to protect; "digits" for a long number that is no card.
+--- name: of its field. A bare number is only a phone when the name says so.
+function _M.detect_format(v, name)
+  if v == "" then
+    return "empty"
+  end
+  if is_masked(v) then
+    return "masked"
+  end
+  if #v <= 320 and v:match("^[^%s@]+@[^%s@]+%.[^%s@]+$") and not OFFICE_MAIL[v:match("^[^@]+"):lower()] then
+    return "email"
+  end
+  local token = v:gsub("^Bearer%s+", "")
+  if token:match("^eyJ[%w_%-]+%.[%w_%-]+%.[%w_%-]+") then
+    return "jwt"
+  end
+  if is_ssn(v) then
+    return "ssn"
+  end
+  return is_phone(v, name or "") and "phone" or long_number(v)
+end
+
+local function is_sensitive(format)
+  return format ~= nil and format ~= "empty" and format ~= "masked" and format ~= "digits"
 end
 
 --- "city-store" into { "city", "store" }; separators is a character class.
@@ -292,92 +372,138 @@ local function is_integer(n)
   return n == math.floor(n) and n > -math.huge and n < math.huge
 end
 
+--- The same email or phone, also when it is written another way.
+local function plain(value)
+  local text = value:match("^%s*(.-)%s*$"):lower()
+  local digits = text:gsub("%D", "")
+  return #digits >= 10 and text:match("^%+?[%d%s().%-]+$") and digits:sub(-10) or text
+end
+
+--- A text or a whole number, as text.
+local function text_of(value)
+  if type(value) == "string" then
+    return value
+  end
+  return type(value) == "number" and is_integer(value) and string.format("%.0f", value) or nil
+end
+
+--- Every text and long number in a request body, to recognize it in the answer. Stays in memory for
+--- one request.
+function _M.values_in(body, found, depth)
+  found, depth = found or { n = 0, set = {} }, depth or 0
+  if found.n >= 200 or depth > MAX_DEPTH then
+    return found
+  end
+  local text = text_of(body)
+  if text then
+    if #text:match("^%s*(.-)%s*$") >= 5 then
+      found.n, found.set[plain(text)] = found.n + 1, true
+    end
+  elseif type(body) == "table" then
+    for _, one in pairs(body) do
+      _M.values_in(one, found, depth + 1)
+    end
+  end
+  return found
+end
+
+local function is_list(t)
+  for i = 1, #t do
+    if t[i] == nil then
+      return false
+    end
+  end
+  return #t > 0 -- an empty table is treated as an object
+end
+
 --- Describe a decoded JSON value: field names, types and, for sensitive-looking values, a format.
 --- look: see _M.look. Without it every field name we don't know becomes {key}.
-function _M.shape_body(body, look, where, depth)
-  look, where, depth = look or no_memory, where or "", depth or 0
-  if body == nil then -- cjson.null may be userdata; treat plain nil as null
-    return { type = "null" }
+--- sent: values_in(request body). What the caller sent and gets back is marked, because it tells them
+--- nothing new.
+function _M.shape_body(body, look, sent)
+  look = look or no_memory
+  local left = MAX_NODES
+  local describe -- gives the shape, and the same as text to compare it
+
+  local function scalar(kind, text, name)
+    local format, back = _M.detect_format(text, name), sent and sent.set[plain(text)] or nil
+    return { type = kind, format = format, sent = back }, kind .. (format or "") .. (back and "+" or "")
   end
-  -- cjson.null
-  if type(body) == "userdata" then
-    return { type = "null" }
-  end
-  if depth >= MAX_DEPTH then
-    return { type = "truncated" }
+  local function typed(kind)
+    return { type = kind }, kind
   end
 
-  local t = type(body)
-  if t == "string" then
-    return { type = "string", format = _M.detect_format(body) }
-  end
-  if t == "number" then
-    if is_integer(body) then
-      -- A bare number is only ever a card: ten digits are more often a timestamp or an id.
-      return { type = "integer", format = is_card(string.format("%.0f", body)) and "card" or nil }
-    end
-    return { type = "number" }
-  end
-  if t == "boolean" then
-    return { type = "boolean" }
-  end
-  if t == "table" then
-    -- Array if consecutive integer keys from 1..n
-    local n = #body
-    local is_array = n > 0
-    if is_array then
-      for i = 1, n do
-        if body[i] == nil then
-          is_array = false
-          break
-        end
+  local function describe_list(list, name, where, depth)
+    -- Every row counts, but rows that look the same are described once.
+    local items, seen, all = {}, {}, {}
+    for _, item in ipairs(list) do
+      if left <= 0 then
+        break
+      end
+      local shape, text = describe(item, name, where .. "[]", depth + 1)
+      if not seen[text] then
+        seen[text], items[#items + 1], all[#all + 1] = true, shape, text
       end
     end
-    -- empty table: treat as object (matches JS empty object more often than empty array)
-    if is_array then
-      local limit = math.min(n, MAX_ARRAY_ITEMS)
-      local items = {}
-      for i = 1, limit do
-        items[i] = _M.shape_body(body[i], look, where .. "[]", depth + 1)
-      end
-      return {
-        type = "array",
-        length = n,
-        items = items,
-      }
-    end
+    return { type = "array", length = #list, items = items }, #list .. "[" .. table.concat(all, ",") .. "]"
+  end
 
+  local function describe_object(object, where, depth)
     local keys = {}
-    for k in pairs(body) do
+    for k in pairs(object) do
       if type(k) == "string" then
         keys[#keys + 1] = k
       end
     end
     table.sort(keys)
     local truncated = #keys > MAX_KEYS
-    local properties = {}
     for i = MAX_KEYS + 1, #keys do
       keys[i] = nil
     end
+    local properties, all = {}, {}
     local names = names_to_send(keys, look(where))
     for i, key in ipairs(keys) do
       -- Maps keyed by an email, a card number or a person: the key is a value too.
       local format = _M.detect_format(key)
-      local name = format and "{" .. format .. "}" or names[i]
-      local shape = _M.shape_body(body[key], look, where .. "." .. name, depth + 1)
+      local shown = is_sensitive(format) and "{" .. format .. "}" or names[i]
+      local shape, text = describe(object[key], key, where .. "." .. shown, depth + 1)
+      all[#all + 1] = shown .. ":" .. text
       -- Several keys can become one {key}: an email among them must not get lost.
-      if not (properties[name] and properties[name].format) or shape.format then
-        properties[name] = shape
+      if not (properties[shown] and is_sensitive(properties[shown].format)) or is_sensitive(shape.format) then
+        properties[shown] = shape
       end
     end
-    return {
-      type = "object",
-      properties = properties,
-      truncatedKeys = truncated,
-    }
+    return { type = "object", properties = properties, truncatedKeys = truncated }, "{" .. table.concat(all, ",") .. "}"
   end
 
-  return { type = "unknown" }
+  describe = function(value, name, where, depth)
+    left = left - 1
+    if value == nil or type(value) == "userdata" then -- cjson.null
+      return typed("null")
+    end
+    if left < 0 then
+      return typed("truncated")
+    end
+    local text = text_of(value)
+    if text then
+      return scalar(type(value) == "string" and "string" or "integer", text, name)
+    end
+    if type(value) == "number" or type(value) == "boolean" then
+      return typed(type(value))
+    end
+    if type(value) ~= "table" then
+      return typed("unknown")
+    end
+    if depth >= MAX_DEPTH then
+      return typed("truncated")
+    end
+    if is_list(value) then
+      return describe_list(value, name, where, depth)
+    end
+    return describe_object(value, where, depth)
+  end
+
+  return (describe(body, "", "", 0))
 end
 
 function _M.header_names(headers)
@@ -399,14 +525,27 @@ local API_KEY_HEADERS = { "x-api-key", "x-apikey", "api-key", "apikey", "x-auth-
 local API_KEY_SCHEMES = { apikey = true, ["api-key"] = true, token = true }
 local API_KEY_QUERY = { api_key = true, ["api-key"] = true, apikey = true, access_token = true }
 local UNSURE_QUERY = { key = true, token = true, auth = true, jwt = true, sig = true, signature = true }
-local MAYBE_HEADER = { "sign", "token", "key", "auth", "jwt" }
+-- Whole words in a header name, so x-design-version is not a signature.
+local MAYBE_WORDS = set_of(
+  "sign signed signature key apikey jwt user userid username cert certificate principal license licence credential "
+    .. "credentials identity sid"
+)
+-- Also as a part of a word: x-authtoken, x-sessionid.
+local MAYBE_PARTS = { "token", "auth", "session", "secret", "passw" }
+-- Added by hosts to every request.
+local HOST_HEADERS = { "x-vercel-", "sec-" }
+-- What web apps send when there is no sign-in: "Bearer null", or a user name and password that are empty.
+local NO_VALUE = set_of("null undefined none nil false nan [object og==")
 -- Sent by browsers and libraries whether or not anyone is signed in.
-local NOT_A_SIGN_IN = { "csrf", "xsrf", "antiforgery", "idempotency", "websocket", "authority", "callback-url" }
+local NOT_A_SIGN_IN = {
+  "csrf", "xsrf", "antiforgery", "idempotency", "websocket", "authority", "callback-url", "user-agent",
+}
 local EVERYDAY_COOKIES = {
   "_ga", "_gid", "_gcl", "_fb", "_hj", "_pk_", "_ym", "__utm", "__cf", "_cf", "cf_", "__stripe", "ajs_",
-  "mp_", "amp_", "ph_", "intercom", "optanon", "cookie", "consent", "theme", "lang", "locale", "i18n",
+  "mp_", "amp_", "ph_", "intercom", "hubspot", "messagesutk", "optanon", "cookie", "consent", "theme", "lang",
+  "locale", "i18n",
 }
-local SESSION_COOKIE = { "sess", "auth", "token", "jwt", "identity", "remember", "aspnetcore.cookies" }
+local SESSION_COOKIE = { "session", "sessid", "auth", "token", "jwt", "identity", "remember", "aspnetcore.cookies" }
 local VISITOR_COOKIE = { "anon", "guest", "visitor" }
 
 local function has(text, parts)
@@ -427,17 +566,53 @@ local function starts(text, parts)
   return false
 end
 
+local function is_value(text)
+  local first = text:lower():match("%S+")
+  return first ~= nil and not NO_VALUE[first]
+end
+
+--- An author is not a sign-in, and "unauth" says there is none. "authorized" stays.
+local function without_author(name)
+  return (name:gsub("authoriz", "authz"):gsub("author", ""):gsub("unauth", ""))
+end
+
+local PERSON = { "user", "account", "acct", "member", "customer", "client", "login", "emp", "person", "uid" }
+--- An id of a visit, a device or an ad click. "user_id" could be a sign-in, "assessment_id" is not.
+local function is_plain_id(name)
+  return name:match("[._-]id$") and not has(name, PERSON)
+end
+
+local function is_maybe_header(name)
+  if has(name, NOT_A_SIGN_IN) or starts(name, HOST_HEADERS) then
+    return false
+  end
+  name = without_author(name)
+  if has(name, MAYBE_PARTS) then
+    return true
+  end
+  for word in name:gmatch("[^-_.]+") do
+    if MAYBE_WORDS[word] then
+      return true
+    end
+  end
+  return false
+end
+
 local function cookie_word(header)
   local word = "none"
   for pair in header:gmatch("[^;,]+") do
     local name, value = pair:match("^%s*([^=]-)%s*=%s*(.-)%s*$")
-    name = (name or ""):lower()
-    if name ~= "" and value ~= "" and not has(name, NOT_A_SIGN_IN) and not starts(name, EVERYDAY_COOKIES) then
-      local session = has(name, SESSION_COOKIE) or name == "sid" or name:match("[._-]sid$")
+    name = without_author((name or ""):lower():gsub("^__host%-", ""):gsub("^__secure%-", ""))
+    if name ~= "" and is_value(value) and not has(name, NOT_A_SIGN_IN) and not starts(name, EVERYDAY_COOKIES) then
+      local session = has(name, SESSION_COOKIE) or name:match("^sess") or name:match("[._-]sess")
+        or name == "sid" or name:match("[._-]sid$")
       if session and not has(name, VISITOR_COOKIE) then
         return "cookie"
       end
-      word = "unsure"
+      -- Names that start with _ belong to analytics and ads.
+      if session or not (name:sub(1, 1) == "_" or is_plain_id(name)) then
+        word = "unsure"
+      end
     end
   end
   return word
@@ -446,8 +621,9 @@ end
 local function query_word(query)
   local word = "none"
   for pair in query:gmatch("[^&]+") do
-    local name = (pair:match("^([^=]+)=.") or ""):lower()
-    if name ~= "" and not has(name, NOT_A_SIGN_IN) then
+    local name, value = pair:match("^([^=]+)=(.+)$")
+    name = (name or ""):lower()
+    if name ~= "" and is_value(value) and not has(name, NOT_A_SIGN_IN) then
       if API_KEY_QUERY[name] then
         return "api_key"
       end
@@ -467,12 +643,15 @@ function _M.observe_sign_in(headers, query, user)
       value = table.concat(value, "; ")
     end
     value = tostring(value)
-    if value:match("%S") then
+    if is_value(value) then
       sent[tostring(name):lower()] = value
     end
   end
 
-  local scheme = (sent.authorization or ""):lower():match("^%s*(%S+)%s+%S")
+  local scheme, credentials = (sent.authorization or ""):lower():match("^%s*(%S+)%s+(%S.*)$")
+  if scheme and not is_value(credentials) then
+    scheme, sent.authorization = nil, nil
+  end
   if scheme == "bearer" or scheme == "basic" then
     return scheme
   end
@@ -496,7 +675,7 @@ function _M.observe_sign_in(headers, query, user)
     return "user"
   end
   for name in pairs(sent) do
-    if has(name, MAYBE_HEADER) and not has(name, NOT_A_SIGN_IN) then
+    if is_maybe_header(name) then
       return "unsure"
     end
   end
@@ -561,7 +740,6 @@ end
 
 _M.MAX_DEPTH = MAX_DEPTH
 _M.MAX_KEYS = MAX_KEYS
-_M.MAX_ARRAY_ITEMS = MAX_ARRAY_ITEMS
 _M.SENSITIVE_HEADERS = SENSITIVE_HEADERS
 
 return _M

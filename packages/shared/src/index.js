@@ -28,10 +28,11 @@ export { createSample, createEnvelope, validateEnvelope } from './envelope.js';
 export {
   FINDING_WINDOW_MS,
   checkEndpoint,
-  isSignInEndpoint,
   signInWentMissing,
   sumAnswers,
 } from './findings.js';
+
+export { inListOfRecords, isSignInEndpoint } from './evidence.js';
 
 export { inferSchemaFromShape, mergeSchemas } from './schema.js';
 

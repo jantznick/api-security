@@ -20,6 +20,7 @@ export function scoreEndpoint(endpoint) {
     pathTemplate,
     answers: endpoint?.answerDays,
     fields: endpoint?.fieldDays,
+    responseSchema: endpoint?.responseSchema,
   });
   return {
     id: endpoint?.id ?? null,

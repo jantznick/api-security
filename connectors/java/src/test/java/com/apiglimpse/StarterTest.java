@@ -3,6 +3,7 @@ package com.apiglimpse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -83,7 +84,10 @@ class StarterTest {
       JsonNode sample = json.readTree(envelope).get("samples").get(0);
       assertEquals("/api/echo", sample.get("path").asText());
       assertEquals(fixture.get("bodyShape"), sample.get("request").get("bodyShape"));
-      assertEquals(fixture.get("bodyShape"), sample.get("response").get("bodyShape"));
+      // The app gives back what it was sent: each value is marked, and otherwise the shape is the same.
+      String marked = sample.get("response").get("bodyShape").toString();
+      assertTrue(marked.contains(",\"sent\":true"));
+      assertEquals(fixture.get("bodyShape"), json.readTree(marked.replace(",\"sent\":true", "")));
       for (String side : new String[] {"request", "response"}) {
         for (JsonNode value : fixture.get("neverSent")) {
           assertFalse(sample.get(side).toString().contains(value.asText()), "sent: " + value);

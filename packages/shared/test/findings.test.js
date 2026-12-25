@@ -90,7 +90,7 @@ describe('reports', () => {
 
   it('the same cause once', () =>
     assert.deepEqual(
-      check('PUT /api/customers/{id}', [answers('none', { ok: 9, refused: 9 })], [field('email', 'email', { none: 9 })]),
+      check('PUT /api/customers/{id}', [answers('none', { ok: 9 })], [field('email', 'email', { none: 9 })]),
       [`${DATA} high`],
     ));
 
@@ -105,6 +105,53 @@ describe('reports', () => {
     assert.deepEqual(found.map((f) => f.severity), ['high']);
     assert.match(found[0].why, /^This used to need a sign-in. Something changed on 2026-12-25/);
   });
+});
+
+describe('is careful when', () => {
+  const open = [answers('none', { ok: 9 })];
+
+  it('others were refused: those who got in may have shown something we do not know', () => {
+    const some = [answers('none', { ok: 9, refused: 4 })];
+    const ssn = [field('ssn', 'ssn', { none: 9 })];
+    assert.deepEqual(check('GET /api/customers/{id}', some, ssn), [`${DATA} medium`]);
+    assert.deepEqual(check('DELETE /api/orders/{id}', [answers('none', { ok: 9, refused: 2 })]), [`${CHANGE} medium`]);
+    assert.deepEqual(check('GET /api/customers/{id}', [answers('none', { ok: 90, refused: 4 })], ssn), [`${DATA} high`]);
+  });
+
+  it('contact details may belong to a business', () => {
+    const contact = [field('phone', 'phone', { none: 9 }), field('email', 'email', { none: 9 })];
+    assert.deepEqual(check('GET /api/restaurants/{id}', open, contact), [`${DATA} medium`]);
+    assert.deepEqual(check('GET /api/patients/{id}', open, contact), [`${DATA} high`]);
+    const schema = { type: 'object', properties: { firstName: { type: 'string' } } };
+    const [found] = checkEndpoint({ method: 'GET', pathTemplate: '/api/r/{id}', answers: open, fields: contact, responseSchema: schema }, NOW);
+    assert.equal(found.severity, 'high');
+  });
+
+  it('a long number looks like a card by chance', () => {
+    const cards = (name, n) => field(name, 'card', { signedIn: n });
+    const others = (name, n) => field(name, 'long_number', { signedIn: n });
+    const rows = [answers('bearer', { ok: 100 })];
+    assert.deepEqual(check('GET /api/parcels', rows, [cards('rows[].number', 30), others('rows[].number', 100)]), []);
+    assert.deepEqual(check('GET /api/parcels', rows, [cards('number', 1)]), []);
+    assert.deepEqual(check('GET /api/parcels', rows, [cards('number', 40)]), [`${SECRET} medium`]);
+    assert.deepEqual(check('GET /api/parcels', rows, [cards('payment.number', 1)]), [`${SECRET} high`]);
+    assert.deepEqual(check('GET /api/cards/{id}', rows, [cards('number', 1), others('number', 9)]), [`${SECRET} high`]);
+  });
+
+  it('a POST answers with one token, or people sign in through GraphQL', () => {
+    assert.deepEqual(check('POST /api/devices', open, [field('token', 'jwt', { none: 9 })]), [`${DATA} medium`]);
+    assert.deepEqual(check('GET /api/devices', open, [field('token', 'jwt', { none: 9 })]), [`${DATA} high`]);
+    assert.deepEqual(check('POST /graphql', open, [field('data.signIn.token', 'jwt', { none: 9 }), field('data.signIn.user.email', 'email', { none: 9 })]), []);
+    assert.deepEqual(check('POST /graphql', open, [field('data.users[].email', 'email', { none: 9 })]), [`${DATA} high`]);
+  });
+});
+
+it('a list of records is reported, also where people sign in', () => {
+  const rows = [answers('none', { ok: 9 })];
+  assert.deepEqual(check('GET /api/auth/users', rows, [field('email', 'email', { none: 9 })]), []);
+  const listed = { ...field('x', 'email', { none: 9 }), fieldPath: 'response.body[].email' };
+  assert.deepEqual(check('GET /api/auth/users', rows, [listed]), [`${DATA} high`]);
+  assert.deepEqual(check('POST /api/customers/refresh', rows, [listed]), [`${DATA} high`]);
 });
 
 describe('a sign-in went missing', () => {
@@ -127,12 +174,17 @@ describe('a sign-in went missing', () => {
 });
 
 it('knows where people sign in', () => {
-  for (const path of ['/api/auth/login', '/users/sign-up', '/oauth/token', '/reset-password/{token}', '/auth/callback/google', '/api/auth/callback/{id}', '/login/']) {
+  for (const path of ['/api/auth/login', '/users/sign-up', '/oauth/token', '/reset-password/{token}', '/auth/callback/google', '/api/auth/callback/{id}', '/login/',
+    '/users/sign_in', '/api/login_check', '/api/authenticate', '/api/login/2fa', '/api/auth/local', '/trpc/auth.signIn', '/account/verifyEmail', '/api/reset-links/{id}']) {
     assert.ok(isSignInEndpoint('POST', path), path);
   }
   assert.ok(isSignInEndpoint('POST', '/api/sessions'));
-  for (const path of ['/api/token/{id}/revoke', '/api/users/{id}', '/api/orders', '/', '/api/sessions/{id}/notes', '/payments/callback']) {
+  for (const path of ['/api/token/{id}/revoke', '/api/users/{id}', '/api/orders', '/', '/api/sessions/{id}/notes', '/payments/callback',
+    '/api/auth/users/{id}', '/api/login-attempts/export', '/api/login/{id}/notes', '/api/customers/{id}/verify', '/api/authors']) {
     assert.ok(!isSignInEndpoint('POST', path), path);
   }
   assert.ok(!isSignInEndpoint('GET', '/api/sessions'));
+  assert.ok(isSignInEndpoint('DELETE', '/api/session'));
+  assert.ok(!isSignInEndpoint('DELETE', '/api/auth/users/{id}'));
+  assert.ok(!isSignInEndpoint('DELETE', '/api/auth/keys'));
 });

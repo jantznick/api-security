@@ -118,10 +118,13 @@ public static class EnvelopeFactory
         var reqNames = Labels.HeaderNames(input.RequestHeaderNames is { Count: > 0 } req ? req : reqHeaders.Keys);
         var resNames = Labels.HeaderNames(input.ResponseHeaderNames is { Count: > 0 } res ? res : resHeaders.Keys);
 
-        object? Shape(string side, object? body) =>
-            Redaction.ShapeBody(body, Fields.At($"{method} {path} {side}"), string.Empty, 0);
-        var reqShape = input.HasRequestBody ? Shape("request", input.RequestBody) : null;
-        var resShape = input.HasResponseBody ? Shape(input.StatusCode >= 400 ? "error" : "response", input.ResponseBody) : null;
+        object? Shape(string side, object? body, HashSet<string> sent) =>
+            Redaction.ShapeBody(body, Fields.At($"{method} {path} {side}"), sent);
+        var reqShape = input.HasRequestBody ? Shape("request", input.RequestBody, []) : null;
+        var sentValues = input is { HasRequestBody: true, HasResponseBody: true } ? Redaction.ValuesIn(input.RequestBody) : [];
+        var resShape = input.HasResponseBody
+            ? Shape(input.StatusCode >= 400 ? "error" : "response", input.ResponseBody, sentValues)
+            : null;
 
         return new Sample
         {

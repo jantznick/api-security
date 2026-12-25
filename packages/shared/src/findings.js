@@ -11,9 +11,13 @@
  *            sensitive fields in answers; notSignedIn, signedIn and unsure count 2xx answers only
  */
 
+import { inListOfRecords, isAboutPeople, isSignInEndpoint, mayHaveOwnCheck, weighFields } from './evidence.js';
+
 const DAY = 24 * 60 * 60 * 1000;
 /** Only the last 7 days count. */
 export const FINDING_WINDOW_MS = 7 * DAY;
+
+const OWN_CHECK = 'Other callers without sign-in were refused, so it may have a check that we do not recognize.';
 
 const RANK = { high: 3, medium: 2, low: 1 };
 
@@ -36,25 +40,6 @@ const words = (path) =>
     .map((word) => word.toLowerCase());
 const hasWord = (path, set) => words(path).some((word) => set.has(word));
 const hasId = (path) => /\/[{:]/.test(path);
-
-const SIGN_IN_ENDS = new Set([
-  'login', 'log-in', 'signin', 'sign-in', 'signup', 'sign-up', 'register', 'registration', 'logout', 'log-out',
-  'signout', 'sign-out', 'forgot', 'forgot-password', 'reset', 'reset-password', 'password-reset', 'magic-link',
-  'magic-login', 'token', 'refresh', 'refresh-token', 'verify-email', 'otp',
-]);
-const AUTH_WORDS = new Set(['auth', 'oauth', 'oauth2', 'sso', 'oidc', 'saml', 'login', 'signin']);
-
-/** Where people sign in, sign up or reset a password: nobody can be signed in yet. */
-export function isSignInEndpoint(method, pathTemplate) {
-  const parts = String(pathTemplate || '').toLowerCase().split('/').filter(Boolean);
-  // A code or provider may follow the name: /reset-password/{token}, /auth/callback/google.
-  while (parts.length && /^[{:]/.test(parts[parts.length - 1])) parts.pop();
-  const last = parts[parts.length - 1];
-  if (!last) return false;
-  if (SIGN_IN_ENDS.has(last)) return true;
-  if (['session', 'sessions'].includes(last) && String(method).toUpperCase() === 'POST') return true;
-  return parts.some((part) => AUTH_WORDS.has(part)) && parts.some((part) => part === 'callback');
-}
 
 /** Often public on purpose. */
 const MAYBE_PUBLIC = new Set([
@@ -142,39 +127,50 @@ export function checkEndpoint(endpoint, at = Date.now()) {
   const path = String(endpoint?.pathTemplate || '/');
   const name = `${method} ${path}`;
   const sum = sumAnswers(inWindow(endpoint?.answers || [], now));
-  const fields = sumFields(inWindow(endpoint?.fields || [], now));
+  const fields = weighFields(sumFields(inWindow(endpoint?.fields || [], now)), method, path);
   const open = sum.notSignedIn;
   const found = [];
 
   const signInFix = 'Ask for a sign-in before this endpoint runs, the same way your other endpoints do.';
   const callers = `${sum.signedIn.ok} went to signed-in callers. ${open.refused} ${open.refused === 1 ? 'caller was' : 'callers were'} refused.`;
 
-  if (!isSignInEndpoint(method, path)) {
-    const given = fields.filter((field) => field.notSignedIn > 0 && NAMES[field.category]);
+  const signIn = isSignInEndpoint(method, path);
+  const given = fields.filter((field) => field.notSignedIn > 0 && NAMES[field.category] && !field.ownData);
+  const missingSince = signInWentMissing(endpoint?.answers || []);
+  /** Someone who got in may have shown something we don't recognize. */
+  const ownCheck = !missingSince && mayHaveOwnCheck(open);
+  if (!signIn || given.length) {
     if (given.length) {
       const what = list(given.map((field) => NAMES[field.category]));
-      const worst = given.some((field) => ['ssn', 'card', 'token', 'jwt'].includes(field.category) && field.byValue);
+      const isToken = (field) => ['token', 'jwt'].includes(field.category);
+      // One token in the answer to a POST can be the caller's own.
+      const maybeTheirs = (field) => isToken(field) && method === 'POST' && !inListOfRecords(field.fieldPath);
+      const worst = given.some((field) => (['ssn', 'card'].includes(field.category) || isToken(field)) && field.sure && !maybeTheirs(field));
+      const onlyTheirs = given.every(maybeTheirs);
       const personal = new Set(given.map((field) => NAMES[field.category]));
       const many = hasId(path) || given.some((field) => field.fieldPath.includes('[]')) || personal.size > 1;
-      const maybePublic = hasWord(path, MAYBE_PUBLIC);
-      const byNameOnly = !given.some((field) => field.byValue);
+      const maybePublic = !worst && (hasWord(path, MAYBE_PUBLIC) || !isAboutPeople({ pathTemplate: path, responseSchema: endpoint?.responseSchema }, given));
+      const byNameOnly = !given.some((field) => field.sure);
       const count = Math.max(...given.map((field) => field.notSignedIn));
-      const high = (worst || many) && !byNameOnly && (worst || !maybePublic);
+      const high = (worst || many) && !byNameOnly && !maybePublic && !onlyTheirs && !ownCheck;
       found.push({
         check: 'data_without_sign_in',
         severity: high ? 'high' : 'medium',
         title: `${name} gives out ${what} without sign-in`,
         why: high
           ? "Anyone who finds this address can read other people's data."
-          : maybePublic
-            ? 'This may be meant to be public.'
-            : 'Anyone who finds this address can read it.',
+          : ownCheck
+            ? OWN_CHECK
+            : onlyTheirs
+              ? "It may be the caller's own token. If so, accept it."
+              : maybePublic
+                ? 'This may be meant to be public. If so, accept it.'
+                : 'Anyone who finds this address can read it.',
         proof: `Seen ${times(count)} in the last 7 days${byNameOnly ? ', judging by the field name' : ''}. ${callers}`,
         fix: signInFix,
       });
     }
 
-    const missingSince = signInWentMissing(endpoint?.answers || []);
     if (!given.length && open.ok > 0 && missingSince) {
       found.push({
         check: 'sign_in_sometimes_missing',
@@ -197,21 +193,23 @@ export function checkEndpoint(endpoint, at = Date.now()) {
 
     const quiet = hasWord(path, OPEN_WRITES) || (method === 'POST' && hasWord(path, OPEN_FORMS));
     if (!given.length && !quiet && open.ok >= 3 && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
-      const high = (method !== 'POST' && hasId(path)) || hasWord(path, new Set(['admin']));
+      const high = !ownCheck && ((method !== 'POST' && hasId(path)) || hasWord(path, new Set(['admin'])));
       found.push({
         check: 'change_without_sign_in',
         severity: high ? 'high' : 'medium',
         title: `${name} works without sign-in`,
         why: high
           ? 'Anyone who finds this address can change or delete it.'
-          : 'Anyone can send data here. That may be fine for a public form.',
+          : ownCheck
+            ? OWN_CHECK
+            : 'Anyone can send data here. That may be fine for a public form.',
         proof: `${open.ok} successful calls without sign-in in the last 7 days. ${open.refused} refused.`,
         fix: signInFix,
       });
     }
   }
 
-  const isCard = (field) => field.category === 'card' && field.byValue;
+  const isCard = (field) => field.category === 'card' && field.byValue; // weighFields drops chance hits
   const secrets = fields.filter((field) => {
     const last = leaf(field.fieldPath);
     return (
@@ -224,7 +222,7 @@ export function checkEndpoint(endpoint, at = Date.now()) {
     const seen = secrets.map((f) => `${shown(f)} in ${f.notSignedIn + f.signedIn + f.unsure}`);
     found.push({
       check: 'secret_in_answer',
-      severity: 'high',
+      severity: secrets.some((field) => !isCard(field) || field.sure) ? 'high' : 'medium',
       title: `${name} returns ${list(secrets.map((f) => (isCard(f) ? 'a full card number' : `a ${shown(f).split('.').pop()} field`)))}`,
       why: secrets.every(isCard)
         ? 'A page should show the last four digits at most.'
