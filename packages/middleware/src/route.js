@@ -63,6 +63,8 @@ function* routes(router, method, path, before) {
       yield* routes(layer.handle, method, rest.startsWith('/') ? rest : `/${rest}`, before + template(layer, found));
     } else if (layer.handle?.name === 'mounted_app') {
       yield { app: true };
+    } else if (found.path.length > 1) {
+      yield { handler: true }; // app.use('/graphql', handler)
     }
   }
 }
@@ -93,9 +95,10 @@ function findRoute(req) {
   const exact = (one) => one.text && !one.text.includes('{rest}');
   if (own && (exact(own) || statusCode < 400)) return own.text;
   // Refused early, maybe by app.all('/api/*', check): the first exact route is the one it was for.
-  const next = found.find((one) => one.app || exact(one)) || found[0];
+  const next = found.find((one) => one.app || exact(one)) || found.find((one) => one.text);
   if (next) return next.text;
-  return null;
+  // Something without a route may have answered, such as a proxy on /api.
+  return found.length && statusCode !== 404 ? undefined : null;
 }
 
 /**

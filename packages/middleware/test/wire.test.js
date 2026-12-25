@@ -78,7 +78,7 @@ for (const [name, express, all] of [
         app.get(`/files/${all}`, ok);
         app.all(`/api/${all}`, (req, res, next) => (req.query.ok ? next() : refuse(req, res)));
         app.get('/api/orders/:order', ok);
-        app.use('/graphql', ok);
+        app.use('/graphql', (req, res) => (req.query.ok ? ok : refuse)(req, res));
         app.use('/gone', express.Router());
         app.use('/up', (_req, res) => res.status(502).end());
       },
@@ -96,9 +96,10 @@ for (const [name, express, all] of [
           ['GET', '/files/jane/2/x.pdf', '/files/{rest}'],
           ['GET', '/api/orders/jane', '/api/orders/{order}'],
           ['GET', '/api/orders/jane?ok=1', '/api/orders/{order}'],
+          ['GET', '/graphql?ok=1', '/graphql'],
           ['GET', '/graphql', '/graphql'],
           ['GET', '/gone/jane', 'unmatched'],
-          ['GET', '/up/jane', 'unmatched'],
+          ['GET', '/up/jane', '/{value}/{value}'],
           ['GET', '/deep/er/%E0%A4%A/jane', 'unmatched'],
         ]) {
           const sample = await sampleOf(() => send(port, { method, path }));
