@@ -2,13 +2,11 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { projectsAPI, servicesAPI } from '../api/api';
-import AppLayout from '../components/AppLayout';
 import Button from '../components/Button';
 import Card from '../components/Card';
 import EmptyState from '../components/EmptyState';
 import FormField, { inputClassName } from '../components/FormField';
-import PageHeader from '../components/PageHeader';
-import { useSyncActiveOrg } from '../hooks/useActiveOrg';
+import ServiceLayout from '../components/ServiceLayout';
 import { useConfirm } from '../context/ConfirmContext';
 import { copyText } from '../components/CodeBlock';
 import { rememberKey } from '../lib/newKeys';
@@ -38,7 +36,6 @@ export default function ProjectSettings() {
   const [serviceName, setServiceName] = useState('');
   const [savingName, setSavingName] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  useSyncActiveOrg(service?.organizationId);
 
   useEffect(() => {
     let cancelled = false;
@@ -97,7 +94,7 @@ export default function ProjectSettings() {
     const ok = await confirm({
       title: 'Delete service?',
       message:
-        'This permanently deletes the service, its API keys, endpoints, and inventory. This cannot be undone.',
+        'This permanently deletes the service, its API keys, endpoints and findings. This cannot be undone.',
       confirmLabel: 'Delete service',
       variant: 'danger',
     });
@@ -217,47 +214,16 @@ export default function ProjectSettings() {
   const revokedKeys = (service?.apiKeys || []).filter((k) => k.revokedAt);
 
   return (
-    <AppLayout>
-      <PageHeader
-        breadcrumb={
-          <div className="flex flex-wrap items-center gap-2 text-sm text-ink-500">
-            <Link to="/projects" className="hover:text-ink-900">
-              Projects
-            </Link>
-            <span aria-hidden>/</span>
-            <Link
-              to={`/projects?project=${projectId}`}
-              className="hover:text-ink-900"
-            >
-              {service?.projectName || 'Project'}
-            </Link>
-            <span aria-hidden>/</span>
-            <Link to={basePath} className="hover:text-ink-900">
-              {service?.name || 'Service'}
-            </Link>
-            <span aria-hidden>/</span>
-            <span className="text-ink-700">Service settings</span>
-          </div>
-        }
-        title="Service settings"
-        description={
-          service
-            ? `API keys and install for ${service.name}. Rename the project separately under Project settings.`
-            : 'API keys and install for this service.'
-        }
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <Link to={basePath}>
-              <Button variant="secondary">Inventory</Button>
-            </Link>
-            <Link to={`/projects/${projectId}/settings`}>
-              <Button variant="secondary">Project settings</Button>
-            </Link>
-          </div>
-        }
-      />
-
-      <Card className="mt-8 p-6">
+    <ServiceLayout
+      service={service}
+      actions={
+        <Link to={`/projects/${projectId}/settings`}>
+          <Button variant="secondary">Project settings</Button>
+        </Link>
+      }
+    >
+      <h1 className="sr-only">Service settings</h1>
+      <Card className="mt-6 p-6">
         <h2 className="font-display text-lg font-semibold text-ink-900">Service name</h2>
         <p className="mt-1 text-sm text-ink-500">
           Display name in the dashboard. Topology matching uses{' '}
@@ -327,7 +293,7 @@ export default function ProjectSettings() {
         >
           <p className="font-medium">No active API keys</p>
           <p className="mt-1">
-            Middleware cannot report inventory until you create a key below.
+            Your app can’t send anything until you make a key below.
           </p>
         </div>
       ) : null}
@@ -493,7 +459,7 @@ export default function ProjectSettings() {
       <Card className="mt-8 border-danger-700/20 p-6">
         <h2 className="font-display text-lg font-semibold text-danger-700">Danger zone</h2>
         <p className="mt-1 text-sm text-ink-600">
-          Delete this service and all of its API keys, endpoints, and inventory.
+          Delete this service and all of its API keys, endpoints and findings.
         </p>
         <div className="mt-4">
           <Button type="button" variant="danger" disabled={deleting || loading} onClick={handleDeleteService}>
@@ -501,6 +467,6 @@ export default function ProjectSettings() {
           </Button>
         </div>
       </Card>
-    </AppLayout>
+    </ServiceLayout>
   );
 }

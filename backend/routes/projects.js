@@ -59,6 +59,7 @@ async function createServiceUnderProject(project, organization, name, membership
       name: String(name || '').trim() || 'Default service',
       projectId: project.id,
       endpointLimit,
+      createdById: membership.userId,
       ...(key
         ? {
             apiKeys: {

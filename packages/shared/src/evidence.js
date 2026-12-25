@@ -59,8 +59,17 @@ const MONEY = new Set(['card', 'cards', 'cc', 'pan', 'payment', 'payments', 'cre
 const about = (text, set) => wordsOf(text).some((word) => set.has(word));
 const count = (field) => (field.notSignedIn || 0) + (field.signedIn || 0) + (field.unsure || 0);
 
+/** Whoever signs in gets their own token and profile, not a list. In GraphQL only the field says so. */
+export function isOwnData({ fieldPath }, method, path) {
+  const isPost = String(method).toUpperCase() === 'POST';
+  return (
+    !inListOfRecords(fieldPath) &&
+    (isSignInEndpoint(method, path) || (isPost && fieldPath.split('.').slice(0, -1).some(saysSignIn)))
+  );
+}
+
 /**
- * The fields that say something, each with `sure`. About 1 in 30 long numbers looks like a card by
+ * The fields that say something, each with `sure` and `ownData`. About 1 in 30 long numbers looks like a card by
  * chance. So a card counts when its name or the address is about payment, or when nearly every long
  * number in that field is one; then it is still not sure.
  *
@@ -68,17 +77,14 @@ const count = (field) => (field.notSignedIn || 0) + (field.signedIn || 0) + (fie
  */
 export function weighFields(fields, method, path) {
   const long = new Map(fields.filter((f) => f.category === 'long_number').map((f) => [f.fieldPath, count(f)]));
-  const signIn = isSignInEndpoint(method, path);
   return fields.flatMap((field) => {
     if (field.category === 'long_number') return [];
-    // Whoever signs in gets their own token and profile, not a list. In GraphQL only the field says so.
-    const own = signIn || (String(method).toUpperCase() === 'POST' && field.fieldPath.split('.').slice(0, -1).some(saysSignIn));
-    const mine = own && !inListOfRecords(field.fieldPath) ? { ownData: true } : {};
-    if (field.category !== 'card' || !field.byValue) return [{ ...field, ...mine, sure: Boolean(field.byValue) }];
-    if (about(field.fieldPath, MONEY) || about(path, MONEY)) return [{ ...field, ...mine, sure: true }];
+    const one = { ...field, ownData: isOwnData(field, method, path) };
+    if (field.category !== 'card' || !field.byValue) return [{ ...one, sure: Boolean(field.byValue) }];
+    if (about(field.fieldPath, MONEY) || about(path, MONEY)) return [{ ...one, sure: true }];
     const cards = count(field);
     const likely = cards >= 3 && cards / (cards + (long.get(field.fieldPath) || 0)) >= 0.9;
-    return likely ? [{ ...field, ...mine, sure: false }] : [];
+    return likely ? [{ ...one, sure: false }] : [];
   });
 }
 

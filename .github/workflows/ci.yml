@@ -94,6 +94,8 @@ jobs:
           node-version: 24
       - run: for d in shared middleware fastify nestjs; do (cd packages/$d && npm ci); done
       - run: node scripts/test-npm-install.mjs
+      - name: The code on the findings page works
+        run: node scripts/test-fix-code.mjs
 
   # Connectors in other languages. Each tests against the fixtures in packages/shared.
   connectors:

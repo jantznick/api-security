@@ -12,7 +12,7 @@ export async function countTotal(event, now = new Date()) {
 }
 
 /** Set a "first time" once. The total goes up only for the first service of an organization. */
-async function firstTime(service, field, event, now) {
+export async function firstTime(service, field, event, now) {
   if (service[field]) return;
   const { count } = await prisma.service.updateMany({ where: { id: service.id, [field]: null }, data: { [field]: now } });
   if (!count) return;

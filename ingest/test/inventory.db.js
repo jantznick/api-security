@@ -5,7 +5,6 @@
 import { after, before, it } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { checkEndpoint } from '@apiglimpse/shared';
 import { InventoryAggregator } from '../../agent/src/pipeline/aggregate.js';
 
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is needed (an empty test database)');
@@ -134,13 +133,89 @@ it('gives the right result for the cases in the product definition', async () =>
     }
   }
   await upsert(collector.drain());
-  const endpoints = await prisma.endpoint.findMany({
-    where: { serviceId: service.id, NOT: { pathTemplate: { in: ['/api/sums', '/api/catalog', '/api/users/{id}'] } } },
-    include: { answerDays: true, fieldDays: true },
-  });
-  assert.equal(endpoints.length, Object.keys(calls).length);
-  const found = endpoints.flatMap((e) => checkEndpoint({ ...e, answers: e.answerDays, fields: e.fieldDays }));
+  const paths = [...Object.keys(calls)].map((name) => name.split(' ')[1].replace('/7', '/{id}'));
+  assert.equal(await prisma.endpoint.count({ where: { serviceId: service.id, pathTemplate: { in: paths } } }), paths.length);
+  const found = await prisma.finding.findMany({ where: { serviceId: service.id, endpoint: { pathTemplate: { in: paths } } } });
   assert.deepEqual(found.map((f) => [f.severity, f.title]), [['high', 'GET /api/customers/{id} gives out social security number without sign-in']]);
+});
+
+const findingsOf = async (pathTemplate) => {
+  const rows = await prisma.finding.findMany({ where: { serviceId: service.id, endpoint: { pathTemplate } }, orderBy: { check: 'asc' } });
+  return rows.map((f) => `${f.check} ${f.severity} ${f.status}`);
+};
+const findingOf = (pathTemplate, check) =>
+  prisma.finding.findFirst({ where: { serviceId: service.id, check, endpoint: { pathTemplate } }, include: { changes: { orderBy: { at: 'asc' } } } });
+const gaveOut = (pathTemplate, category, times, extra = {}) => ({
+  method: 'GET', pathTemplate, hitCount: times, answers: [{ signIn: 'none', ok: times }],
+  fields: [{ fieldPath: `response.body.${category}`, category, byValue: true, notSignedIn: times }], ...extra,
+});
+
+it('a finding opens, closes with a 401, comes back, and is told once', async () => {
+  const path = '/api/people/{id}';
+  const counted = async (event) => (await prisma.dailyTotal.aggregate({ where: { event }, _sum: { count: true } }))._sum.count ?? 0;
+  const fixedBefore = await counted('fixed');
+  // Several collectors at once make one finding.
+  await Promise.all([1, 2, 3, 4].map(() => upsert({ endpoints: [gaveOut(path, 'email', 2)] })));
+  assert.deepEqual(await findingsOf(path), ['data_without_sign_in high open']);
+  const first = await findingOf(path, 'data_without_sign_in');
+  assert.equal(first.changes.length, 1);
+
+  await answered(path, 'bearer', { ok: 3 });
+  assert.deepEqual(await findingsOf(path), ['data_without_sign_in high open'], 'three good answers prove nothing');
+  await answered(path, 'none', { refused: 1 });
+  assert.deepEqual(await findingsOf(path), ['data_without_sign_in high fixed']);
+  assert.equal(await counted('fixed'), fixedBefore + 1);
+  for (let i = 0; i < 4; i += 1) await answered(path, 'none', { refused: 1 });
+  assert.deepEqual(await findingsOf(path), ['data_without_sign_in high fixed'], 'being fixed is not a new problem');
+
+  await upsert({ endpoints: [gaveOut(path, 'email', 1)] });
+  const again = await findingOf(path, 'data_without_sign_in');
+  assert.deepEqual([again.status, again.timesOpened, again.alsoRefuses], ['open', 2, true]);
+  assert.deepEqual(again.changes.map((c) => c.to), ['open', 'fixed', 'open']);
+  await answered(path, 'none', { refused: 1 });
+  assert.equal((await findingOf(path, 'data_without_sign_in')).status, 'open', 'a refusal was no proof before');
+});
+
+it('accepted stays accepted until a new kind of field is given out', async () => {
+  const path = '/api/shops';
+  await upsert({ endpoints: [gaveOut(path, 'phone', 3)] });
+  const { id } = await findingOf(path, 'data_without_sign_in');
+  await prisma.finding.update({ where: { id }, data: { status: 'accepted', acceptReason: 'public', acceptedKinds: ['phone'] } });
+  await upsert({ endpoints: [gaveOut(path, 'phone', 3)] });
+  assert.deepEqual(await findingsOf(path), ['data_without_sign_in medium accepted']);
+  await upsert({ endpoints: [gaveOut(path, 'ssn', 1)] });
+  const reopened = await findingOf(path, 'data_without_sign_in');
+  assert.deepEqual([reopened.status, reopened.severity, reopened.acceptReason], ['open', 'high', null]);
+});
+
+it('an old version is found from either side', async () => {
+  const call = (version, signIn, counts) => answered(`/${version}/reports`, signIn, counts);
+  await call('v1', 'none', { ok: 4 });
+  assert.deepEqual(await findingsOf('/v1/reports'), []);
+  await call('v2', 'bearer', { ok: 4 });
+  assert.deepEqual(await findingsOf('/v1/reports'), ['old_version low open']);
+  await call('v2', 'none', { refused: 4 });
+  await call('v1', 'none', { ok: 1 });
+  assert.deepEqual(await findingsOf('/v1/reports'), ['old_version high open']);
+  assert.deepEqual(await findingsOf('/v2/reports'), []);
+  // A week later only the new one is used.
+  const { id } = await findingOf('/v1/reports', 'old_version');
+  await prisma.finding.update({ where: { id }, data: { lastSeenAt: new Date(Date.now() - 7 * DAY) } });
+  await call('v2', 'bearer', { ok: 1 });
+  assert.deepEqual(await findingsOf('/v1/reports'), ['old_version high fixed']);
+});
+
+it('errors that show the code, until 5 of them do not', async () => {
+  const collector = new InventoryAggregator();
+  const fail = (properties) => collector.ingestSample({
+    method: 'GET', path: '/api/exports', statusCode: 500, authObserved: 'bearer', response: { bodyShape: { type: 'object', properties } },
+  });
+  fail({ error: { type: 'string' }, stack: { type: 'string' } });
+  await upsert(collector.drain());
+  assert.deepEqual(await findingsOf('/api/exports'), ['error_details medium open']);
+  for (let i = 0; i < 5; i += 1) fail({ error: { type: 'string' } });
+  await upsert(collector.drain());
+  assert.deepEqual(await findingsOf('/api/exports'), ['error_details medium fixed']);
 });
 
 it('does not list a service as its own caller', async () => {
@@ -250,7 +325,9 @@ it('knows how far a service is, and counts first times once per organization', a
   await one.send({ unmatched: [{ status: '404', count: 1 }] });
   await one.send({ endpoints: [{ method: 'GET', pathTemplate: '/.env', statusCodes: { 404: 1 } }] });
   assert.deepEqual(await one.at(), [true, false, true], 'a page that does not exist is not a first request');
-  await one.send({ endpoints: [{ method: 'GET', pathTemplate: '/a', statusCodes: { 200: 1 } }] });
+  const findings = await total('first_finding');
+  await one.send({ endpoints: [{ ...gaveOut('/a', 'email', 1), statusCodes: { 200: 1 } }, gaveOut('/b', 'email', 1)] });
+  assert.equal(await total('first_finding'), findings + 1);
   assert.deepEqual(await one.at(), [true, true, true]);
   const two = await add('Two');
   await two.send({ endpoints: [{ method: 'GET', pathTemplate: '/a', statusCodes: { 200: 1 } }] });

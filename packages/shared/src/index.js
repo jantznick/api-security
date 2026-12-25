@@ -26,10 +26,18 @@ export { SIGN_IN_WORDS, observeSignIn } from './signIn.js';
 export { createSample, createEnvelope, validateEnvelope } from './envelope.js';
 
 export {
+  CHECKS,
   FINDING_WINDOW_MS,
   checkEndpoint,
+  countForCheck,
+  newerVersion,
+  nextFinding,
+  plainText,
+  runChecks,
   signInWentMissing,
   sumAnswers,
+  versionOf,
+  visibleFindings,
 } from './findings.js';
 
 export { inListOfRecords, isSignInEndpoint } from './evidence.js';

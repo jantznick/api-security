@@ -1,16 +1,13 @@
 /**
  * SF4 — Dated evidence pack for audits (JSON snapshot).
  *
- * Includes inventory, signals, OpenAPI, and optional posture (when risk.js exists).
+ * Includes inventory, signals, findings (open, fixed and accepted), OpenAPI and a rating per endpoint.
  * This is observational evidence from traffic — not a compliance certification.
  */
 
-import { access } from 'node:fs/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { plainText } from '@apiglimpse/shared';
+import { ACCEPT_REASONS, inOrder, posture, upTo } from './findings.js';
 import { buildOpenApiDocument } from './openapi.js';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 function asStringArray(value) {
   if (!Array.isArray(value)) return [];
@@ -26,24 +23,6 @@ function toIso(value) {
   if (!value) return null;
   const d = value instanceof Date ? value : new Date(value);
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
-}
-
-/**
- * Optionally load SF1 risk scoring. Missing module = skip posture (no throw).
- * @returns {Promise<{ scoreServicePosture?: Function } | null>}
- */
-export async function loadRiskModule() {
-  const riskPath = path.join(__dirname, 'risk.js');
-  try {
-    await access(riskPath);
-  } catch {
-    return null;
-  }
-  try {
-    return await import('./risk.js');
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -98,6 +77,22 @@ export function buildSignalsList(endpoints) {
   return signals;
 }
 
+/** Findings with their status and proof. Times are in UTC. */
+export function buildFindingsList(endpoints) {
+  return inOrder(endpoints.flatMap((ep) => ep.findings || [])).map((f) => ({
+    check: f.check,
+    severity: f.severity,
+    status: f.status,
+    title: f.title,
+    why: plainText(f.why),
+    proof: plainText(upTo(f.proof, f.lastSeenAt)),
+    firstSeenAt: toIso(f.firstSeenAt),
+    lastSeenAt: toIso(f.lastSeenAt),
+    fixedAt: toIso(f.fixedAt),
+    acceptReason: ACCEPT_REASONS[f.acceptReason] ?? null,
+  }));
+}
+
 /**
  * Honest scope note embedded in every pack — not a SOC2/ISO attestation.
  */
@@ -136,9 +131,9 @@ export function evidenceAttestationNote() {
  *   endpoints: object[],
  *   generatedAt?: Date|string,
  * }} input
- * @returns {Promise<object>}
+ * @returns {object}
  */
-export async function buildEvidencePack({ service, endpoints, generatedAt } = {}) {
+export function buildEvidencePack({ service, endpoints, generatedAt } = {}) {
   const when = toIso(generatedAt) || new Date().toISOString();
   const list = Array.isArray(endpoints) ? endpoints : [];
   const project = service?.project || null;
@@ -170,14 +165,11 @@ export async function buildEvidencePack({ service, endpoints, generatedAt } = {}
     },
     inventory: buildInventorySnapshot(list),
     signals: buildSignalsList(list),
+    findings: buildFindingsList(list),
+    posture: posture(list),
     openapi,
     attestation: evidenceAttestationNote(),
   };
-
-  const risk = await loadRiskModule();
-  if (risk && typeof risk.scoreServicePosture === 'function') {
-    pack.posture = risk.scoreServicePosture(list);
-  }
 
   return pack;
 }

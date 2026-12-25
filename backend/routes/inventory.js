@@ -4,9 +4,9 @@ import { requireAuth } from '../middleware/auth.js';
 import { buildEvidencePack } from '../lib/evidence.js';
 import { buildOpenApiDocument } from '../lib/openapi.js';
 import { serviceFor } from '../lib/access.js';
+import { membershipHasPermission } from '../lib/authz.js';
 import { connectStatus } from '../lib/connect.js';
-import { findingRows, scoreServicePosture } from '../lib/risk.js';
-import { buildPolicySuggestions } from '../lib/policySuggestions.js';
+import { findingDetail, listFindings, openFindings, setFindingStatus } from '../lib/findings.js';
 
 const router = express.Router();
 
@@ -14,6 +14,8 @@ router.use(requireAuth);
 
 /** Older versions also stored "has an Authorization header" as a sensitive field. It is not one. */
 const BODY_SIGNALS = { type: 'sensitive_field', NOT: { fieldPath: { startsWith: 'header.' } } };
+
+const shortFinding = ({ id, severity, title }) => ({ id, severity, title });
 
 function safeFilenameBase(name) {
   return (
@@ -30,52 +32,77 @@ router.get('/:serviceId/status', async (req, res) => {
     const found = await serviceFor(req, res, 'inventory.read');
     if (!found) return;
     const { service } = found;
-    const [endpoints, unmatched] = await Promise.all([
-      prisma.endpoint.findMany({ where: { serviceId: service.id }, orderBy: { firstSeenAt: 'asc' }, include: findingRows() }),
+    const [endpoints, unmatched, findings] = await Promise.all([
+      prisma.endpoint.findMany({ where: { serviceId: service.id }, orderBy: { firstSeenAt: 'asc' } }),
       prisma.unmatchedDay.count({ where: { serviceId: service.id, status: { not: 'lost' } } }),
+      prisma.finding.findMany({ where: { serviceId: service.id } }),
     ]);
-    const [worst] = scoreServicePosture(endpoints).endpoints;
-    res.json(connectStatus(service, { endpoints, unmatched, finding: worst?.findings[0] ? { title: worst.findings[0].title } : null }));
+    const [worst] = openFindings(findings);
+    res.json(connectStatus(service, { endpoints, unmatched, finding: worst ? { id: worst.id, title: worst.title } : null }));
   } catch (error) {
     console.error('Connect status error:', error);
     res.status(500).json({ error: 'Failed to load the status' });
   }
 });
 
-/** SF1 — light posture (kept; deeper UX deferred per Nick). */
-router.get('/:serviceId/posture', async (req, res) => {
+/** What the lists leave out, and why: pages that don't exist, and endpoints over the plan's limit. */
+async function notListed(service, used) {
+  const lastWeek = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const total = (status) =>
+    prisma.unmatchedDay.aggregate({ where: { serviceId: service.id, day: { gte: lastWeek }, status }, _sum: { count: true } });
+  const [unmatched, lost, unchecked] = await Promise.all([
+    total({ not: 'lost' }),
+    total('lost'),
+    prisma.uncheckedEndpoint.count({ where: { serviceId: service.id, lastSeenAt: { gte: lastWeek } } }),
+  ]);
+  const limit = service.endpointLimit || null;
+  return { unmatched: unmatched._sum.count ?? 0, lost: lost._sum.count ?? 0, limit, unchecked: limit && used >= limit ? unchecked : 0 };
+}
+
+router.get('/:serviceId/findings', async (req, res) => {
   try {
     const found = await serviceFor(req, res, 'inventory.read');
     if (!found) return;
     const { service } = found;
-
-    const endpoints = await prisma.endpoint.findMany({
-      where: { serviceId: service.id },
-      orderBy: [{ pathTemplate: 'asc' }, { method: 'asc' }],
-      include: findingRows(),
+    const endpoints = service._count.endpoints;
+    res.json({
+      ...(await listFindings(service)),
+      endpoints,
+      lastRequestAt: service.lastRequestAt,
+      ...(await notListed(service, endpoints)),
     });
-    res.json(scoreServicePosture(endpoints));
   } catch (error) {
-    console.error('Posture error:', error);
-    res.status(500).json({ error: 'Failed to compute posture' });
+    console.error('List findings error:', error);
+    res.status(500).json({ error: 'Failed to load the findings' });
   }
 });
 
-/** SF7 — detect-only policy suggestions */
-router.get('/:serviceId/policy-suggestions', async (req, res) => {
+router.get('/:serviceId/findings/:findingId', async (req, res) => {
   try {
     const found = await serviceFor(req, res, 'inventory.read');
     if (!found) return;
-    const { service } = found;
-
-    const endpoints = await prisma.endpoint.findMany({
-      where: { serviceId: service.id },
-      include: findingRows(),
-    });
-    res.json(buildPolicySuggestions(endpoints));
+    const finding = await findingDetail(found.service, req.params.findingId);
+    if (!finding) return res.status(404).json({ error: 'Finding not found' });
+    const canManage = membershipHasPermission(found.membership, 'service.manage');
+    res.json({ finding, canManage });
   } catch (error) {
-    console.error('Policy suggestions error:', error);
-    res.status(500).json({ error: 'Failed to build suggestions' });
+    console.error('Get finding error:', error);
+    res.status(500).json({ error: 'Failed to load the finding' });
+  }
+});
+
+/** "I fixed this", "Accept" and back. */
+router.post('/:serviceId/findings/:findingId/status', async (req, res) => {
+  try {
+    const found = await serviceFor(req, res, 'service.manage');
+    if (!found) return;
+    const { service } = found;
+    const result = await setFindingStatus(service, req.params.findingId, req.session.userId, req.body);
+    if (result.error) return res.status(result.status).json({ error: result.error });
+    res.json({ finding: await findingDetail(service, req.params.findingId), canManage: true });
+  } catch (error) {
+    console.error('Change finding error:', error);
+    res.status(500).json({ error: 'Failed to change the finding' });
   }
 });
 
@@ -215,12 +242,12 @@ router.get('/:serviceId/evidence', async (req, res) => {
       where: { serviceId: service.id },
       orderBy: [{ pathTemplate: 'asc' }, { method: 'asc' }],
       include: {
-        ...findingRows(),
+        findings: true,
         signals: { where: BODY_SIGNALS, orderBy: [{ severity: 'asc' }, { fieldPath: 'asc' }] },
       },
     });
 
-    const pack = await buildEvidencePack({ service, endpoints });
+    const pack = buildEvidencePack({ service, endpoints });
     const safeName = safeFilenameBase(service.name);
     const day = String(pack.generatedAt || '').slice(0, 10) || 'export';
 
@@ -247,26 +274,13 @@ router.get('/:serviceId/endpoints', async (req, res) => {
       orderBy: { lastSeenAt: 'desc' },
       include: {
         _count: { select: { signals: { where: BODY_SIGNALS } } },
+        findings: true,
       },
     });
 
-    // What is not in the list, and why.
-    const lastWeek = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    const total = (status) =>
-      prisma.unmatchedDay.aggregate({ where: { serviceId: service.id, day: { gte: lastWeek }, status }, _sum: { count: true } });
-    const [unmatched, lost, unchecked] = await Promise.all([
-      total({ not: 'lost' }),
-      total('lost'),
-      prisma.uncheckedEndpoint.count({ where: { serviceId: service.id, lastSeenAt: { gte: lastWeek } } }),
-    ]);
-    const limit = service.endpointLimit || null;
-
     res.json({
-      endpoints,
-      unmatched: unmatched._sum.count ?? 0,
-      lost: lost._sum.count ?? 0,
-      limit,
-      unchecked: limit && endpoints.length >= limit ? unchecked : 0,
+      endpoints: endpoints.map(({ findings, ...endpoint }) => ({ ...endpoint, findings: openFindings(findings).map(shortFinding) })),
+      ...(await notListed(service, endpoints.length)),
     });
   } catch (error) {
     console.error('List endpoints error:', error);
@@ -284,11 +298,12 @@ router.get('/:serviceId/endpoints/:endpointId', async (req, res) => {
       where: { id: req.params.endpointId, serviceId: service.id },
       include: {
         signals: { where: BODY_SIGNALS, orderBy: [{ severity: 'asc' }, { fieldPath: 'asc' }] },
+        findings: true,
       },
     });
 
     if (!endpoint) return res.status(404).json({ error: 'Endpoint not found' });
-    res.json({ endpoint });
+    res.json({ endpoint: { ...endpoint, findings: openFindings(endpoint.findings).map(shortFinding) } });
   } catch (error) {
     console.error('Get endpoint error:', error);
     res.status(500).json({ error: 'Failed to get endpoint' });

@@ -195,7 +195,11 @@ export const inventoryAPI = {
   listEndpoints: (serviceId) => request(`/inventory/${serviceId}/endpoints`),
   getEndpoint: (serviceId, endpointId) =>
     request(`/inventory/${serviceId}/endpoints/${endpointId}`),
-  getPosture: (serviceId) => request(`/inventory/${serviceId}/posture`),
+  listFindings: (serviceId) => request(`/inventory/${serviceId}/findings`),
+  getFinding: (serviceId, findingId) => request(`/inventory/${serviceId}/findings/${findingId}`),
+  /** body: { status: 'checking' | 'accepted' | 'open', reason?, note?, until? } */
+  setFindingStatus: (serviceId, findingId, body) =>
+    request(`/inventory/${serviceId}/findings/${findingId}/status`, { method: 'POST', body: JSON.stringify(body) }),
   listEvents: (serviceId, params = {}) => {
     const qs = new URLSearchParams();
     if (params.unread) qs.set('unread', '1');
@@ -209,8 +213,6 @@ export const inventoryAPI = {
       body: JSON.stringify(ids ? { ids } : {}),
     }),
   getTopology: (serviceId) => request(`/inventory/${serviceId}/topology`),
-  getPolicySuggestions: (serviceId) =>
-    request(`/inventory/${serviceId}/policy-suggestions`),
   /** OpenAPI 3.0 JSON document for the service inventory */
   exportOpenApi: (serviceId) => request(`/inventory/${serviceId}/openapi`),
   exportEvidence: (serviceId) => request(`/inventory/${serviceId}/evidence`),

@@ -41,6 +41,7 @@ export async function whereToStart(user, preferredOrgId) {
           name: 'My API',
           projectId: project.id,
           endpointLimit,
+          createdById: user.id,
           apiKeys: { create: { name: 'default', keyHash: key.hash, keyPrefix: key.prefix, createdById: user.id } },
         },
       });
