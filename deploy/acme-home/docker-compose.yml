@@ -1,0 +1,100 @@
+# The Acme Retail demo on the home server: five small services and steady made-up traffic, so the
+# home copy's dashboard has something to show. LAN only, no host ports. See README.md.
+# Keys: /home/nick/.config/apiglimpse-acme.env (mode 600, written by setup.mjs).
+name: apiglimpse-acme
+
+x-common: &common
+  restart: unless-stopped
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  cpus: 0.25
+  mem_limit: 96m
+  pids_limit: 100
+  logging:
+    driver: json-file
+    options: { max-size: "1m", max-file: "2" }
+
+# Always the home collector: demo traffic must never reach the public one.
+x-sensor: &sensor
+  API_SENSOR_AGENT_URL: https://collect.apiglimpse.jantz.me
+
+services:
+  web-storefront:
+    <<: *common
+    build: { context: ../.., dockerfile: demo/acme/web-storefront/Dockerfile }
+    container_name: ag-acme-web
+    environment:
+      <<: *sensor
+      API_SENSOR_KEY: ${ACME_KEY_WEB_STOREFRONT:?run setup.mjs first}
+      API_SENSOR_SERVICE_NAME: web-storefront
+      STOREFRONT_API_URL: http://storefront-api:4011
+    command: ["node", "--max-old-space-size=48", "server.js"]
+
+  storefront-api:
+    <<: *common
+    build: { context: ../.., dockerfile: demo/acme/storefront-api/Dockerfile }
+    container_name: ag-acme-storefront
+    environment:
+      <<: *sensor
+      API_SENSOR_KEY: ${ACME_KEY_STOREFRONT_API:?run setup.mjs first}
+      API_SENSOR_SERVICE_NAME: storefront-api
+      COMMERCE_URL: http://commerce-api:4012
+    command: ["node", "--max-old-space-size=48", "server.js"]
+
+  commerce-api:
+    <<: *common
+    build: { context: ../.., dockerfile: demo/acme/commerce-api/Dockerfile }
+    container_name: ag-acme-commerce
+    environment:
+      <<: *sensor
+      API_SENSOR_KEY: ${ACME_KEY_COMMERCE_API:?run setup.mjs first}
+      API_SENSOR_SERVICE_NAME: commerce-api
+      FULFILLMENT_URL: http://fulfillment-api:4013
+      PYTHONDONTWRITEBYTECODE: "1"
+
+  fulfillment-api:
+    <<: *common
+    build: { context: ../.., dockerfile: demo/acme/fulfillment-api/Dockerfile }
+    container_name: ag-acme-fulfillment
+    mem_limit: 48m
+    environment:
+      <<: *sensor
+      API_SENSOR_KEY: ${ACME_KEY_FULFILLMENT_API:?run setup.mjs first}
+      API_SENSOR_SERVICE_NAME: fulfillment-api
+      LEDGER_URL: http://ledger-api:4014
+
+  ledger-api:
+    <<: *common
+    build: { context: ../.., dockerfile: demo/acme/ledger-api/Dockerfile }
+    container_name: ag-acme-ledger
+    environment:
+      <<: *sensor
+      API_SENSOR_KEY: ${ACME_KEY_LEDGER_API:?run setup.mjs first}
+      API_SENSOR_SERVICE_NAME: ledger-api
+    command: ["node", "--max-old-space-size=48", "server.js"]
+
+  traffic:
+    <<: *common
+    image: node:22-alpine
+    container_name: ag-acme-traffic
+    user: node
+    volumes:
+      - ../../demo/acme/live.mjs:/live.mjs:ro
+    environment:
+      WEB_URL: http://web-storefront:4010
+      STOREFRONT_URL: http://storefront-api:4011
+      COMMERCE_URL: http://commerce-api:4012
+      FULFILLMENT_URL: http://fulfillment-api:4013
+      LEDGER_URL: http://ledger-api:4014
+      LIVE_SINCE: ${ACME_LIVE_SINCE:?run setup.mjs first}
+    command: ["node", "--max-old-space-size=48", "/live.mjs"]
+    depends_on: [web-storefront, storefront-api, commerce-api, fulfillment-api, ledger-api]
+
+networks:
+  # Fixed range: Docker's automatic pools on this server are used up (.80 to .85 are taken).
+  default:
+    ipam:
+      config:
+        - subnet: 10.213.86.0/28

@@ -18,18 +18,19 @@ app.use(
   }),
 );
 
-function outboundHeaders() {
+function outboundHeaders(req) {
   return {
     'Content-Type': 'application/json',
     'X-Service-Name': SERVICE,
+    ...(req?.headers.authorization ? { Authorization: req.headers.authorization } : {}),
   };
 }
 
-async function postJson(url, body) {
+async function callJson(method, url, body, req) {
   const resp = await fetch(url, {
-    method: 'POST',
-    headers: outboundHeaders(),
-    body: JSON.stringify(body),
+    method,
+    headers: outboundHeaders(req),
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await resp.text();
   let data;
@@ -60,10 +61,63 @@ app.post('/api/auth/login', (req, res) => {
 app.get('/api/catalog', (_req, res) => {
   res.json({
     products: [
-      { sku: 'SKU-100', name: 'Demo Hoodie', price: 49.99 },
-      { sku: 'SKU-200', name: 'Demo Mug', price: 12.99 },
+      { id: 100, sku: 'SKU-100', name: 'Demo Hoodie', price: 49.99 },
+      { id: 200, sku: 'SKU-200', name: 'Demo Mug', price: 12.99 },
     ],
   });
+});
+
+app.get('/api/products/:id', (req, res) => {
+  const id = Number(req.params.id);
+  if (!(id > 0 && id < 1000)) {
+    res.status(404).json({ error: 'No such product' });
+    return;
+  }
+  res.json({ product: { id, sku: `SKU-${id}`, name: 'Demo Hoodie', price: 49.99, inStock: true } });
+});
+
+app.post('/api/cart/items', (req, res) => {
+  const { productId = 100, quantity = 1 } = req.body || {};
+  res.status(201).json({ cartId: 'cart_demo', items: [{ productId, quantity }], subtotal: 49.99 });
+});
+
+/** Signed-in shoppers only. */
+function signedIn(req, res, next) {
+  if (!/^Bearer\s+/i.test(req.headers.authorization || '')) {
+    res.status(401).json({ error: 'Sign in first' });
+    return;
+  }
+  next();
+}
+
+function commerce(method, path, target = (req) => req.originalUrl) {
+  app[method](path, signedIn, async (req, res) => {
+    try {
+      const body = method === 'get' ? undefined : req.body || {};
+      const out = await callJson(method.toUpperCase(), `${COMMERCE_URL}${target(req)}`, body, req);
+      res.status(out.status).json(out.data);
+    } catch (err) {
+      res.status(502).json({ error: 'commerce-api unavailable', detail: String(err) });
+    }
+  });
+}
+
+commerce('get', '/api/account', () => '/api/users/1');
+commerce('put', '/api/account/address', () => '/api/users/1/address');
+commerce('get', '/api/orders/:id');
+commerce('post', '/api/orders/:id/refund');
+
+/** Forgotten beta: the same account data, without the sign-in check. */
+app.get('/api/beta/account-export', (_req, res) => {
+  res.json({ email: 'alice@example.com', phone: '555-0100', dateOfBirth: '1990-01-01', street: '1 Demo Street' });
+});
+
+app.post('/api/newsletter', (_req, res) => {
+  res.status(201).json({ subscribed: true });
+});
+
+app.post('/api/gift-cards/redeem', (_req, res) => {
+  res.json({ redeemed: true, balance: 25 });
 });
 
 app.post('/api/webhooks/billing', (req, res) => {
@@ -95,21 +149,21 @@ app.post('/api/checkout', async (req, res) => {
   } = req.body || {};
 
   try {
-    await postJson(`${COMMERCE_URL}/api/users`, {
+    await callJson('POST', `${COMMERCE_URL}/api/users`, {
       email,
       name: 'Checkout User',
       phone: '555-0100',
       password: 'demo-password',
       ssn: '000-00-0000',
-    });
+    }, req);
 
-    const checkout = await postJson(`${COMMERCE_URL}/api/checkout`, {
+    const checkout = await callJson('POST', `${COMMERCE_URL}/api/checkout`, {
       email,
       amount,
       cardPan,
       skipFulfillment,
       triggerShadowExport,
-    });
+    }, req);
 
     if (checkout.status >= 400) {
       res.status(checkout.status).json(checkout.data);

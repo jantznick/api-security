@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel
 
 from apiglimpse import ApiGlimpseMiddleware
@@ -26,6 +26,7 @@ app.add_middleware(
     service_name=SERVICE,
 )
 
+MAX_USERS = 50
 _users: list[dict[str, Any]] = [
     {"id": 1, "email": "alice@example.com", "name": "Alice", "phone": "555-0100"},
 ]
@@ -48,11 +49,25 @@ class CheckoutBody(BaseModel):
     triggerShadowExport: bool = False
 
 
-def outbound_headers() -> dict[str, str]:
-    return {
+class Address(BaseModel):
+    street: str | None = None
+    city: str | None = None
+    postalCode: str | None = None
+
+
+class Refund(BaseModel):
+    reason: str | None = None
+    amount: float | None = None
+
+
+def outbound_headers(request: Request) -> dict[str, str]:
+    headers = {
         "Content-Type": "application/json",
         "X-Service-Name": SERVICE,
     }
+    if request.headers.get("authorization"):
+        headers["Authorization"] = request.headers["authorization"]
+    return headers
 
 
 @app.get("/health")
@@ -70,28 +85,40 @@ def get_user(user_id: int) -> dict[str, Any]:
 
 @app.post("/api/users", status_code=201)
 def create_user(body: UserCreate) -> dict[str, Any]:
-    user = {
-        "id": len(_users) + 1,
-        "email": body.email,
-        "name": body.name,
-        "phone": body.phone,
-        "hasPassword": bool(body.password),
-        "hasSsn": bool(body.ssn),
+    user = _ensure_user(body.email or "alice@example.com", body.name, body.phone)
+    return {"user": {**user, "hasPassword": bool(body.password), "hasSsn": bool(body.ssn)}}
+
+
+@app.put("/api/users/{user_id}/address")
+def put_address(user_id: int, body: Address) -> dict[str, Any]:
+    return {"userId": user_id, "address": body.model_dump()}
+
+
+@app.get("/api/orders/{order_id}")
+async def get_order(order_id: int, request: Request) -> dict[str, Any]:
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        resp = await client.get(
+            f"{FULFILLMENT_URL.rstrip('/')}/api/shipments/{order_id}",
+            headers=outbound_headers(request),
+        )
+    return {
+        "orderId": order_id,
+        "status": "shipped",
+        "total": 99.99,
+        "email": "alice@example.com",
+        "cardLast4": "1111",
+        "shipment": resp.json() if resp.status_code < 400 else None,
     }
-    _users.append(
-        {
-            "id": user["id"],
-            "email": body.email,
-            "name": body.name,
-            "phone": body.phone,
-        }
-    )
-    return {"user": user}
+
+
+@app.post("/api/orders/{order_id}/refund", status_code=202)
+def refund(order_id: int, body: Refund) -> dict[str, Any]:
+    return {"orderId": order_id, "refund": "pending", "amount": body.amount or 99.99}
 
 
 @app.post("/api/checkout")
-async def checkout(body: CheckoutBody) -> dict[str, Any]:
-    user = await _ensure_user(body.email or "alice@example.com")
+async def checkout(body: CheckoutBody, request: Request) -> dict[str, Any]:
+    user = _ensure_user(body.email or "alice@example.com")
 
     if body.skipFulfillment:
         return {
@@ -111,7 +138,7 @@ async def checkout(body: CheckoutBody) -> dict[str, Any]:
         resp = await client.post(
             f"{FULFILLMENT_URL.rstrip('/')}/api/checkout",
             json=payload,
-            headers=outbound_headers(),
+            headers=outbound_headers(request),
         )
 
     if resp.status_code >= 400:
@@ -124,10 +151,17 @@ async def checkout(body: CheckoutBody) -> dict[str, Any]:
     }
 
 
-async def _ensure_user(email: str) -> dict[str, Any]:
+def _ensure_user(email: str, name: str | None = None, phone: str | None = None) -> dict[str, Any]:
     existing = next((u for u in _users if u.get("email") == email), None)
     if existing:
         return existing
-    user = {"id": len(_users) + 1, "email": email, "name": "Demo User", "phone": "555-0199"}
+    user = {
+        "id": max(u["id"] for u in _users) + 1,
+        "email": email,
+        "name": name or "Demo User",
+        "phone": phone or "555-0199",
+    }
     _users.append(user)
+    # The demo runs for months: keep Alice and the newest few.
+    del _users[1:-MAX_USERS]
     return user
