@@ -325,3 +325,26 @@ describe('invite links and email sign-in', () => {
     assert.equal(await status(byEmail, 'GET', `/orgs/${org.id}`), 200);
   });
 });
+
+describe('signing in', () => {
+  // The dashboard's own form uses this answer as is: without organizations every button stays grey.
+  it('answers with the same account as /me, organizations included', async () => {
+    const email = `form-${run}@example.com`;
+    const password = 'long-enough-1';
+    const asMe = async (res) => {
+      assert.ok(res.status < 300, res.text);
+      const me = await call(res.cookie.split(';')[0], 'GET', '/auth/me');
+      assert.deepEqual(res.body.user, me.body.user);
+      assert.equal(res.body.user.orgs.length, 1);
+      assert.equal(res.body.user.orgs[0].role, 'owner');
+    };
+    await asMe(await call(null, 'POST', '/auth/register', { email, password }));
+    await asMe(await call(null, 'POST', '/auth/login', { email, password }));
+
+    const token = crypto.randomUUID();
+    await prisma.magicToken.create({
+      data: { token: hashLinkToken(token), email, kind: 'link', expiresAt: new Date(Date.now() + 60_000) },
+    });
+    await asMe(await call(null, 'POST', '/auth/magic-token/login', { token }));
+  });
+});

@@ -3,10 +3,10 @@ import bcrypt from 'bcrypt';
 import crypto from 'crypto';
 import prisma from '../lib/prisma.js';
 import { ensurePersonalOrg } from '../lib/orgs.js';
-import { resolveOrgSeatLimit } from '../lib/plans.js';
 import {
   completeMagicLogin,
   establishUserSession,
+  loadAccount,
   needsCurrentPassword,
   normalizeEmail,
   publicUser,
@@ -102,7 +102,7 @@ async function saveSession(req, res, user) {
     res.status(500).json({ error: 'Failed to save session' });
     return;
   }
-  res.json({ user: publicUser(user) });
+  res.json({ user: await loadAccount(user.id, req.session) });
 }
 
 async function issueMagicTokens(email) {
@@ -347,77 +347,11 @@ router.get('/me', async (req, res) => {
   }
 
   try {
-    const user = await prisma.user.findUnique({
-      where: { id: req.session.userId },
-      select: userSelect,
-    });
-
+    const user = await loadAccount(req.session.userId, req.session);
     if (!user) {
       return res.status(401).json({ error: 'Not authenticated' });
     }
-
-    await ensurePersonalOrg(user);
-
-    const memberships = await prisma.membership.findMany({
-      where: { userId: user.id },
-      include: {
-        organization: {
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-            isPersonal: true,
-            planSlug: true,
-            seatLimit: true,
-            endpointLimit: true,
-            planAssignedAt: true,
-            _count: { select: { memberships: true } },
-          },
-        },
-        customRole: { select: { id: true, key: true, name: true } },
-      },
-      orderBy: { createdAt: 'asc' },
-    });
-
-    const orgs = await Promise.all(
-      memberships.map(async (m) => {
-        const planSlug = m.organization.planSlug || 'free';
-        const seatLimit = await resolveOrgSeatLimit(m.organization);
-        return {
-          id: m.organization.id,
-          name: m.organization.name,
-          slug: m.organization.slug,
-          isPersonal: m.organization.isPersonal,
-          planSlug,
-          endpointLimit: m.organization.endpointLimit ?? null,
-          seatLimit,
-          role: m.customRoleId ? null : m.role,
-          customRoleId: m.customRoleId || null,
-          roleName: m.customRole?.name || m.role,
-          roleRef: m.customRoleId ? `custom:${m.customRoleId}` : m.role,
-          seats: {
-            used: m.organization._count.memberships,
-            limit: seatLimit,
-          },
-        };
-      }),
-    );
-
-    const withPassword = await prisma.user.findUnique({
-      where: { id: user.id },
-      select: { password: true },
-    });
-    const hasPassword = Boolean(withPassword?.password);
-
-    res.json({
-      user: publicUser({
-        ...user,
-        orgs,
-        hasPassword,
-        currentPasswordRequired: needsCurrentPassword(hasPassword, req.session),
-      }),
-      orgs,
-    });
+    res.json({ user, orgs: user.orgs });
   } catch (error) {
     console.error('Get user error:', error);
     res.status(500).json({ error: 'Failed to get user' });
