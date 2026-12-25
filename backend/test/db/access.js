@@ -410,6 +410,81 @@ describe('invite links and email sign-in', () => {
   });
 });
 
+describe('someone who left the team', () => {
+  const invite = (who, email, role = 'member') =>
+    call(who, 'POST', `/orgs/${org.id}/invites`, { email, role });
+  const tokenOf = (res) => res.body.inviteUrl.split('/').pop();
+  const remove = (name) => status('owner', 'DELETE', `/orgs/${org.id}/members/${people[name].id}`);
+  const comesBack = async (name, token) => {
+    for (const how of ['redeem', 'accept']) {
+      assert.equal(await status(name, 'POST', `/invites/${token}/${how}`), 410, how);
+    }
+    assert.equal(await roleOf(name), null);
+  };
+
+  it('does not get back in with the invite they once joined with', async () => {
+    await person('guest');
+    const token = tokenOf(await invite('owner', people.guest.email));
+    assert.equal(await status('guest', 'POST', `/invites/${token}/redeem`), 201);
+    assert.equal(await status('guest', 'POST', `/invites/${token}/redeem`), 200, 'twice is fine for a member');
+    assert.equal(await remove('guest'), 204);
+    await comesBack('guest', token);
+  });
+
+  it('does not get back in with an invite they sent to another address of theirs', async () => {
+    for (const [name, end] of [
+      ['exadmin', () => remove('exadmin')],
+      ['demotedadmin', () => status('owner', 'PATCH', `/orgs/${org.id}/members/${people.demotedadmin.id}`, { role: 'viewer' })],
+    ]) {
+      await person(name);
+      await join(name, 'admin');
+      await person(`${name}2`);
+      const token = tokenOf(await invite(name, people[`${name}2`].email));
+      assert.ok([200, 204].includes(await end()));
+      await comesBack(`${name}2`, token);
+    }
+  });
+
+  it('leaves their keys to people who manage keys, with the maker and the last use', async () => {
+    await person('keymaker');
+    await join('keymaker', 'member');
+    const made = await call('keymaker', 'POST', `/services/${service.id}/api-keys`, { name: 'theirs' });
+    const { id } = made.body.apiKey;
+    const list = async () => (await call('member', 'GET', `/orgs/${org.id}/keys`)).body.keys;
+    const theirs = async () => (await list()).find((k) => k.id === id);
+    assert.equal((await theirs()).maker.inTeam, true);
+    assert.equal(await remove('keymaker'), 204);
+    await prisma.apiKey.update({ where: { id }, data: { lastUsedAt: new Date() } });
+    const key = await theirs();
+    assert.deepEqual(key.maker, { userId: people.keymaker.id, name: people.keymaker.email, inTeam: false });
+    assert.deepEqual([key.service.name, Boolean(key.lastUsedAt)], ['api', true]);
+    assert.ok(!JSON.stringify(key).includes(hashApiKey(made.body.rawKey)));
+    for (const [who, want] of Object.entries({ viewer: 403, people: 403, keymaker: 404, stranger: 404, '': 401 })) {
+      assert.equal(await status(who, 'GET', `/orgs/${org.id}/keys`), want, who);
+    }
+    await prisma.user.delete({ where: { id: people.keymaker.id } });
+    assert.equal((await theirs()).maker, null);
+    assert.equal(await status('member', 'POST', `/services/${service.id}/api-keys/${id}/revoke`), 200);
+    assert.equal(await theirs(), undefined);
+  });
+
+  it('sees and changes nothing of the team any more', async () => {
+    await person('gone');
+    await join('gone', 'admin');
+    assert.equal(await status('gone', 'GET', `/services/${service.id}`), 200);
+    assert.equal(await remove('gone'), 204);
+    for (const path of [
+      `/orgs/${org.id}`, `/orgs/${org.id}/members`, `/orgs/${org.id}/invites`, `/orgs/${org.id}/roles`,
+      `/projects/${project.id}`, `/projects/${project.id}/topology`, `/services/${service.id}`,
+      ...['endpoints', 'findings', 'events', 'openapi', 'evidence', 'status', 'topology'].map((p) => `/inventory/${service.id}/${p}`),
+    ]) assert.equal(await status('gone', 'GET', path), 404, path);
+    for (const path of ['/projects', '/auth/me', '/usage/me', '/billing/me']) {
+      const { text } = await call('gone', 'GET', path);
+      assert.ok(!text.includes(org.id) && !text.includes(service.id), path);
+    }
+  });
+});
+
 describe('signing in', () => {
   // The dashboard's own form uses this answer as is: without organizations every button stays grey.
   it('answers with the same account as /me, organizations included', async () => {

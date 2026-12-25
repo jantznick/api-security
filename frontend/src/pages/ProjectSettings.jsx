@@ -392,6 +392,8 @@ export default function ProjectSettings() {
                           ? `Made by ${k.createdBy.name}`
                           : `Made by ${k.createdBy.name}, who no longer manages keys here. Rotate it.`}
                       </span>
+                    ) : service?.can?.manageKeys ? (
+                      <span className="block text-xs text-ink-500">Made by someone we no longer know</span>
                     ) : null}
                   </td>
                   <td className="px-4 py-3 font-mono text-ink-600">{k.keyPrefix}…</td>

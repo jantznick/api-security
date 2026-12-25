@@ -19,7 +19,7 @@ Open **Account**, then **Security**, and type your email address under **Delete 
 | Deleted | Not deleted |
 |---|---|
 | Your account and your password | Teams you were in, with their services |
-| Your personal workspace with its services, keys and everything we found there | API keys you made for a team. They keep working, so the team's data doesn't stop. An admin can revoke them |
+| Your personal workspace with its services, keys and everything we found there | API keys you made for a team. They keep working, so the team's data doesn't stop. A member or admin can replace them or switch them off |
 
 We refuse in two cases, and say so:
 
@@ -51,4 +51,14 @@ After signing in you land where your services are running. The menu at the top l
 - An admin can't change or remove another admin or an owner.
 - A team always keeps at least one owner.
 - **Your own roles:** under **Team**, **Roles**, tick exactly what someone may do. Nobody can give away more than they may do themselves.
-- When you remove someone, their access ends at once. The keys they made keep working; the service's settings show which ones those are.
+
+## When someone leaves
+
+Under **Team**, choose **Remove**. Their access ends at once, and so do invites they sent that nobody has used yet. An old invite link doesn't let them back in.
+
+**The API keys they made keep working**, so no app stops sending. You see them before you remove the person, with the service and when each was last used. Afterwards they are on the same page under **Keys made by people who left**, until you decide:
+
+- **Replace:** you get a new key. Set it where the app runs, restart the app, then switch the old key off. Until then both work.
+- **Switch off:** an app that still has the key can't send us anything from about a minute later, and we find no new problems in it. The app itself keeps working.
+
+A key can only send data. Nobody can read anything of your team with it. You need the permission to manage keys; members, admins and owners have it. The list also has keys of people who left by themselves or deleted their account.

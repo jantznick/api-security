@@ -6,6 +6,7 @@
  * PATCH  /api/orgs/:orgId — rename / settings (manage_settings)
  * DELETE /api/orgs/:orgId — delete team org (owner only; not personal)
  * GET    /api/orgs/:orgId/members
+ * GET    /api/orgs/:orgId/keys — active API keys and who made them (manage_keys)
  * PATCH  /api/orgs/:orgId/members/:userId
  * DELETE /api/orgs/:orgId/members/:userId
  * GET    /api/orgs/:orgId/invites
@@ -42,7 +43,8 @@ import {
   SYSTEM_ROLE_META,
   SYSTEM_ROLE_PERMISSIONS,
 } from '../lib/permissions.js';
-import { createTeamOrganization } from '../lib/orgs.js';
+import { activeKeys } from '../lib/access.js';
+import { createTeamOrganization, endMembership, revokeInvitesFrom } from '../lib/orgs.js';
 import { resolveOrgSeatLimit } from '../lib/plans.js';
 import { getOrgSeatStatus, wouldExceedSeatLimit } from '../lib/seats.js';
 import { hashApiKey } from '../lib/apiKeys.js';
@@ -498,6 +500,18 @@ router.get('/:orgId/members', async (req, res) => {
   }
 });
 
+/** GET /api/orgs/:orgId/keys — active API keys of all services, and who made them (manage_keys). */
+router.get('/:orgId/keys', async (req, res) => {
+  try {
+    const membership = await requirePermission(req, res, req.params.orgId, 'service.manage_keys');
+    if (!membership) return;
+    res.json({ keys: await activeKeys(req.params.orgId) });
+  } catch (error) {
+    console.error('List org keys error:', error);
+    res.status(500).json({ error: 'Failed to list keys' });
+  }
+});
+
 /**
  * PATCH /api/orgs/:orgId/members/:userId — change role (manage_members).
  */
@@ -551,6 +565,8 @@ router.patch('/:orgId/members/:userId', async (req, res) => {
       },
     });
 
+    if (!canManageMembers(updated)) await revokeInvitesFrom(orgId, userId);
+
     res.json({ member: serializeMember(updated) });
   } catch (error) {
     console.error('Patch org member error:', error);
@@ -596,7 +612,7 @@ router.delete('/:orgId/members/:userId', async (req, res) => {
       }
     }
 
-    await prisma.membership.delete({ where: { id: target.id } });
+    await endMembership(target);
     res.status(204).send();
   } catch (error) {
     console.error('Remove org member error:', error);

@@ -6,6 +6,7 @@ import AppLayout from '../components/AppLayout';
 import Button from '../components/Button';
 import Card from '../components/Card';
 import FormField, { inputClassName } from '../components/FormField';
+import KeysOfLeavers, { lastUsedWords } from '../components/KeysOfLeavers';
 import PageHeader from '../components/PageHeader';
 import { useSyncActiveOrg } from '../hooks/useActiveOrg';
 import useAuthStore from '../store/authStore';
@@ -129,6 +130,7 @@ export default function OrgMembers() {
   const [invites, setInvites] = useState([]);
   const [seats, setSeats] = useState(null);
   const [me, setMe] = useState(null);
+  const [keys, setKeys] = useState([]);
   const [roles, setRoles] = useState([]);
   const [permissionsCatalog, setPermissionsCatalog] = useState([]);
   const [email, setEmail] = useState('');
@@ -139,13 +141,15 @@ export default function OrgMembers() {
   const [savingRole, setSavingRole] = useState(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const [membersData, invitesData, rolesData] = await Promise.all([
         orgsAPI.listMembers(orgId),
         orgsAPI.listInvites(orgId),
         orgsAPI.listRoles(orgId),
       ]);
+      setKeys(
+        membersData.me?.permissions?.includes('service.manage_keys') ? (await orgsAPI.listKeys(orgId)).keys : [],
+      );
       setOrganization(membersData.organization);
       setMembers(membersData.members || []);
       setSeats(membersData.seats || null);
@@ -161,11 +165,13 @@ export default function OrgMembers() {
   }, [orgId]);
 
   useEffect(() => {
+    setLoading(true);
     load();
   }, [load]);
 
   const manage = Boolean(me?.canManageMembers);
   const manageRoles = Boolean(me?.canManageRoles);
+  const canSeeKeys = Boolean(me?.permissions?.includes('service.manage_keys'));
   const meIsOwner = me?.role === 'owner' && !me?.customRoleId;
 
   const assignableOptions = useMemo(() => {
@@ -220,15 +226,30 @@ export default function OrgMembers() {
   };
 
   const handleRemove = async (userId, label) => {
+    const self = userId === user?.id;
+    const made = keys.filter((k) => k.maker?.userId === userId);
+    const keysLeft = made.length
+      ? `${made.length === 1 ? 'This API key' : `These ${made.length} API keys`} ${self ? 'you' : 'they'} made keep${made.length === 1 ? 's' : ''} working, so no app stops sending:\n` +
+        made.map((k) => `• ${k.name}, for ${k.service.name}, ${lastUsedWords(k)}`).join('\n') +
+        (self ? '' : '\nYou can replace them or switch them off on this page afterwards.')
+      : canSeeKeys
+        ? `${self ? 'You' : 'They'} made no API keys that still work.`
+        : `API keys ${self ? 'you' : 'they'} made keep working. Someone who manages keys sees them on this page.`;
     const ok = await confirm({
-      title: 'Remove member?',
-      message: `Remove ${label} from this organization? They will lose access immediately.`,
-      confirmLabel: 'Remove member',
+      title: self ? 'Leave this team?' : 'Remove member?',
+      message:
+        `${self ? 'You lose' : `${label} loses`} access at once. Invites ${self ? 'you' : 'they'} sent that nobody used yet stop working.\n\n` +
+        keysLeft,
+      confirmLabel: self ? 'Leave' : 'Remove member',
       variant: 'danger',
     });
     if (!ok) return;
     try {
       await orgsAPI.removeMember(orgId, userId);
+      if (self) {
+        window.location.assign('/projects'); // this page is no longer ours to see
+        return;
+      }
       toast.success('Member removed');
       await load();
     } catch (err) {
@@ -408,6 +429,11 @@ export default function OrgMembers() {
               </div>
             ) : null}
           </Card>
+
+          <KeysOfLeavers
+            keys={keys.filter((k) => (k.maker ? !k.maker.inTeam : !organization?.isPersonal))}
+            onChange={load}
+          />
 
           <Card className="overflow-hidden">
             <div className="border-b border-ink-100 px-6 py-4">
