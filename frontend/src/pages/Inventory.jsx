@@ -9,7 +9,7 @@ import EmptyState from '../components/EmptyState';
 import PageHeader from '../components/PageHeader';
 import { useSyncActiveOrg } from '../hooks/useActiveOrg';
 import { describeGroup, groupEvents } from '../lib/groupEvents';
-import { limitText, unmatchedText } from '../lib/notListed';
+import { limitText, lostText, unmatchedText } from '../lib/notListed';
 
 function severityClass(severity) {
   if (severity === 'high') return 'bg-danger-50 text-danger-700';
@@ -51,7 +51,7 @@ export default function Inventory() {
   const [policySuggestions, setPolicySuggestions] = useState([]);
   const [highRiskOnly, setHighRiskOnly] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [{ limit, unchecked, unmatched }, setNotListed] = useState({ limit: null, unchecked: 0, unmatched: 0 });
+  const [{ limit, unchecked, unmatched, lost }, setNotListed] = useState({ limit: null, unchecked: 0, unmatched: 0, lost: 0 });
   const [methodFilter, setMethodFilter] = useState('all');
   const [hasSensitiveSignals, setHasSensitiveSignals] = useState(false);
   const [noAuthObserved, setNoAuthObserved] = useState(false);
@@ -83,7 +83,7 @@ export default function Inventory() {
       ]);
       setService(p.service);
       setEndpoints(e.endpoints || []);
-      setNotListed({ limit: e.limit, unchecked: e.unchecked || 0, unmatched: e.unmatched || 0 });
+      setNotListed({ limit: e.limit, unchecked: e.unchecked || 0, unmatched: e.unmatched || 0, lost: e.lost || 0 });
       setEvents(ev.events || []);
       setUnreadCount(ev.unreadCount || 0);
       setTopology(topo);
@@ -551,6 +551,7 @@ export default function Inventory() {
       </Card>
 
       {unmatched > 0 ? <p className="mt-3 text-sm text-ink-500">{unmatchedText(unmatched)}</p> : null}
+      {lost > 0 ? <p className="mt-3 text-sm text-ink-700">{lostText(lost)}</p> : null}
     </AppLayout>
   );
 }

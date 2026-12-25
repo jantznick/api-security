@@ -81,6 +81,8 @@ jobs:
       - run: for d in packages/shared packages/middleware agent; do npm ci --prefix $d; done
       - run: node test/results/run.mjs
       - run: node --test test/results/results.test.mjs
+      - name: A busy app loses nothing, and says so when it does
+        run: node test/results/busy.mjs 30 20 && node test/results/busy.mjs 200 10
 
   # What a new customer does with each npm package, from the files npm would get.
   npm-install:

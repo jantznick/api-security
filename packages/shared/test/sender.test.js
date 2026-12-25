@@ -7,6 +7,8 @@ const REFUSED =
 const UNREACHABLE = "API Glimpse: can't reach collect.apiglimpse.com. Will keep trying. Your app is not affected.";
 
 let messages;
+let lost;
+let retryAfter;
 let lines;
 let answer;
 const realFetch = globalThis.fetch;
@@ -32,16 +34,20 @@ const seconds = async (n) => {
 
 beforeEach(() => {
   messages = [];
+  lost = [];
+  retryAfter = undefined;
   lines = [];
   answer = () => 202;
   globalThis.fetch = async (_url, init) => {
-    const { samples } = JSON.parse(init.body);
+    const body = JSON.parse(init.body);
+    const { samples } = body;
     messages.push(samples);
+    lost.push(body.lost ?? 0);
     const status = answer(samples);
     if (!status) throw new Error('no network');
-    return new Response('{}', { status });
+    return new Response('{}', { status, headers: retryAfter ? { 'retry-after': retryAfter } : {} });
   };
-  mock.timers.enable({ apis: ['setInterval', 'Date'] });
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'] });
   for (const kind of ['log', 'warn']) mock.method(console, kind, (line) => void lines.push(line));
 });
 
@@ -137,8 +143,73 @@ it('flush resolves when what came in meanwhile is sent too', async () => {
   add('one');
   const first = flush();
   add('two');
+  await seconds(1);
   await Promise.all([first, flush()]);
   assert.deepEqual(messages, [['one'], ['two']]);
+});
+
+it('at most one message a second, and nothing lost up to 50 requests a second', async () => {
+  const { add } = await sender();
+  for (let s = 0; s < 60; s += 1) {
+    for (let i = 0; i < 40; i += 1) {
+      add(i);
+      if (i % 8 === 0) await settle(); // the answers come back in between
+    }
+    await seconds(1);
+  }
+  await seconds(5);
+  assert.equal(messages.flat().length, 60 * 40);
+  assert.ok(messages.length <= 62, `${messages.length} messages`);
+  assert.deepEqual([...new Set(lost)], [0]);
+});
+
+it('says how many it lost when there are more than that', async () => {
+  const { add } = await sender({ maxBufferSize: 100 });
+  await seconds(1);
+  for (let i = 0; i < 1000; i += 1) add(i);
+  await seconds(5);
+  const arrived = messages.flat().length;
+  assert.equal(lost.reduce((a, b) => a + b, 0) + arrived, 1000);
+  assert.equal(arrived, 100);
+});
+
+it('counts what was in a message that never arrived', async () => {
+  const { add } = await sender();
+  await seconds(1);
+  answer = () => 0;
+  add('one');
+  add('two');
+  await seconds(1);
+  answer = () => 202;
+  add('three');
+  await seconds(1);
+  assert.deepEqual(messages, [[], ['one', 'two'], ['three']]);
+  assert.deepEqual(lost, [0, 0, 2]);
+});
+
+it('comes back when it is told to, and then sends less often', async () => {
+  const { add } = await sender();
+  await seconds(1);
+  retryAfter = '3';
+  answer = () => 429;
+  add('one');
+  await seconds(1);
+  answer = () => 202;
+  await seconds(2);
+  assert.equal(messages.length, 2);
+  for (let i = 0; i < 8; i += 1) {
+    add(i);
+    await seconds(1);
+  }
+  assert.equal(messages.length, 6, 'every 2 seconds now');
+});
+
+it('an app that closes sends what waits at once', async () => {
+  const { add, stop } = await sender({ maxBatchSize: 2 });
+  await seconds(1);
+  for (let i = 0; i < 6; i += 1) add(i);
+  await stop();
+  assert.equal(messages.flat().length, 6);
 });
 
 it('a share of the requests, and all of them when the setting is not a number', async () => {

@@ -19,7 +19,7 @@ Expect **202** `{ "accepted": <n> }` on success.
 | 202 | Accepted (processed async) |
 | 400 | Invalid envelope |
 | 401 | Missing or invalid API key: stop sending, say so once in the log, try an empty message again every 5 minutes |
-| 429 | Rate limited: wait and send the same again |
+| 429 | Too many messages: wait as long as `Retry-After` says and send the same again. Each key may send 120 at once, and one more every half second after that |
 | 503 | Auth/introspect temporarily unavailable: wait and send the same again |
 
 ## Envelope v1
@@ -29,6 +29,7 @@ Expect **202** `{ "accepted": <n> }` on success.
   "version": 1,
   "apiKey": "ask_…",
   "samples": [ /* Sample[] */ ],
+  "lost": 12, /* left out when 0: requests that were not sent since the last message that arrived */
   "sentAt": "ISO-8601"
 }
 ```
@@ -46,7 +47,7 @@ See `packages/shared/fixtures/sample-shaped.json` for a full shaped example and 
 ## Behavioral contract
 
 1. **Fail-open** — never block or fail the customer request because of API Glimpse.
-2. **Async flush** — buffer + periodic / max-batch POST; circuit breaker on collector failures.
+2. **Async flush** — at most one message a second per process, with up to 50 requests in each; a pause after three failures. After a 429 a process sends half as often, down to once in 8 seconds, so several copies of an app fit under one key. At most 500 requests wait; above that the oldest are dropped and counted in `lost`. The dashboard shows that number.
 3. **No values leave the app** — `bodyShape` nodes carry `type` and, when the value looks sensitive, `format` (`email`, `phone`, `ssn`, `jwt`, `card`), decided locally. Two more words say there is nothing to protect: `masked` (only stars, x's or dots, with up to four characters after them, such as `***-**-1234`) and `empty` (`""`; for null the type says it). `digits` is a number of 14 to 19 digits that is no card, so a field that holds ids isn't taken for one with cards. A card needs a known start, the length that goes with it and the check digit. A phone starts with +, is grouped like one in the US, or sits in a field whose name says phone; an office mailbox such as `info@` is not an email of a person. `sent: true` marks a value that was also in the request: the caller gets back what they just sent. Looked at: 12 levels, 200 fields per object, 2,000 things per body (deeper or later: `truncated`), and every row of a list; rows with the same shape are described once. Never a value. Header values: the content type without parameters; credential headers as `[REDACTED]`; the rest as names. Mirror `shapeBody` and `redactHeaders` in `@apiglimpse/shared`. Every connector is tested against `packages/shared/fixtures/no-values.json`; copy it into a new one.
 4. **Path**: the app's own route, written as `/users/{id}` (a wildcard is `{rest}`), also when the request was refused before it got there. `unmatched` when the app has no route for it and answered 4xx or 5xx. When the connector can't see routes, or something without a route answered, a path cleaned inside the app: only ordinary words stay, the rest becomes `{id}`, `{uuid}`, `{email}` or `{value}`. Mirror `pathToSend` and `cleanPath` in `@apiglimpse/shared`; tested against `packages/shared/fixtures/paths.json`.
 5. **Data used as a field name** becomes `{key}`, or `{email}` and so on when it looks like one: `{"jane": 1, "bob": 2}`. A name that isn't in the list of common words goes out as `{key}` until it was in 5 requests to that endpoint and in half of the recent ones. That is counted in the app's memory only, per process, for at most 2,000 places with 50 names each. A new or short-lived process starts with `{key}` again. Mirror `namesToSend` and `FieldMemory`; tested against `packages/shared/fixtures/field-names.json`.
@@ -60,7 +61,7 @@ See `packages/shared/fixtures/sample-shaped.json` for a full shaped example and 
     - `API Glimpse: this key was not accepted. Nothing is being sent. Check API_SENSOR_KEY. Your app is not affected.`
     - `API Glimpse: can't reach collect.apiglimpse.com. Will keep trying. Your app is not affected.`
 
-The Node connectors do all of this. The `askp_` rule, 10 and 11 still have to go into the other languages before their first release.
+The Node connectors do all of this. The `askp_` rule, the pace and `lost` in 2, 10 and 11 still have to go into the other languages before their first release.
 
 Non-JS connectors **reimplement** redaction/shaping to match envelope v1 (do not depend on `@apiglimpse/shared` from Python/Go). Compare output to the golden fixtures above.
 

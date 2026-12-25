@@ -26,9 +26,13 @@ const ipLimiter = createRateLimiter({
   windowMs: RATE_WINDOW_MS,
   maxRequests: Number(process.env.AGENT_IP_RATE_LIMIT_MAX || 1200),
 });
+/** Says when to come back, so a connector waits no longer than needed. */
+const tooMany = (res, seconds) => res.status(429).set('Retry-After', String(seconds)).json({ error: 'Rate limit exceeded' });
+
 app.use('/v1', (req, res, next) => {
-  if (ipLimiter.allow(req.ip)) return next();
-  res.status(429).json({ error: 'Rate limit exceeded' });
+  const seconds = ipLimiter.check(req.ip);
+  if (seconds) tooMany(res, seconds);
+  else next();
 });
 
 app.use(express.json({ limit: '2mb' }));
@@ -85,6 +89,7 @@ async function flushBucket(serviceId, bucket) {
   const { aggregator, apiKey } = bucket;
   if (aggregator.dropped) {
     console.warn(`[agent] No room for ${aggregator.dropped} sample(s) of ${serviceId}: too many endpoints are waiting`);
+    aggregator.addLost(aggregator.dropped);
     aggregator.dropped = 0;
   }
   const parts = splitDelta(aggregator.drain());
@@ -154,8 +159,9 @@ app.post('/v1/samples', async (req, res) => {
     return;
   }
 
-  if (!rateLimiter.allow(apiKey)) {
-    res.status(429).json({ error: 'Rate limit exceeded' });
+  const seconds = rateLimiter.check(apiKey);
+  if (seconds) {
+    tooMany(res, seconds);
     return;
   }
 
@@ -167,6 +173,7 @@ app.post('/v1/samples', async (req, res) => {
 
   const serviceId = identity.serviceId;
   // Every app that starts says hello once, so this is not one write per message.
+  const { lost } = req.body;
   const hello = req.body.samples.length === 0;
   res.status(202).json({ accepted: req.body.samples.length });
 
@@ -174,6 +181,7 @@ app.post('/v1/samples', async (req, res) => {
     try {
       const bucket = getBucket(serviceId, apiKey);
       if (hello) bucket.aggregator.hello = true;
+      bucket.aggregator.addLost(lost);
       for (const sample of req.body.samples) {
         bucket.aggregator.ingestSample(sample);
         if (DEBUG_BUFFER) {
