@@ -8,6 +8,10 @@ inside the container.
 There are two projects (`targets.env`): **demo** for trying a release, **production** for the
 public site. `railway.sh TARGET COMMAND` does all the work; it never deletes anything.
 
+The Railway account also holds projects that have nothing to do with API Glimpse. Leave them alone.
+The script stops for any project but these two. If you run `railway` by hand, always name the
+project, environment and service: without them it acts on whatever project the folder is linked to.
+
 ## Deploy
 
 ```sh
@@ -50,8 +54,14 @@ that host. `railway.sh TARGET smoke` checks them all this way.
 
 Hobby allows two custom domains on a service, so the app has one wildcard, `*.apiglimpse.com`
 (www, app, api, collect, docs), and the bare `apiglimpse.com` is forwarded to
-`https://www.apiglimpse.com` at the registrar. `railway domain "*.apiglimpse.com"` prints the
-records to add. Specific records win over a wildcard, so old ones for www, app, docs, api and
+`https://www.apiglimpse.com` at the registrar. This adds the wildcard and prints the DNS records:
+
+```sh
+. deploy/railway/targets.env
+railway domain "*.apiglimpse.com" --project "$PRODUCTION_PROJECT" --environment production --service app
+```
+
+Specific records win over a wildcard, so old ones for www, app, docs, api and
 collect have to go first. Keep the `mail.` and `_dmarc` records: email needs them.
 
 ## Backups
