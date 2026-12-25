@@ -47,6 +47,7 @@
   },
   "devDependencies": {
     "express": "^4.22.2",
+    "express-session": "^1.19.0",
     "express5": "npm:express@^5.3.0"
   },
   "overrides": {
