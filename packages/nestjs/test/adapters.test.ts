@@ -42,6 +42,7 @@ async function withNestApp(
     req.on('end', () => {
       try {
         const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Envelope;
+        if (!body.samples?.length) return res.writeHead(202).end('{}'); // the hello at start
         envelopes.push(body);
         if (pending) {
           pending.resolve(body);
