@@ -231,12 +231,15 @@ DNS CNAME → Railway public hostname. Not required for internal smoke tests.
 ## CLI cheatsheet
 
 ```bash
-railway login
-railway link          # select api-glimpse-acme-demo
-railway status
-railway logs -s ledger-api
-railway variables --service storefront-api
+. deploy/railway/targets.env
+demo=(--project "$DEMO_PROJECT" --environment production)
+railway status "${demo[@]}"
+railway logs "${demo[@]}" --service ledger-api
+railway variable list "${demo[@]}" --service storefront-api   # prints secret values
 ```
+
+Always name the project. Without it the CLI acts on whatever project the folder is linked to, and
+the account holds projects that aren't API Glimpse's.
 
 Prefer GitHub → Railway auto-deploy on `main` with watch paths scoped to `demo/acme/`.
 
