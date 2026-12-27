@@ -35,6 +35,8 @@ export function parseChange(body = {}) {
     data.lostReason = body.status === 'lost' ? line(body.lostReason) : null;
     if (body.status === 'lost' && !data.lostReason) throw problem('Say why it was lost');
     if (data.lostReason?.length > MAX_LINE) throw problem('The reason is too long');
+    // Nobody has to call them any more, so it must not become overdue.
+    if (body.status === 'lost') Object.assign(data, { nextStep: null, nextStepOn: null });
   }
   if (body.nextStep !== undefined) {
     data.nextStep = line(body.nextStep) || null;

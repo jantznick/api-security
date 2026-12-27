@@ -191,7 +191,9 @@ describe('following up', () => {
   });
   it('makes someone who was lost new again when they write', async () => {
     const { id } = await person();
+    await call('boss', 'PATCH', `/admin/leads/${id}`, { nextStep: 'Call', nextStepOn: '2026-12-20' });
     await call('boss', 'PATCH', `/admin/leads/${id}`, { status: 'lost', lostReason: 'Too early' });
+    assert.equal((await call('boss', 'GET', `/admin/leads/${id}`)).body.person.nextStep, null, 'nothing left to be overdue');
     await write({ message: 'We are ready now' });
     const { body } = await call('boss', 'GET', `/admin/leads/${id}`);
     assert.equal(body.person.status, 'new');

@@ -13,8 +13,8 @@
  */
 
 import {
-  inListOfRecords, isAboutPeople, isCart, isListing, isOwnData, isSignInEndpoint, maybeForBrowsers, mayHaveOwnCheck, secretFields,
-  weighFields,
+  inListOfRecords, isAboutPeople, counts, isCart, isKeyToOtherService, isListing, isOwnData, isPaidHere, isPrivatePerson, isSignInEndpoint, isTokenForSignedIn, maybeForBrowsers,
+  mayExpire, mayHaveOwnCheck, secretFields, weighFields,
 } from './evidence.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -36,8 +36,12 @@ export const CHECKS = {
 };
 
 /** In the order in which they are named on screen. */
-const KINDS = ['email', 'phone', 'social security number', 'card number', 'address', 'birth date', 'access token'];
-const KIND_OF = { email: KINDS[0], phone: KINDS[1], ssn: KINDS[2], card: KINDS[3], token: KINDS[6], jwt: KINDS[6] };
+const KINDS = ['email', 'phone', 'social security number', 'card number', 'address', 'birth date', 'access token', 'bank account number',
+  "driver's license", 'passport number', 'health data'];
+const KIND_OF = {
+  email: KINDS[0], phone: KINDS[1], ssn: KINDS[2], card: KINDS[3], card_number: KINDS[3], token: KINDS[6], jwt: KINDS[6], bank: KINDS[7],
+  license: KINDS[8], passport: KINDS[9], health: KINDS[10],
+};
 const kindOf = ({ category, fieldPath }) =>
   category === 'pii' ? (/dob$|birth/.test(leaf(fieldPath)) ? 'birth date' : 'address') : KIND_OF[category];
 
@@ -132,8 +136,12 @@ function gotInAfterRefusal(answers) {
 }
 
 const ofKind = (fields) => fields.filter((field) => kindOf(field));
-const secretsIn = (fields, method, path) => [...fields.filter(isCard), ...secretFields(fields, method, path)];
-const isCard = (field) => field.category === 'card' && Boolean(field.byValue);
+/** Data without sign-in already says it when a token went to someone who wasn't signed in. */
+const secretsIn = (fields, method, path) => [
+  ...fields.filter(isCard), ...secretFields(fields, method, path),
+  ...fields.filter((field) => !field.notSignedIn && isTokenForSignedIn(field, method, path)),
+];
+const isCard = (field) => ['card', 'card_number'].includes(field.category) && Boolean(field.byValue);
 const inOk = (field) => (field.notSignedIn || 0) + (field.signedIn || 0) + (field.unsure || 0);
 const most = (fields, count) => Math.max(0, ...fields.map(count));
 const WRITES = ['POST', 'PUT', 'PATCH', 'DELETE'];
@@ -214,13 +222,15 @@ export function runChecks(endpoint, at = Date.now(), newer = null) {
       const maybeTheirs = (field) => isToken(field) && method === 'POST' && !inListOfRecords(field.fieldPath);
       const worst = given.some((field) => (['ssn', 'card'].includes(field.category) || isToken(field)) && field.sure && !maybeTheirs(field));
       const onlyTheirs = given.every(maybeTheirs);
+      /** Of a player or an author it is on their page. With a birthplace, a patient or a claimant next to it, it is someone's own. */
+      const onlyBirth = kinds.length === 1 && kinds[0] === 'birth date' && !isPrivatePerson(path, given, endpoint?.responseSchema);
       const many = hasId(path) || kinds.length > 1 || given.some((field) => field.fieldPath.includes('[]'));
       /** Nobody puts a list of personal addresses with phone numbers online on purpose. */
       const contactList = ['email', 'phone'].every((category) => given.some((field) => field.category === category && inListOfRecords(field.fieldPath)));
       const maybePublic =
         !worst &&
-        (hasWord(path, MAYBE_PUBLIC) || isListing(path) ||
-          !(contactList || isAboutPeople({ pathTemplate: path, responseSchema: endpoint?.responseSchema }, given)));
+        ((hasWord(path, MAYBE_PUBLIC) || isListing(path)) && !given.some((field) => field.category === 'bank' && !isPaidHere(path)) ||
+          !(contactList || (!onlyBirth && isAboutPeople({ pathTemplate: path, responseSchema: endpoint?.responseSchema }, given))));
       const byNameOnly = !given.some((field) => field.sure);
       const high = (worst || many) && !byNameOnly && !maybePublic && !onlyTheirs && !ownCheck;
       const count = most(given, (field) => field.notSignedIn);
@@ -296,23 +306,33 @@ export function runChecks(endpoint, at = Date.now(), newer = null) {
     const word = (field) => {
       if (isCard(field)) return 'a full card number';
       const own = shown(field).replace(/\[\]$/, '').replace(/\.(value|val|current|raw)$/i, '').split('.').pop();
-      const called = own.startsWith('{') ? field.category : own;
+      const called = own.startsWith('{') ? { password: 'password', secret: 'secret' }[field.category] ?? 'token' : own;
       return `${/^[aeiou]/i.test(called) ? 'an' : 'a'} ${called} field`;
     };
     const kinds = [...new Set(secrets.map(word))];
     const lines = secrets.map((field) => {
       const count = inOk(field);
+      // A name we didn't know stays in the customer's app.
+      const where = shown(field).split('.').pop() === '{key}' ? 'field whose name we held back' : `field **${shown(field)}**`;
       return count < 3
-        ? `**${seen(count)}** in the last 7 days: the field **${shown(field)}**.`
-        : `The field **${shown(field)}** was in **${number(count)} answers** in the last 7 days, ${number(field.signedIn)} of them to signed-in callers.`;
+        ? `**${seen(count)}** in the last 7 days: ${where.startsWith('field w') ? 'a' : 'the'} ${where}.`
+        : `${where.startsWith('field w') ? 'A' : 'The'} ${where} was in **${number(count)} answers** in the last 7 days, ${number(field.signedIn)} of them to signed-in callers.`;
     });
+    const isTheirs = (field) => isTokenForSignedIn(field, method, path) && !isKeyToOtherService(field, path, endpoint?.responseSchema);
+    const expires = (field) => mayExpire(field, endpoint?.responseSchema);
+    const harmful = (field) => (isCard(field) ? field.sure : !maybeForBrowsers(field, path) && !isTheirs(field) && !expires(field));
+    const high = secrets.some(harmful);
     add(
       'secret_in_answer',
-      secrets.some((field) => (isCard(field) ? field.sure : !maybeForBrowsers(field, path))) ? 'high' : 'medium',
+      high ? 'high' : 'medium',
       most(secrets, inOk),
       `${name} returns ${list(kinds)}`,
       secrets.every(isCard)
         ? 'A page should show the last four digits at most.'
+        : !high && secrets.some(expires)
+          ? 'This may be made for the caller and expire. If so, accept it.'
+        : !high && secrets.some(isTheirs)
+          ? "We can't tell whether this is the caller's own. If it is, accept it."
         : secrets.some((field) => field.category === 'password')
           ? 'Even a scrambled password helps an attacker. No page needs this field.'
           : secrets.every((field) => maybeForBrowsers(field, path))
@@ -344,8 +364,8 @@ export function runChecks(endpoint, at = Date.now(), newer = null) {
   const details = fields.filter((field) => field.category === 'error_detail' && field.inErrors > 0);
   if (details.length) {
     const count = most(details, (field) => field.inErrors);
-    const names = list(details.map((field) => `**${field.fieldPath.split('.').pop()}**`));
-    const trace = details.some((field) => /trace|^stack/.test(leaf(field.fieldPath)));
+    const names = list(details.map((field) => `**${field.fieldPath.match(/(exception\.)?[^.]+$/i)[0]}**`));
+    const trace = details.some((field) => /trace|^stack/.test(leaf(field.fieldPath)) || /\bexception\.details$/i.test(field.fieldPath));
     add(
       'error_details',
       'medium',
@@ -409,7 +429,8 @@ export function plainText(text, timeZone = 'UTC') {
  * have been but wasn't, and how many callers without a sign-in were refused.
  * @param {{ method: string, pathTemplate: string, answers?: object[], fields?: object[] }} batch counts of this batch only
  */
-export function countForCheck(check, { method, pathTemplate, answers = [], fields = [] }) {
+export function countForCheck(check, { method, pathTemplate, answers = [], fields: all = [], responseSchema }) {
+  const fields = all.filter((field) => counts(field, pathTemplate, responseSchema));
   const sum = sumAnswers(answers);
   const ok = sum.notSignedIn.ok + sum.signedIn.ok;
   const { refused } = sum.notSignedIn;

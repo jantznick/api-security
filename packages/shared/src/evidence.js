@@ -46,8 +46,8 @@ export function isSignInEndpoint(method, pathTemplate) {
   return parts.some((part, at) => SIGN_IN_AREA.has(part.toLowerCase()) && isWayIn(at));
 }
 
-/** In a list at the top of an answer: "response.body[].email", "response.body.rows[].email". One's own data isn't. */
-export const inListOfRecords = (fieldPath) => /^response\.body(\[\]|\.[^.[]+\[\]\.)/.test(fieldPath);
+/** In a list at the top of an answer, or a map by number: "response.body[].email", "response.body.rows.{id}.email". One's own data isn't. */
+export const inListOfRecords = (fieldPath) => /^response\.body(\[\]|\.\{id\}\.|\.[^.[]+(\[\]|\.\{id\})\.)/.test(fieldPath);
 
 /** A token per record: nobody lists other people's tokens on purpose, so the name is enough. */
 const isTokenInList = ({ fieldPath, category }) =>
@@ -84,8 +84,14 @@ export function weighFields(fields, method, path, responseSchema) {
   const isPayment = about(path, MONEY) || names.some((name) => /\b(cvv2?|cvc2?|card|exp(iry|iration)? ?(month|year))\b/.test(name));
   const long = new Map(fields.filter((f) => f.category === 'long_number').map((f) => [f.fieldPath, count(f)]));
   return fields.flatMap((field) => {
-    if (field.category === 'long_number') return [];
+    if (field.category === 'long_number' || !counts(field, path, responseSchema)) return [];
     const one = { ...field, ownData: isOwnData(field, method, path) };
+    // The way it is written, or the text around it, said so already. Unless most numbers here are none.
+    if (field.category === 'card_number') {
+      return count(field) >= (long.get(field.fieldPath) || 0) ? [{ ...one, category: 'card', sure: true }] : [];
+    }
+    // Every shop has an address, so its form isn't enough.
+    if (isStreet(field)) return [{ ...one, sure: Boolean(field.byValue) && isSomeonesAddress(field, path, responseSchema) }];
     if (field.category !== 'card' || !field.byValue) return [{ ...one, sure: Boolean(field.byValue) || isTokenInList(field) }];
     if (isPayment || about(field.fieldPath, MONEY)) return [{ ...one, sure: true }];
     const cards = count(field);
@@ -99,7 +105,8 @@ const PERSON = [
   'user', 'users', 'person', 'persons', 'people', 'customer', 'client', 'clients', 'patient', 'member', 'employee',
   'driver', 'drivers', 'subscriber', 'student', 'teacher', 'tenant', 'tenants', 'passenger', 'candidate', 'applicant',
   'resident', 'donor', 'donors', 'buyer', 'buyers', 'guest', 'guests', 'visitor', 'recipient', 'participant', 'attendee',
-  'beneficiary', 'policyholder',
+  'beneficiary', 'policyholder', 'caller', 'callers', 'callee', 'claimant', 'claimants', 'witness', 'witnesses', 'victim', 'victims',
+  'renter', 'renters', 'volunteer', 'volunteers', 'debtor', 'payee', 'borrower', 'defendant', 'plaintiff', 'voter', 'voters',
 ];
 /** Only in an address: a restaurant also has a `contact` and an `owner`. */
 const PEOPLE = [
@@ -107,13 +114,18 @@ const PEOPLE = [
   'order', 'orders', 'booking', 'bookings', 'reservation', 'invoice', 'invoices', 'appointment', 'delivery', 'deliveries',
 ];
 const PEOPLE_FIELDS =
-  /\b((first|last|full|middle|given|family|maiden) ?name|surname|birth|dob|gender|nationality|passport|salary|diagnosis|marital|ssn|next of kin)\b/;
+  /\b((first|last|full|middle|given|family|maiden) ?name|surname|birth|dob|gender|nationality|passport|salary|diagnosis|marital|ssn|next of kin|(account|card) ?holder|home address|birth ?place|place of birth)\b/;
+/** Of someone with a page in an encyclopedia: their birthday is on it. */
+const FAMOUS = /\b(biography|known for|filmography|discography|deathday|died|date of death|wikipedia|imdb|jersey|political party)\b/;
 const isOneOf = (words) => (word) => words.some((one) => word === one || (one.length >= 6 && (word.startsWith(one) || word.endsWith(one))));
+
+/** guests: 120 is a number of people, not people. */
+const isAmountOf = (name, child) => ['integer', 'number'].includes(child?.type) && /s$/i.test(name);
 
 function namesIn(schema, found = [], depth = 0) {
   if (!schema || typeof schema !== 'object' || depth > 12 || found.length > 500) return found;
   for (const [name, child] of Object.entries(schema.properties || {})) {
-    found.push(name);
+    if (!isAmountOf(name, child)) found.push(name);
     namesIn(child, found, depth + 1);
   }
   if (schema.items) for (const one of [schema.items].flat()) namesIn(one, found, depth + 1);
@@ -125,12 +137,83 @@ function namesIn(schema, found = [], depth = 0) {
  * The address of the endpoint, the field names around it or the kind of data has to say so.
  */
 export function isAboutPeople({ pathTemplate, responseSchema }, given) {
-  if (given.some((f) => ['ssn', 'token', 'jwt'].includes(f.category) || (f.category === 'card' && f.sure))) return true;
+  if (given.some((f) => ['ssn', 'token', 'jwt', 'passport', 'license', 'health'].includes(f.category) || (isStreet(f) && f.sure && !isCart(pathTemplate)) || (f.category === 'card' && f.sure))) return true;
+  if (given.some((f) => f.category === 'bank') && !isPaidHere(pathTemplate)) return true;
   const names = [...namesIn(responseSchema), ...given.flatMap((f) => f.fieldPath.replace(/^response\.body/, '').split('.'))];
+  if (names.some((name) => FAMOUS.test(wordsOf(name).join(' ')))) return false;
   if (names.some((name) => PEOPLE_FIELDS.test(wordsOf(name).join(' ')))) return true;
   const path = pathTemplate.split('/').filter((part) => !isPlaceholder(part));
   return names.flatMap(wordsOf).some(isOneOf(PERSON)) || path.flatMap(wordsOf).some(isOneOf(PEOPLE));
 }
+
+/** Something next to a birth date that nobody publishes about a player or an author. */
+const PRIVATE = [...PERSON, ...PEOPLE].filter((word) => !/^(drivers?|person|persons|people|staff|owners?)$/.test(word));
+export const isPrivatePerson = (path, given, schema) => {
+  const names = [...namesIn(schema), ...given.flatMap((f) => f.fieldPath.split('.').slice(2))];
+  const parts = path.split('/').filter((part) => !isPlaceholder(part));
+  return [...names, ...parts].flatMap(wordsOf).some(isOneOf(PRIVATE)) || names.some((name) => /\b(birth ?place|place of birth|gender|marital|ssn|passport|next of kin|(home|mailing) address)\b/.test(wordsOf(name).join(' ')));
+};
+
+/** Whoever wants to be paid shows an account number. */
+const GETS_PAID = new Set('donate donation donations imprint impressum contact company about payment pay settings config public'.split(' '));
+export const isPaidHere = (path) => about(path, GETS_PAID);
+
+const lastName = (fieldPath) => wordsOf(fieldPath.split('.').pop()).join(' ');
+const isStreet = ({ category, fieldPath }) => category === 'pii' && !/dob$|birth/.test(lastName(fieldPath).replace(/ /g, ''));
+const saysPerson = (path, names) =>
+  names.some((name) => PEOPLE_FIELDS.test(wordsOf(name).join(' '))) || names.flatMap(wordsOf).some(isOneOf(PERSON)) ||
+  path.split('/').filter((part) => !isPlaceholder(part)).flatMap(wordsOf).some(isOneOf(PEOPLE));
+
+const isSomeonesAddress = ({ fieldPath }, path, schema) =>
+  /\b(home|shipping|billing|delivery|mailing|residential|default)\b/.test(wordsOf(fieldPath).join(' ')) ||
+  saysPerson(path, [...fieldPath.split('.').slice(2, -1), ...siblingsOf(schema, fieldPath)]);
+
+/** The names of the fields next to this one. */
+function siblingsOf(schema, fieldPath) {
+  let here = schema;
+  for (const part of fieldPath.replace(/^response\.body/, '').replace(/\[\]/g, '.[]').split('.').filter(Boolean).slice(0, -1)) {
+    here = part === '[]' ? here?.items : here?.properties?.[part];
+  }
+  return Object.entries(here?.properties || {}).filter(([name, child]) => !isAmountOf(name, child)).map(([name]) => name);
+}
+
+/** Every pharmacy lists medications, and every garage has a diagnosis. */
+const HEALTH_OF_SOMEONE = /\b(lab results?|blood (type|group)|medical (record|history)s?|hiv status)$/;
+/** Whether a field says anything at all, given what is next to it. */
+export const counts = ({ category, fieldPath, byValue }, path, schema) => {
+  // A signed request shows its key id; the secret behind it stays where it is.
+  if (category === 'secret' && !byValue && /\b(api|access) ?key( id)?$/.test(lastName(fieldPath))) {
+    const next = siblingsOf(schema, fieldPath).map((name) => wordsOf(name).join(' '));
+    return !(next.includes('signature') && next.some((name) => /^(timestamp|expires?|expiry|nonce)$/.test(name)));
+  }
+  if (byValue || !['health', 'license', 'passport', 'bank'].includes(category)) return true;
+  if (about(path, TEXTS)) return false;
+  return category !== 'health' || HEALTH_OF_SOMEONE.test(lastName(fieldPath)) || saysPerson(path, [...fieldPath.split('.').slice(2, -1), ...siblingsOf(schema, fieldPath).filter((name) => name !== fieldPath.split('.').pop())]);
+};
+
+/**
+ * A token that lets its reader in, in an answer to someone who is signed in: their own, or somebody
+ * else's? From here nobody can tell. Not for a POST, which can make one for the caller.
+ */
+const LETS_IN = /^((user|my|the) )?(access|auth|refresh|session|bearer|api|login|id|oauth|authentication) tokens?$|^(jwt|bearer)$/;
+const ONE_USE = /\b(realtime|socket|ws|websocket|chat|video|call|room|rooms|stream|streams|live|upload|uploads|push|csrf|xsrf|captcha)\b/;
+export const isTokenForSignedIn = (field, method, path) =>
+  ['token', 'jwt'].includes(field.category) && method !== 'POST' && field.signedIn > 0 && !isTokenInList(field) &&
+  !isOwnData(field, method, path) && !ONE_USE.test(wordsOf(path).join(' ')) &&
+  (LETS_IN.test(lastName(field.fieldPath)) || field.category === 'jwt');
+
+/** Next to the settings of another service, a token is a key to that service. */
+const OTHER_SERVICE = /\b(account sid|instance url|shop (domain|url)|store (hash|url)|api (url|base|endpoint)|base url|workspace id|merchant id|phone number id|bot id|webhook url|smtp|sender id)\b/;
+export const isKeyToOtherService = ({ fieldPath }, path, schema) =>
+  siblingsOf(schema, fieldPath).some((name) => OTHER_SERVICE.test(wordsOf(name).join(' '))) || /\b(integrations?|connectors?|connections?|credentials)\b/.test(wordsOf(path).join(' '));
+
+/** A user name and password with an end, such as for a video call: made for the caller. Not in a list of them. */
+export const mayExpire = ({ fieldPath, category, byValue }, schema) => {
+  if (category !== 'password' || byValue || inListOfRecords(fieldPath)) return false;
+  const names = siblingsOf(schema, fieldPath).map((name) => wordsOf(name).join(' '));
+  return names.some((name) => /^(ttl|lifetime|valid (until|for|to)|expir(es|y|ation)( (at|in|on|date|time))?)$/.test(name)) &&
+    names.some((name) => /^(user ?name|user|login)$/.test(name)) && !names.some((name) => /^(id|email|roles?|created at)$/.test(name));
+};
 
 /**
  * Again and again someone without a sign-in got in right after another one was refused: then those who

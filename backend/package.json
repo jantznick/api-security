@@ -15,6 +15,7 @@
     "test:access": "node --test test/db/access.js",
     "test:connect": "node --test test/db/connect.js",
     "test:alerts": "node --test test/db/alerts.js",
+    "test:open": "node --test test/db/open.js",
     "test:leads": "node --test test/db/leads.js",
     "test:billing": "node --test test/db/billing.js"
   },

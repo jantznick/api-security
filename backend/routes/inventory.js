@@ -8,6 +8,7 @@ import { alertNotes } from '../lib/alerts.js';
 import { membershipHasPermission } from '../lib/authz.js';
 import { connectStatus } from '../lib/connect.js';
 import { findingDetail, listFindings, openFindings, setFindingStatus } from '../lib/findings.js';
+import { openEndpoints, setPublic } from '../lib/openEndpoints.js';
 
 const router = express.Router();
 
@@ -77,6 +78,8 @@ router.get('/:serviceId/findings', async (req, res) => {
     res.json({
       ...(await listFindings(service)),
       endpoints,
+      openEndpoints: await openEndpoints(service),
+      canManage: membershipHasPermission(found.membership, 'service.manage'),
       lastRequestAt: service.lastRequestAt,
       alertNotes: await alertNotes(service, found.membership),
       ...(await notListed(service, endpoints)),
@@ -117,6 +120,21 @@ router.post('/:serviceId/findings/:findingId/status', async (req, res) => {
 });
 
 /** SF2 — drift events */
+/** body: { public: true | false }: "Meant to be public" in the list of endpoints that answer without sign-in. */
+router.put('/:serviceId/endpoints/:endpointId/public', async (req, res) => {
+  try {
+    const found = await serviceFor(req, res, 'service.manage');
+    if (!found) return;
+    if (typeof req.body?.public !== 'boolean') return res.status(400).json({ error: 'Say public: true or false' });
+    const isThere = await setPublic(found.service, req.params.endpointId, req.session.userId, req.body.public);
+    if (!isThere) return res.status(404).json({ error: 'Endpoint not found' });
+    res.json({ openEndpoints: await openEndpoints(found.service) });
+  } catch (error) {
+    console.error('Mark endpoint error:', error);
+    res.status(500).json({ error: 'Failed to save that' });
+  }
+});
+
 router.get('/:serviceId/events', async (req, res) => {
   try {
     const found = await serviceFor(req, res, 'inventory.read');

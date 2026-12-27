@@ -26,7 +26,7 @@ it('tells a label, a setting or a placeholder from a password', () => {
 
 it('says when a value is not what its name promises', () => {
   for (const [name, value, format] of [
-    ['address', `0x${'ab12'.repeat(10)}`, 'other'], ['address', '10.0.0.4', 'other'], ['address', '1 Main St', null], ['address', 'Enter your address', 'other'],
+    ['address', `0x${'ab12'.repeat(10)}`, 'other'], ['address', '10.0.0.4', 'other'], ['address', '1 Main St', 'address'], ['address', 'Oak Wood', null], ['dob', '1980-05-06', 'birth'], ['address', 'Enter your address', 'other'],
     ['phone-login', 'on', 'other'], ['phone', '555-0142', 'phone'], ['ssn', '219099000', 'ssn'], ['applicantSSN', 219099000, 'ssn'], ['ssn', '1234', 'other'],
     ['client_secret', 'pi_3Mt_secret_abc', 'other'], ['otp', 'on', 'other'], ['otp', '482913', null], ['pin', 13, 'other'], ['number', 219099000, null], ['anonKey', 'eyJhbGciOiJIUzI1NiJ9.e30.c2ln', 'other'],
   ]) {
@@ -78,4 +78,40 @@ it('sorts the field names of 40 well-known apps', () => {
     assert.ok(missed.length <= secrets.length * 0.08, `${set} missed ${missed.length} of ${secrets.length}: ${missed.join(' ')}`);
     assert.ok(wrong.length <= 3, `${set} wrong: ${wrong.join(' ')}`);
   }
+});
+
+it('looks inside longer texts and JSON stored as text, and sends only the kind', () => {
+  const ssn = ['219', '10', '4821'].join('-');
+  const inText = (text) => shapeBody({ note: text }).properties.note;
+  assert.deepEqual(inText(`Please use 4111 1111 1111 1111, it expires 04/28.`), { type: 'string', format: 'card_number' });
+  assert.deepEqual(inText(`{"card":"4111111111111111"} was refused`), { type: 'string', format: 'card_number' });
+  assert.deepEqual(inText(`My number is ${ssn}, thanks`), { type: 'string', format: 'ssn' });
+  for (const text of ['Order 4111 1111 1111 1111 has left', 'It says 4111111111111111 here', 'Write it as 123-45-6789', `Part ${ssn} fits`, 'Tracking 9400 1000 0000 0000 0000 00', `abc-${ssn}-7`]) {
+    assert.deepEqual(inText(text), { type: 'string' }, text);
+  }
+  const body = { note: JSON.stringify({ user: 'Ann', password: 'geheim9', notes: JSON.stringify({ password: 'geheim9' }), ssn }) };
+  const shape = shapeBody(body);
+  assert.equal(shape.properties.note.json.properties.ssn.format, 'ssn');
+  assert.deepEqual(shape.properties.note.json.properties.notes, { type: 'string' }, 'opened once');
+  for (const value of ['geheim9', 'Ann', ssn]) assert.ok(!JSON.stringify(shape).includes(value), value);
+  // The caller had just sent it.
+  assert.deepEqual(shapeBody(body, undefined, new Set([body.note.toLowerCase()])).properties.note, { type: 'string', sent: true });
+  assert.equal(shapeBody({ a: 'x1234 '.repeat(40_000) }).partly, true, 'too long to look at');
+});
+
+it('knows a bank account by its check digits, and a stored password by the salt next to it', () => {
+  const { properties: iban } = shapeBody({ iban: 'DE89 3704 0044 0532 0130 00', other: 'DE88 3704 0044 0532 0130 00' });
+  assert.deepEqual([iban.iban.format, iban.other.format], ['iban', undefined]);
+  const bank = (routing) => shapeBody({ routing_number: routing, account_number: '000123456789' }).properties.account_number.format;
+  assert.deepEqual([bank('011401533'), bank('011401534')], ['bank_account', undefined]);
+  const hash = 'a1b2'.repeat(16);
+  assert.equal(shapeBody({ hash, salt: 'c3d4e5f6' }).properties.hash.format, 'password');
+  for (const one of [{ hash }, { hash: 'browns', salt: '1 tsp' }, { hash, salt: 'c3d4e5f6', seed: 'x' }]) assert.equal(shapeBody(one).properties.hash.format, undefined);
+});
+
+it('an amount in a price list is no key, and rows of a map by number are rows', () => {
+  for (const value of ['unlimited', '10', 'up to 5', '30 days', '1,000,000']) assert.equal(detectFormat(value, 'api_tokens'), 'other', value);
+  assert.equal(detectFormat('10', 'db_password'), null, 'can be a password');
+  const { properties } = shapeBody({ 17: { email: 'ann@example.com' }, 18: { name: 'Bo' } });
+  assert.deepEqual(properties['{id}'].properties, { email: { type: 'string', format: 'email' }, name: { type: 'string' } });
 });

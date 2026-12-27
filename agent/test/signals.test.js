@@ -231,3 +231,34 @@ test('requests nobody looked at are counted per day, whatever number comes in', 
   for (const count of [3, 4, undefined, -1, '9', 1.5]) agg.addLost(count, new Date('2026-12-25T10:00:00Z'));
   assert.deepEqual(agg.drain().unmatched, [{ status: 'lost', count: 7, lastSeenAt: '2026-12-25T10:00:00.000Z' }]);
 });
+
+const kindsIn = (properties) => detectSensitiveFields({ type: 'object', properties }).map((one) => [one.fieldPath, one.category, one.byValue]);
+
+test('a long number in a field for a card does not stop the collector', () => {
+  assert.deepEqual(kindsIn({ card_number: { type: 'string', format: 'digits' } }), [['body.card_number', 'long_number', true], ['body.card_number', 'card', false]]);
+});
+
+test('new kinds, by their check digits, their form or their name', () => {
+  const text = { type: 'string' };
+  assert.deepEqual(kindsIn({ note: { ...text, format: 'card_number' } }), [['body.note', 'card_number', true]]);
+  assert.deepEqual(kindsIn({ card_number: { ...text, format: 'card_number' } }), [['body.card_number', 'card_number', true]], 'once');
+  assert.deepEqual(kindsIn({ iban: { ...text, format: 'iban' }, account_number: { ...text, format: 'bank_account' } }).map(([, kind]) => kind), ['bank', 'bank']);
+  assert.deepEqual(kindsIn({ passport_number: text, driversLicense: text, diagnosis: text, license: text, passport: { type: 'boolean' } }).map(([, kind]) => kind), ['passport', 'license', 'health']);
+  assert.deepEqual(kindsIn({ link_token: text }), [], 'a one-time token for the caller');
+});
+
+test('JSON that was stored as text is part of the answer', () => {
+  const json = { type: 'object', properties: { smtp: { type: 'object', properties: { password: { type: 'string' } } } } };
+  assert.deepEqual(kindsIn({ payload: { type: 'string', json } }), [['body.payload.smtp.password', 'password', false]]);
+});
+
+test('the errors of .NET show code one level down', () => {
+  const errors = (exception) => {
+    const agg = new InventoryAggregator();
+    agg.ingestSample({ method: 'GET', path: '/x', statusCode: 500, authObserved: 'none', response: { bodyShape: { type: 'object', properties: { exception } } } });
+    return agg.drain().endpoints[0].fields.map((one) => one.fieldPath);
+  };
+  assert.deepEqual(errors({ type: 'object', properties: { details: { type: 'string' }, path: { type: 'string' } } }), ['response.body.exception.details']);
+  assert.deepEqual(errors({ type: 'object', properties: { code: { type: 'integer' } } }), []);
+  assert.deepEqual(errors({ type: 'null' }), []);
+});

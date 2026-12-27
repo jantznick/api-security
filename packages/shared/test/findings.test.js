@@ -366,3 +366,45 @@ it('knows where people sign in', () => {
   assert.ok(!isSignInEndpoint('DELETE', '/api/auth/users/{id}'));
   assert.ok(!isSignInEndpoint('DELETE', '/api/auth/keys'));
 });
+
+describe('tokens and passwords for someone who is signed in', () => {
+  const schemaOf = (...names) => ({ type: 'object', properties: Object.fromEntries(names.map((name) => [name, { type: 'string' }])) });
+  const found = (name, one, names) => {
+    const [method, pathTemplate] = name.split(' ');
+    return checkEndpoint({ method, pathTemplate, answers: [answers('bearer', { ok: 9 })], fields: [one], responseSchema: schemaOf(...names) }, NOW).map((f) => [f.severity, f.why]);
+  };
+  const token = field('authToken', 'token', { signedIn: 9, byValue: false });
+
+  it('next to the settings of another service a token is high', () => {
+    assert.equal(found('GET /api/channels', token, ['authToken', 'accountSid'])[0][0], 'high');
+  });
+  it('elsewhere we say that we can not tell', () => {
+    assert.deepEqual(found('GET /api/state', token, ['authToken', 'name']), [['medium', "We can't tell whether this is the caller's own. If it is, accept it."]]);
+    assert.deepEqual(found('POST /api/state', token, ['authToken', 'name']), [], 'made for the caller');
+    assert.deepEqual(found('GET /api/video/state', token, ['authToken', 'name']), [], 'for one call');
+  });
+  it('a password with a user name and an end may expire', () => {
+    const password = (byValue) => field('password', 'password', { signedIn: 9, byValue });
+    assert.deepEqual(found('GET /api/turn', password(false), ['username', 'password', 'ttl']), [['medium', 'This may be made for the caller and expire. If so, accept it.']]);
+    assert.equal(found('GET /api/turn', password(true), ['username', 'password', 'ttl'])[0][0], 'high', 'a stored password');
+    assert.equal(found('GET /api/turn', password(false), ['username', 'password'])[0][0], 'high');
+  });
+  it('the same batch counts the same way', () => {
+    const batch = { method: 'GET', pathTemplate: '/api/state', answers: [answers('bearer', { ok: 9 })], fields: [token] };
+    assert.equal(countForCheck(SECRET, batch).bad, 9);
+    assert.equal(countForCheck(SECRET, { ...batch, fields: [{ ...token, notSignedIn: 2 }] }).bad, 0, 'data without sign-in says it');
+  });
+});
+
+describe('bank accounts, documents and health', () => {
+  const severity = (path, name, category, byValue) => check(`GET ${path}`, [answers('none', { ok: 9 })], [field(name, category, { none: 9, byValue })]);
+  it('a bank account is high for someone, medium for who wants to be paid', () => {
+    assert.deepEqual(severity('/api/refunds/{id}', 'iban', 'bank', true), [`${DATA} high`]);
+    assert.deepEqual(severity('/api/donate', 'iban', 'bank', true), [`${DATA} medium`]);
+  });
+  it('found by name only is medium', () => {
+    assert.deepEqual(severity('/api/renters/{id}', 'drivers_license', 'license', false), [`${DATA} medium`]);
+    assert.deepEqual(severity('/api/patients/{id}', 'diagnosis', 'health', false), [`${DATA} medium`]);
+    assert.deepEqual(severity('/api/garage/{id}', 'diagnosis', 'health', false), []);
+  });
+});

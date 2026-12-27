@@ -64,9 +64,9 @@ Blocking is designed for (local policy cache, fail-open default) but **not imple
 - Multi-region SaaS control plane
 - OpenAPI export (stretch; not required for demo)
 
-## Multi-seat SaaS hierarchy (planned)
+## Organization → Project → Service
 
-Soft launch stays **User → Project**. Next tenancy model (not shipped yet): **Organization → Project → Service**, with org-scoped RBAC and billing moving to the org. Plan of record: [SAAS_PLAN.md](./old/SAAS_PLAN.md). Do not invent a second hierarchy in ad-hoc PRs.
+Every account has a personal organization and can be in teams, with roles per organization ([Account and team](../docs-site/docs/account.md)). Services belong to a project, projects to an organization. **Not built yet:** paying for a team. A plan that someone buys goes to their personal organization only. Do not invent a second hierarchy in ad-hoc PRs.
 
 ## Gateway discovery: Nginx / Kong first (SF5)
 
@@ -90,3 +90,10 @@ of someone in the team: a password sign-up proves nothing about the address, and
 
 Which plans have Slack is a setting of the plan (`Plan.slackAlerts`, on the Plans tab of `/admin`), copied to the organization
 like the other limits. Email is in every plan.
+
+## What we aren't sure of goes on a list, not into a warning
+
+That an endpoint answers without sign-in is certain. What is in the answer we guess from names and forms, and we will always
+miss some. So next to the findings there is **Open without sign-in**: every endpoint that gave a good answer to a caller who
+wasn't signed in, and has no finding that says so. It has no severity and sends no alert. Someone who may manage the service
+can mark one as meant to be public; a finding on that endpoint still comes, and still alerts.

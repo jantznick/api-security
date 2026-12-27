@@ -173,6 +173,21 @@ const IN_OTHER_LANGUAGES =
 /** Payment forms and browser keys are made to be read by whoever pays or visits. */
 const FOR_THE_BROWSER = /^(pk_(live|test)_|pk\.|sb_publishable_|(pi|seti|cs|ps|src|cuss|ek|as|vs)_\w*_secret_|\w+_test_public)/;
 
+/** "10", "unlimited", "30 days", "up to 5", "2 per project": what a plan includes, not a key. */
+const AN_AMOUNT = new RegExp(
+  '^(up to |at least |over |max(imum)?\\.? |min(imum)?\\.? )?(\\d{1,7}|\\d{1,3}([.,]\\d{3}){1,3}|\\d+[.,]\\d+)( ?[km+%]| (per |/ ?)?[a-z]+( [a-z]+){0,4})?$' +
+    '|^(un)?limited( [a-z ]{1,30})?$|^(none|never|always|custom|included|not included|daily|weekly|monthly|yearly|enterprise only|coming soon)$',
+  'i',
+);
+export const isAmount = (value) => AN_AMOUNT.test(value.trim());
+/** color.primary.1: a design token. */
+const A_SETTING_NAME = /^[a-z]{2,15}(\.([a-z]{1,15}|\d{1,4})){1,6}$/;
+/** A token is made by a computer: no amount, no setting, no words. */
+export const isNoToken = (value) => isAmount(value) || A_SETTING_NAME.test(value.trim()) || /^[a-z]+( [a-z]+)+$/i.test(value.trim());
+
+/** Made by a computer: a long piece without spaces, in hex or base64. */
+export const looksMade = (value) => /^[\w+/=.$-]{16,1024}$/.test(value) && /\d/.test(value) && !/^\d+$/.test(value);
+
 const isSentence = (text) => {
   if (!/\s/.test(text)) return false;
   const words = text.trim().split(/\s+/);
@@ -194,6 +209,7 @@ export function isNoSecret(value) {
     (/^\p{Lu}/u.test(text) && IN_OTHER_LANGUAGES.test(text)) ||
     (/^[^\x00-\x7F]+$/.test(text) && /^[\p{L}\p{M}\s]+$/u.test(text)) ||
     isSentence(text) ||
+    /^(min|max|at least|up to)\b.* \d+( [a-z]+)*$/i.test(text) || // min 12 characters
     FOR_THE_BROWSER.test(text) ||
     /^[a-z][a-zA-Z_]*(\.[a-zA-Z_]+){1,6}$/.test(text) || // errors.password.required
     /^(\$?\{\{?[\w .-]+\}?\}|<[\w .-]+>|%\w+%|\[[\w .-]+\]|process\.env\.\w+)$/.test(text) ||

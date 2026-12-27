@@ -5,6 +5,7 @@ import Card from '../components/Card';
 import ConnectStatus from '../components/ConnectStatus';
 import GreyRows from '../components/GreyRows';
 import LoadError from '../components/LoadError';
+import OpenEndpoints from '../components/OpenEndpoints';
 import ServiceLayout from '../components/ServiceLayout';
 import Severity from '../components/Severity';
 import { useLoaded } from '../hooks/useLoaded';
@@ -24,18 +25,18 @@ export default function Findings() {
   const { projectId, serviceId } = useParams();
   const basePath = `/projects/${projectId}/services/${serviceId}`;
   const ask = useCallback(() => inventoryAPI.listFindings(serviceId), [serviceId]);
-  const { data, error, load } = useLoaded(ask, REFRESH_MS);
+  const { data, error, load, setData } = useLoaded(ask, REFRESH_MS);
 
   return (
     <ServiceLayout>
       <h1 className="sr-only">Findings</h1>
       {error ? <LoadError what="your findings" onRetry={load} /> : null}
-      {data ? <Loaded data={data} serviceId={serviceId} basePath={basePath} /> : error ? null : <GreyRows />}
+      {data ? <Loaded data={data} setData={setData} serviceId={serviceId} basePath={basePath} /> : error ? null : <GreyRows />}
     </ServiceLayout>
   );
 }
 
-function Loaded({ data, serviceId, basePath }) {
+function Loaded({ data, setData, serviceId, basePath }) {
   const [listName, setListName] = useState('open');
   const { findings, endpoints, open, limit, unchecked, unmatched, lost, answers, lastRequestAt, checks } = data;
 
@@ -112,7 +113,7 @@ function Loaded({ data, serviceId, basePath }) {
             <Card className="mt-3 px-4 py-8 text-center text-sm text-ink-700">
               {listName === 'open' ? (
                 <>
-                  <strong>Nothing open.</strong> {data.fixed} fixed, {data.accepted} accepted.
+                  <strong>No open findings.</strong> {data.fixed} fixed, {data.accepted} accepted.
                 </>
               ) : (
                 `Nothing ${listName} yet.`
@@ -135,11 +136,23 @@ function Loaded({ data, serviceId, basePath }) {
             ))}
           </ul>
           <p className="mt-3">
-            We can’t see endpoints nobody has called, whether one customer can read another’s data, or attacks. Of the
-            numbers people are identified by, we only know US social security numbers.
+            That is not the same as safe. We know only some kinds of data, and we can’t see endpoints nobody has called,
+            whether one customer can read another’s data, or attacks.
+            {data.openEndpoints.some((one) => !one.isPublic && !one.isSignIn) ? ' Go through the list below, too: is each of these meant to be open?' : ''}
           </p>
         </Card>
       )}
+
+      {endpoints ? (
+        <OpenEndpoints
+          list={data.openEndpoints}
+          hasFindings={findings.some((f) => f.status !== 'fixed')}
+          canManage={data.canManage}
+          serviceId={serviceId}
+          basePath={basePath}
+          onChange={(openEndpoints) => setData({ ...data, openEndpoints })}
+        />
+      ) : null}
 
       {unmatched > 0 ? <p className="mt-4 text-sm italic text-ink-500">{unmatchedText(unmatched)}</p> : null}
       {unreadText(answers) ? <p className="mt-2 text-sm text-ink-700">{unreadText(answers)}</p> : null}
