@@ -20,7 +20,7 @@ export default function Contact() {
         </p>
       </div>
       <div className="border border-line bg-surface p-6 sm:p-8">
-        <ContactForm planSlug="enterprise" source="contact" />
+        <ContactForm source="contact" />
       </div>
     </div>
   );

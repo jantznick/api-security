@@ -216,6 +216,8 @@ export const inventoryAPI = {
   /** body: { status: 'checking' | 'accepted' | 'open', reason?, note?, until? } */
   setFindingStatus: (serviceId, findingId, body) =>
     request(`/inventory/${serviceId}/findings/${findingId}/status`, { method: 'POST', body: JSON.stringify(body) }),
+  setPublic: (serviceId, endpointId, isPublic) =>
+    request(`/inventory/${serviceId}/endpoints/${endpointId}/public`, { method: 'PUT', body: JSON.stringify({ public: isPublic }) }),
   listEvents: (serviceId, params = {}) => {
     const qs = new URLSearchParams();
     if (params.unread) qs.set('unread', '1');

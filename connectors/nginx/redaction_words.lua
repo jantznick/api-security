@@ -75,10 +75,10 @@ benefit best bic bid bids big bin bind bio birth birthdate birthday birthplace b
 blocked blocks blood body bold bonus book booked books bool boolean borrower borrowers bot bottom
 bounce bounds box boxes branch branches brand brands breakdown brightness browser bucket buckets budget
 buffer build building bundle bundles business businesses button buttons buy buyer buyers by byte bytes
-cache cached caller calls can canceled cancelled candidate candidates canonical cap capabilities
-capacity caption captured carbon care caregiver cargo case cases cash cast cause cc cell cells cents
+cache cached callee caller calls can canceled cancelled candidate candidates canonical cap capabilities
+capacity caption captured carbon care caregiver cargo case cases cash cast cause cc ccexp ccnum cell cells cents
 certificate certificates chain changed changelog changes chapter chapters char character characters
-charged chart checked checksum child choice choices chunk chunks churches cipher city claimed clicked
+charged chart checked checksum child choice choices chunk chunks churches cipher city claimant claimed clicked
 clicks clinic clinics closed closing cloud cluster cn cohort col color colors colour cols column
 columns combination commission commit commits committed compared comparison compatibility compatible
 competitor completed completion compliance component components compressed computed condition
@@ -88,7 +88,7 @@ contractor contribution contributors control controls conversation conversations
 cookie cookies coordinate coordinates core corporate correct correlation cost costs could course
 courses cover coverage cpu created creation creator credential criteria critical crop css cta
 currencies currency cursor custom cvc cvv cycle damage database datacenter dataset datetime day days db
-deadline deal dealer dealers deals debit dec decimal decision declared decryption deep defaults defects
+deadline deal dealer dealers deals debit debtor dec decimal decision declared decryption deep defaults defects
 definition definitions degree delay deleted deletion delivered delta demand denied density departure
 depends deploy deployed deployment deployments deprecated depth derived desc describe description
 descriptions descriptor design desired destination detected developer deviation diagnoses diagnosis
@@ -156,7 +156,7 @@ reasons rebate received receiver recipe recipient recipients recommendation reco
 recovery recurrence recurring red redeemed redis reduced ref reference references referral referred
 referrer refs refundable refunded regenerate regex regional registered registry regular rejected
 rejection related relation relations relationship relationships relative released relevance religion
-remaining remark remarks reminder remote removed renewal renewed rent rental repeat replaced
+remaining remark remarks reminder remote removed renewal renewed rent rental renter repeat replaced
 replacement replica repo repos repository representative reputation requested requester required
 requirement requirements reserved residence resident residual resolution resolved response responses
 responsible restaurant restaurants restricted restriction restrictions resulting retail retailer
@@ -166,7 +166,7 @@ salary sale salt same sample samples sampling sandbox saved scale scheduled sche
 science scoring scrambled screen screenshot seat seats sec second secondary seconds sector secured seed
 seen selected selection selector self sell seller semester sender sending sendgrid sensitivity sensor
 sensors sentiment seo seq sequence serial series served serving severity sex sha1 sha256 sha512 shape
-shard shares sheet shift shifts ship shipped short should show shown siblings side signal signals
+shard shares sheet shift shifts ship shipped short should show shown siblings sid side signal signals
 signature signatures signed significant signing similar similarity simple since single site sites size
 sizes skill skills skip slot slots slug small smtp smart snapshot snippet snooze sold solution some
 song sorted sound spam span speakers special specialty species specific specification specifications
@@ -191,7 +191,7 @@ victim viewed viewer vin virtual visibility visible vision visit visited visitor
 vitals voice void volume vote voter votes voucher vouchers vs vulnerabilities vulnerability wage wait
 waiting want warning warnings warranty was watch water way waypoints weather website websites week
 weekday weeks weight weights what when where which while who whole width wifi wind window windows
-winner with within without word words work worker workers workplace world would wrapper write written
+winner with within without witness word words work worker workers workplace world would wrapper write written
 wrong x x5t xs y yaml yearly years yes yesterday yield you your z zip zipcode zone zoom
 ]],
   -- In headers, see packages/shared/src/labels.js.

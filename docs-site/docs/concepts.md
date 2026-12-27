@@ -27,22 +27,33 @@ A finding is a problem we saw in a real answer, with how often. It is the first 
 
 | Finding | It needs |
 |---|---|
-| Sensitive data without sign-in | One successful answer with an email, phone, address, birth date, social security or card number, or token, to a caller who wasn't signed in |
+| Sensitive data without sign-in | One successful answer with an email, phone, address, birth date, social security or card number, bank account, passport or driver's license number, health data or token, to a caller who wasn't signed in |
 | Sign-in is missing sometimes | An endpoint that used to need sign-in and stopped, or that refuses some callers and lets others in |
 | A password, secret or card number in an answer | One successful answer, whoever got it |
 | Data can be changed without sign-in | Three successful POST, PUT, PATCH or DELETE calls without sign-in |
 | An old version is still in use | `/v1/orders` and `/v2/orders` both answer, or only the old one is open |
-| Error messages show your code | One JSON error with a field such as `stack` or `sqlMessage` |
+| Error messages show your code | One JSON error with a field such as `stack`, `sqlMessage` or, in .NET, `exception.details` |
 
 - Only the last 7 days count. A refusal (401 or 403) is good news and never a finding
 - Login, sign-up and password reset are left out of the sign-in checks. So are webhooks, carts for changes. An open form is only a low finding
 - Passwords and keys are found by the words in a field's name (`hashed_password`, `smtpPass`, `stripe_secret_key`), and by how a stored password or a well-known kind of key looks. Labels, form errors and masked values don't count
-- Of the numbers people are identified by, we only know US social security numbers
+- A card or social security number also counts inside a longer text, such as a chat message. JSON that was stored as text is opened once. Up to 200,000 characters per answer; only the kind leaves your app
+- A bank account is an IBAN with the right check digits, or an account number next to the routing number of a US bank. Passports, driver's licenses and health data are found by the field's name only, so they are medium. Of the numbers people are identified by, we know US social security numbers and no others
+- Sometimes we can't tell, and say so: a token in an answer to someone who is signed in can be their own, and a password with a user name and an end time may be made for one call. Those are medium
 - Each finding shows its proof as counts, and code for the fix in Express, Fastify, NestJS and Next.js
 - It closes by itself when real calls prove the fix, for example when a caller without sign-in gets a 401. It opens again when the problem comes back, and closes again after the next fix. Where callers without sign-in are let in and refused in turns, it closes after you press **I fixed this**. Without traffic it stays open
 - Is it meant to be like that, or is it wrong? **Accept** it, with a reason
 
-"No findings" doesn't mean secure. We can't see endpoints that nobody calls, whether one customer can read another's data, or attacks.
+"No findings" doesn't mean secure. We only know some kinds of data, and we can't see endpoints that nobody calls, whether one customer can read another's data, or attacks.
+
+### Open without sign-in
+
+Below the findings is a list of every other endpoint that gave a good answer to a caller who wasn't signed in, in the last 7 days, whatever its fields are called. It is a question, not a warning: is each one meant to be public? It has no severity and sends no alert.
+
+- **Meant to be public** takes an endpoint off the list, for everyone in the team. Whoever can manage the service can do that, and undo it under **Show … meant to be public**
+- An endpoint that started to answer without sign-in in the last 7 days is marked **New** and comes first. On a service's first day nothing is marked
+- Endpoints with a finding about sign-in aren't repeated here. If one that you marked gives out sensitive data later, you still get the finding
+- When a caller shows something that could be a sign-in but that we don't recognize, we can't tell. Such calls don't put an endpoint on the list
 
 ## Alerts
 

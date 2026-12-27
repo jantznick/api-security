@@ -54,6 +54,7 @@ export async function updateFindings(service, endpoint, delta, at) {
     pathTemplate: endpoint.pathTemplate,
     answers: Array.isArray(delta.answers) ? delta.answers : [],
     fields: Array.isArray(delta.fields) ? delta.fields : [],
+    responseSchema: delta.responseSchema,
   };
   const siblings = await otherVersions(endpoint);
   const rows = await prisma.finding.findMany({ where: { endpointId: endpoint.id } });

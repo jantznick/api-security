@@ -19,7 +19,7 @@ const NAME_RULES = [
   { re: /\bphone\b|\bmobile$|\btel\b/, category: 'phone', severity: 'medium' },
   {
     re: /\btoken$|\bjwt\b/,
-    not: /\b(page|next|prev|cursor|continuation|sync|csrf|xsrf|cancel|push|device)\b/,
+    not: /\b(link|page|next|prev|cursor|continuation|sync|csrf|xsrf|cancel|push|device)\b/,
     category: 'token',
     severity: 'medium',
     text: true,
@@ -30,6 +30,13 @@ const NAME_RULES = [
     not: /\b(ip|mac|web|email|wallet|contract|bind|listen)\b/,
     category: 'pii',
     severity: 'low',
+  },
+  { re: /\bpassport( (number|no|num|id))?$/, category: 'passport', severity: 'medium' },
+  { re: /\b(drivers?|driver s|driving) licen[sc]e( (number|no|num|id))?$/, category: 'license', severity: 'medium' },
+  {
+    re: /\b(diagnos[ei]s|(lab|test) results?|blood (type|group)|medications?|prescriptions?|allerg(y|ies)|medical (record|history|condition)s?|hiv status|icd ?10( code)?)$/,
+    category: 'health',
+    severity: 'medium',
   },
 ];
 
@@ -42,6 +49,11 @@ const FORMAT_RULES = {
   card: { category: 'card', severity: 'high' },
   password: { category: 'password', severity: 'high' },
   secret: { category: 'secret', severity: 'high' },
+  birth: { category: 'pii', severity: 'medium' },
+  address: { category: 'pii', severity: 'low' },
+  iban: { category: 'bank', severity: 'high' },
+  bank_account: { category: 'bank', severity: 'high' },
+  card_number: { category: 'card_number', severity: 'high' },
 };
 
 /** Texts about a field instead of the field: errors.password, labels.email. */
@@ -77,7 +89,7 @@ function isOtherNumber(category, name) {
   // A tax id can be someone's social security number.
   if (category === 'ssn' && /\b(tax|taxpayer|ssn|social|security|national|identity|identification|government|employee|member|person|patient|customer|student)\b/.test(name)) return false;
   if (category === 'phone' || category === 'ssn') return OTHER_NUMBER.test(name) || /\bnumber$/.test(name);
-  return category === 'card' && OTHER_NUMBER.test(name) && !MONEY_NAME.test(name);
+  return category.startsWith('card') && OTHER_NUMBER.test(name) && !MONEY_NAME.test(name);
 }
 
 /** Older envelopes: a short sample value, checked here and dropped. */
@@ -128,13 +140,13 @@ export function detectSensitiveFields(shape, prefix = 'body', names = []) {
   }
   // users[0].email and users[1].email are one field.
   if (shape.type === 'array') return (shape.items || []).flatMap((item) => detectSensitiveFields(item, `${prefix}[]`, names));
-  return names.length ? describeField(shape, prefix, names) : [];
+  const inside = shape.json ? detectSensitiveFields(shape.json, prefix, names) : [];
+  return names.length ? [...describeField(shape, prefix, names), ...inside] : inside;
 }
 
 function describeField(child, fieldPath, names) {
   const { format } = child;
   if (FILLED_IN_EXAMPLE.has(spaced(names.at(-1)))) return [];
-  if (format === 'digits') return [{ type: LONG_NUMBER, fieldPath, category: LONG_NUMBER, severity: 'info', byValue: true }, ...byNameOnly()];
   if (NOTHING_IN_IT.has(format)) return [];
 
   // `sent`: the caller had just sent this very value, so getting it back tells them nothing new.
@@ -152,15 +164,17 @@ function describeField(child, fieldPath, names) {
     return rule && isNews(rule) ? [signal(rule, false)] : [];
   }
 
+  if (format === 'digits') return [{ type: LONG_NUMBER, fieldPath, category: LONG_NUMBER, severity: 'info', byValue: true }, ...byNameOnly()];
+
   const byValue =
     (Object.hasOwn(FORMAT_RULES, format ?? '') && FORMAT_RULES[format]) ||
     (child.sample !== undefined && VALUE_RULES.find((rule) => rule.test(child.sample)));
   if (!byValue) return byNameOnly();
   const byName = nameRule();
-  const otherNumber = byName?.category !== byValue.category && isOtherNumber(byValue.category, spaced(names.at(-1)));
+  const otherNumber = !(byName && byValue.category.startsWith(byName.category)) && isOtherNumber(byValue.category, spaced(names.at(-1)));
   return [
     ...(!otherNumber && isNews(byValue) ? [signal(byValue, true)] : []),
-    ...(byName && byName.category !== byValue.category && isNews(byName) ? [signal(byName, false)] : []),
+    ...(byName && !byValue.category.startsWith(byName.category) && isNews(byName) ? [signal(byName, false)] : []),
   ];
 }
 
@@ -178,7 +192,9 @@ export function bringsCredential(shape, depth = 0) {
   );
 }
 
-const ERROR_DETAIL = /^(stack|stack_?trace|trace_?back|sql_?message|exception)$/i;
+const ERROR_DETAIL = /^(stack|stack_?trace(_?string)?|trace_?back|sql_?message|exception)$/i;
+/** .NET: { exception: { details: "System.NullReferenceException: ... at Shop.Orders.Get()" } } */
+const IN_EXCEPTION = /^(details?|raw|text|message|source|class_?name)$/i;
 
 /** Names of fields that show the app's own code in an error answer, such as "stack". */
 export function detectErrorDetails(shape, prefix = 'body') {
@@ -188,6 +204,10 @@ export function detectErrorDetails(shape, prefix = 'body') {
     const path = `${prefix}.${key}`;
     const text = child?.type === 'string' && child.format !== 'empty';
     const shows = (ERROR_DETAIL.test(key) && (text || child?.type === 'array')) || (key === 'trace' && child?.type === 'array');
+    if (/^exception$/i.test(key) && child?.type === 'object') {
+      const told = Object.entries(child.properties || {}).find(([name, one]) => IN_EXCEPTION.test(name) && one?.type === 'string' && one.format !== 'empty');
+      if (told) return [`${path}.${told[0]}`];
+    }
     return shows ? [path] : detectErrorDetails(child, path);
   });
 }
