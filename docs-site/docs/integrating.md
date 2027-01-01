@@ -132,7 +132,7 @@ Connectors send to `https://collect.apiglimpse.com`, so there is no address to s
 
 ### What gets captured
 
-- Method, path, status, latency, content type, the kind of sign-in (never the sign-in itself). A method or content type we don't know is sent as `other`
+- Method, path, status, latency, content type, the kind of sign-in (never the sign-in itself; [you can name your own](./concepts.md#how-your-users-sign-in)). A method or content type we don't know is sent as `other`
 - Names of headers, when they are made of ordinary words. No header values, except the name of a calling service that you listed in `API_SENSOR_CALLERS`
 - Body field names and types. An unusual name, also one like `gizmoId`, shows as `{key}` until it was in at least 5 requests to that endpoint, because it could be data, such as a person's name. After a restart that starts again; fields already on your list stay
 - A value that looks like an email, phone, card, SSN or JWT is sent as that word, never as the value

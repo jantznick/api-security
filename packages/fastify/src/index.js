@@ -1,4 +1,4 @@
-import { createSample, createSender, observeSignIn, readJson, resolveCallerHints, resolveSettings, routeTemplate } from '@apiglimpse/shared';
+import { createSample, createSender, readJson, resolveCallerHints, resolveSettings, routeTemplate } from '@apiglimpse/shared';
 
 const kSkip = Symbol('apiglimpse.skip');
 const kStart = Symbol('apiglimpse.start');
@@ -96,9 +96,8 @@ export function apiSensor(options = {}) {
             headers: request.headers || {},
             callers: cfg.callers,
           }),
-          authObserved: observeSignIn({ headers: request.headers, url: request.originalUrl || request.url, user: request.user }),
         });
-        sender.add(sample);
+        sender.add(sample, { headers: request.headers, url: request.originalUrl || request.url, user: request.user });
       } catch {
         /* fail-open: never break the app */
       }

@@ -12,6 +12,7 @@ import ServiceLayout from '../components/ServiceLayout';
 import Severity from '../components/Severity';
 import { useLoaded } from '../hooks/useLoaded';
 import { limitText, lostText, unmatchedText } from '../lib/notListed';
+import { signInWords } from '../lib/signIns';
 import { agoWords } from '../lib/when';
 
 const REFRESH_MS = 10_000;
@@ -19,10 +20,6 @@ const REFRESH_MS = 10_000;
 /** Every successful answer went to someone who hadn't signed in, as far as we can tell. */
 const noSignIn = (ep) => ep.authModes.length > 0 && ep.authModes.every((mode) => mode === 'none' || mode === 'unsure');
 const sensitiveFields = (ep) => ep._count.signals;
-
-const SIGN_INS = {
-  none: 'not signed in', bearer: 'bearer', basic: 'basic', cookie: 'cookie', api_key: 'API key', user: 'user', unsure: 'unsure',
-};
 
 const filterControlClass =
   'rounded-md border border-ink-200 bg-white px-2.5 py-1.5 text-sm text-ink-800 focus:border-signal-600 focus:outline-none focus:ring-2 focus:ring-signal-600/20';
@@ -195,7 +192,7 @@ function EndpointTable({ endpoints, basePath }) {
                 ))}
               </td>
               <td className={`${cell} text-ink-700`}>{ep.hitCount.toLocaleString('en-US')}</td>
-              <td className={`${cell} text-ink-700`}>{ep.authModes.map((mode) => SIGN_INS[mode] ?? mode).join(', ') || 'nobody yet'}</td>
+              <td className={`${cell} text-ink-700`}>{signInWords(ep.authModes) || 'nobody yet'}</td>
               <td className={`${cell} text-ink-700`}>{sensitiveFields(ep)}</td>
               <td className={`${cell} whitespace-nowrap text-ink-600`}>{agoWords(ep.lastSeenAt)}</td>
             </tr>

@@ -81,7 +81,7 @@ export async function updateFindings(service, endpoint, delta, at) {
 const lastOk = (answers) => new Date(Math.max(...answers.map((row) => Number(row.lastOkAt))));
 
 async function apply(service, endpoint, rows, counts, newer, at) {
-  const found = new Map(runChecks(endpoint, at, newer).map((finding) => [finding.check, finding]));
+  const found = new Map(runChecks({ ...endpoint, signInRulesAt: service.signInRulesAt }, at, newer).map((finding) => [finding.check, finding]));
   for (const [check, seen] of Object.entries(counts)) {
     if (check === 'old_version' && !newer) continue;
     const row = rows.find((known) => known.check === check);

@@ -29,9 +29,9 @@ describe('tryParseJsonBody', () => {
 });
 
 describe('createSampler', () => {
-  it('enqueue builds envelope-compatible samples via createSample', () => {
+  it('enqueue builds envelope-compatible samples via createSample', async () => {
     const s = createSampler({ sampleRate: 1, apiKey: 'ask_x', agentUrl: 'http://127.0.0.1:9' });
-    s.enqueue({
+    await s.enqueue({
       method: 'GET',
       path: '/health',
       statusCode: 200,

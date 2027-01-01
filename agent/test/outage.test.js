@@ -7,12 +7,13 @@ import { InventoryAggregator } from '../src/pipeline/aggregate.js';
 
 let answer;
 let received = [];
+let signInRules;
 const ingest = http.createServer((req, res) => {
   const chunks = [];
   req.on('data', (chunk) => chunks.push(chunk));
   req.on('end', () => {
     const reply = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
-    if (!req.url.endsWith('/upsert')) return reply(200, { ok: true, serviceId: 's1', projectId: 's1' });
+    if (!req.url.endsWith('/upsert')) return reply(200, { ok: true, serviceId: 's1', projectId: 's1', signInRules });
     const body = Buffer.concat(chunks);
     received.push({ bytes: body.length, ...JSON.parse(body) });
     reply(answer, {});
@@ -97,4 +98,16 @@ test('after a long outage it goes out in several messages that ingest accepts', 
   assert.ok(parts.every((part) => (part.endpoints?.length ?? 0) <= 200));
   assert.equal(parts.flatMap((part) => part.endpoints || []).length, 2000);
   assert.equal(parts.at(-1).edges.length, 1000);
+});
+
+test('the answer brings what the customer says about sign-ins', async () => {
+  const ask = async (key) => {
+    const res = await fetch(`http://127.0.0.1:${collector.address().port}/v1/samples`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': key }, body: JSON.stringify({ version: 1, samples: [] }),
+    });
+    return res.json();
+  };
+  assert.deepEqual(await ask('ask_none'), { accepted: 0 });
+  signInRules = { off: ['basic'], names: [] };
+  assert.deepEqual(await ask('ask_rules'), { accepted: 0, signInRules });
 });

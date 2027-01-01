@@ -6,6 +6,7 @@ import { buildOpenApiDocument } from '../lib/openapi.js';
 import { serviceFor } from '../lib/access.js';
 import { alertNotes } from '../lib/alerts.js';
 import { membershipHasPermission } from '../lib/authz.js';
+import { withSignIns } from '../lib/signIns.js';
 import { connectStatus } from '../lib/connect.js';
 import { findingDetail, listFindings, openFindings, setFindingStatus } from '../lib/findings.js';
 
@@ -226,7 +227,7 @@ router.get('/:serviceId/openapi', async (req, res) => {
     const document = buildOpenApiDocument({
       project: service,
       service,
-      endpoints,
+      endpoints: await withSignIns(service, endpoints),
     });
     const safeName = safeFilenameBase(service.name);
 
@@ -257,7 +258,7 @@ router.get('/:serviceId/evidence', async (req, res) => {
       },
     });
 
-    const pack = buildEvidencePack({ service, endpoints });
+    const pack = buildEvidencePack({ service, endpoints: await withSignIns(service, endpoints) });
     const safeName = safeFilenameBase(service.name);
     const day = String(pack.generatedAt || '').slice(0, 10) || 'export';
 
@@ -289,7 +290,7 @@ router.get('/:serviceId/endpoints', async (req, res) => {
     });
 
     res.json({
-      endpoints: endpoints.map(({ findings, ...endpoint }) => ({ ...endpoint, findings: openFindings(findings).map(shortFinding) })),
+      endpoints: (await withSignIns(service, endpoints)).map(({ findings, ...endpoint }) => ({ ...endpoint, findings: openFindings(findings).map(shortFinding) })),
       ...(await notListed(service, endpoints.length)),
     });
   } catch (error) {
@@ -313,7 +314,8 @@ router.get('/:serviceId/endpoints/:endpointId', async (req, res) => {
     });
 
     if (!endpoint) return res.status(404).json({ error: 'Endpoint not found' });
-    res.json({ endpoint: { ...endpoint, findings: openFindings(endpoint.findings).map(shortFinding) } });
+    const [shown] = await withSignIns(service, [endpoint]);
+    res.json({ endpoint: { ...shown, findings: openFindings(endpoint.findings).map(shortFinding) } });
   } catch (error) {
     console.error('Get endpoint error:', error);
     res.status(500).json({ error: 'Failed to get endpoint' });

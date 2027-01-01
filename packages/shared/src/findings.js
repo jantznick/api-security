@@ -16,6 +16,7 @@ import {
   inListOfRecords, isAboutPeople, isCart, isListing, isOwnData, isSignInEndpoint, maybeForBrowsers, mayHaveOwnCheck, secretFields,
   weighFields,
 } from './evidence.js';
+import { RULES_ARRIVE_MS } from './signInRules.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Only the last 7 days count. */
@@ -102,9 +103,11 @@ function sumFields(rows) {
 /**
  * When an endpoint that always had a sign-in started to answer without one: at least 20 signed-in
  * answers, watched for a day or more with none without a sign-in, then 3 or more without.
+ * @param {Date|string|null} [rulesAt] When the customer last changed what counts as a sign-in. What was
+ *   counted before that can't be compared: a visitor cookie that no longer counts is not a lost sign-in
  * @returns {Date|null}
  */
-export function signInWentMissing(answers) {
+export function signInWentMissing(answers, rulesAt = null) {
   const open = (answers || [])
     .filter((row) => row.signIn === 'none' && row.ok > 0 && row.firstOkAt)
     .sort((a, b) => time(a.firstOkAt) - time(b.firstOkAt));
@@ -117,7 +120,7 @@ export function signInWentMissing(answers) {
 
   const since = time(open[start].firstOkAt);
   const before = answers.filter(
-    (row) => !['none', 'unsure'].includes(row.signIn) && row.ok > 0 && time(row.firstOkAt) < since,
+    (row) => !['none', 'unsure'].includes(row.signIn) && row.ok > 0 && time(row.firstOkAt) < since && !(time(row.firstOkAt) < time(rulesAt) + RULES_ARRIVE_MS),
   );
   if (before.reduce((sum, row) => sum + row.ok, 0) < 20) return null;
   const watchedFrom = Math.min(...before.map((row) => time(row.firstOkAt)));
@@ -177,7 +180,7 @@ const okAnswers = (endpoint, now) => {
  * The texts are for people: **bold**, and {date:…}, {time:…} and {day:…} with an ISO time, so that each
  * reader sees their own time zone. plainText() makes them plain.
  *
- * @param {{ method: string, pathTemplate: string, answers?: object[], fields?: object[], responseSchema?: object }} endpoint
+ * @param {{ method: string, pathTemplate: string, answers?: object[], fields?: object[], responseSchema?: object, signInRulesAt?: Date }} endpoint
  * @param {Date|number} [at] now, for tests
  * @param {object|null} [newer] the newer version of the same endpoint, see newerVersion
  * @returns {{ check: string, severity: 'high'|'medium'|'low', times: number, title: string, why: string,
@@ -194,14 +197,14 @@ export function runChecks(endpoint, at = Date.now(), newer = null) {
   const open = sum.notSignedIn;
   const found = [];
   /** Someone who got in may have shown something we don't recognize. */
-  const ownCheck = mayHaveOwnCheck(open) && !signInWentMissing(endpoint?.answers || []);
+  const ownCheck = mayHaveOwnCheck(open) && !signInWentMissing(endpoint?.answers || [], endpoint?.signInRulesAt);
   const add = (check, severity, times, title, why, proof, fix, kinds = []) =>
     found.push({ check, severity, times, title, why, proof, fix, kinds, alsoRefuses: ownCheck });
 
   const signIn = isSignInEndpoint(method, path);
   const given = ofKind(fields).filter((field) => field.notSignedIn > 0 && !field.ownData);
   if (!signIn || given.length) {
-    const missingSince = open.ok > 0 ? signInWentMissing(endpoint?.answers || []) : null;
+    const missingSince = open.ok > 0 ? signInWentMissing(endpoint?.answers || [], endpoint?.signInRulesAt) : null;
     const quiet = signIn || isCart(path) || hasWord(path, OPEN_WRITES) || (method === 'POST' && hasWord(path, OPEN_FORMS));
     const changes = !quiet && WRITES.includes(method) && open.ok >= 3;
     const signInFix = 'Ask for sign-in before this endpoint runs. Use the same check as your other endpoints.';

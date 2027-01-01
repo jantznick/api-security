@@ -55,6 +55,7 @@ export function serializeService(service, membership) {
     organizationId: service.project?.organizationId,
     endpointLimit: service.endpointLimit,
     framework: service.framework ?? null,
+    signInRules: service.signInRules ?? { off: [], names: [] },
     /** So a page leaves out what would be refused. */
     can: {
       manage: membershipHasPermission(membership, 'service.manage'),

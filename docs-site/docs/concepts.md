@@ -44,6 +44,34 @@ A finding is a problem we saw in a real answer, with how often. It is the first 
 
 "No findings" doesn't mean secure. We can't see endpoints that nobody calls, whether one customer can read another's data, or attacks.
 
+## How your users sign in
+
+We can only say "without sign-in" when we know what a sign-in looks like in your app. We know these by ourselves:
+
+| Kind | What we look for |
+|---|---|
+| Bearer token | `Authorization: Bearer …` |
+| Basic | `Authorization: Basic …` |
+| API key | Headers such as `X-API-Key`, `X-Auth-Token` and `X-Access-Token`, or `api_key` and `access_token` in the address |
+| Session cookie | Cookies with `session`, `sid`, `auth`, `token`, `jwt` and the like in their name |
+
+In Express, Fastify and NestJS a user that your app puts on the request (`req.user`) counts too.
+
+When something looks like a sign-in but we don't know it, we say **unsure**. That is never a finding by itself, so it can also hide an endpoint that is really open. The page of the endpoint then says "Something looks like a sign-in, but we don't know it", with a link to name it.
+
+Under **Settings**, **How your users sign in**, people who manage the service can:
+
+- **Add a name:** a header or a cookie, by its exact name (capitals don't matter), and say that it **is a sign-in** or **is not a sign-in**. An example of the first is `X-Telegram-Init-Data`, of the second a cookie that every visitor gets. At most 50 names. Your names go before ours
+- **Switch one of our kinds off.** When we see it, we then say "unsure"
+
+What to know:
+
+- Type only the name. We never get what is in the header or cookie: your app compares the names, and we get one word, such as `bearer`, `custom` (one of your own) or `none`
+- A change reaches your app within about a minute, without a restart or a new version. If your app can't reach us, it keeps the last rules
+- Requests from before the change keep their old count. A finding that was wrong because we didn't know your sign-in stays open until at least 20 good answers over a day, or you can **Accept** it
+- We look whether a sign-in is there, not whether it is valid
+- It works with the add-ons for Node: Express, Fastify, NestJS, Next.js and the gateway proxy. The connectors for other languages don't use your names yet
+
 ## Alerts
 
 We tell you when a **new high finding** opens, or when one that was fixed comes back. A medium finding counts too when it is about social security or card numbers. Nothing else: no summaries, no "all is well".

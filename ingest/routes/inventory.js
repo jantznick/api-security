@@ -80,7 +80,7 @@ async function recordEvent(service, endpointId, type, payload) {
 async function reportMissingSignIn(service, endpoint, delta) {
   if (!(delta.answers || []).some((a) => a?.signIn === 'none' && a.ok > 0)) return;
   const answers = await prisma.endpointAnswerDay.findMany({ where: { endpointId: endpoint.id } });
-  const since = signInWentMissing(answers);
+  const since = signInWentMissing(answers, service.signInRulesAt);
   if (!since) return;
   const told = await prisma.inventoryEvent.findFirst({
     where: { endpointId: endpoint.id, type: 'auth.regressed', createdAt: { gte: since } },

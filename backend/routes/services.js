@@ -4,6 +4,7 @@
  *   /api/services/:serviceId   (old bookmarks: service UUID = old project UUID)
  */
 
+import { checkSignInRules } from '@apiglimpse/shared';
 import express from 'express';
 import { MEMBER, serializeService, serviceFor, withKeyMakers } from '../lib/access.js';
 import { generateApiKey } from '../lib/apiKeys.js';
@@ -33,7 +34,8 @@ serviceRoutes.get('/', async (req, res) => {
  * Body: {
  *   name?: string,
  *   framework?: 'express' | 'fastify' | 'nestjs' | 'next',
- *   webhookUrl?: string | null
+ *   webhookUrl?: string | null,
+ *   signInRules?: { off: string[], names: { in: 'header' | 'cookie', name: string, signIn: boolean }[] }
  * }
  */
 serviceRoutes.patch('/', async (req, res) => {
@@ -68,6 +70,12 @@ serviceRoutes.patch('/', async (req, res) => {
         return res.status(400).json({ error: normalized.error });
       }
       data.webhookUrl = normalized === undefined ? undefined : normalized.value ?? null;
+    }
+
+    if (req.body?.signInRules !== undefined) {
+      const { rules, error } = checkSignInRules(req.body.signInRules);
+      if (error) return res.status(400).json({ error });
+      Object.assign(data, { signInRules: rules, signInRulesAt: new Date() });
     }
 
     const updated = Object.keys(data).length

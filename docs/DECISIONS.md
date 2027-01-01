@@ -90,3 +90,12 @@ of someone in the team: a password sign-up proves nothing about the address, and
 
 Which plans have Slack is a setting of the plan (`Plan.slackAlerts`, on the Plans tab of `/admin`), copied to the organization
 like the other limits. Email is in every plan.
+
+## Sign-in rules travel with the answer to every message
+
+What a customer says about sign-ins (`Service.signInRules`, ticket 37) comes back in the answer to `/v1/samples`. No second
+address, no timer, and it also works on hosts where nothing runs between requests. The collector keeps a key for a minute, so a
+change needs about that long. Until an app has its first rules every caller is "unsure": a restart must not make a false alarm.
+
+After a change, the kinds on the endpoint pages are counted afresh, and signed-in answers from before it don't count as proof that
+a sign-in went missing. Otherwise marking a visitor cookie as "not a sign-in" would itself look like a lost sign-in.

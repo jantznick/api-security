@@ -7,6 +7,7 @@ import Button from '../components/Button';
 import Card from '../components/Card';
 import EmptyState from '../components/EmptyState';
 import FormField, { inputClassName } from '../components/FormField';
+import SignInSettings from '../components/SignInSettings';
 import ServiceLayout from '../components/ServiceLayout';
 import { useConfirm } from '../context/ConfirmContext';
 import { copyText } from '../components/CodeBlock';
@@ -311,6 +312,8 @@ export default function ProjectSettings() {
           <Button variant="secondary">Show the steps</Button>
         </Link>
       </Card>
+
+      <SignInSettings service={service} onSaved={setService} />
 
       <AlertSettings serviceId={serviceId} />
 
