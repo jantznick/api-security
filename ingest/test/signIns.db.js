@@ -66,6 +66,11 @@ async function kinds(path, expected) {
   }
 }
 const findings = (path) => prisma.finding.findMany({ where: { endpoint: { serviceId: service.id, pathTemplate: path } } });
+/** Findings are written right after the counts. */
+async function finding(path) {
+  for (let i = 0; i < 100 && !(await findings(path)).length; i += 1) await new Promise((done) => setTimeout(done, 50));
+  return findings(path);
+}
 
 const TELEGRAM = { 'x-telegram-init-data': 'query_id=s3cr3t&user=jane&hash=s3cr3t' };
 const VISITOR = { cookie: 'visitor_session_id=s3cr3t' };
@@ -82,8 +87,8 @@ it('one rule takes an app from "unsure" to signed in, and shows what a visitor c
   await appRuns(calls);
   await kinds('/api/profile', { custom: 1, unsure: 1 });
   await kinds('/api/customers', { none: 3, unsure: 3 });
+  assert.deepEqual((await finding('/api/customers')).map((f) => [f.check, f.status]), [['data_without_sign_in', 'open']]);
   assert.equal((await findings('/api/profile')).length, 0);
-  assert.deepEqual((await findings('/api/customers')).map((f) => [f.check, f.status]), [['data_without_sign_in', 'open']]);
 
   assert.ok(sent.length >= 4);
   for (const body of sent) for (const value of ['s3cr3t', 'jane', 'query_id']) assert.ok(!body.includes(value), `${value} was sent`);
