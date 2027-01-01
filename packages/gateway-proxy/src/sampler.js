@@ -1,4 +1,4 @@
-import { MAX_JSON_BYTES, createSample, createSender, observeSignIn, readJson, resolveSettings } from '@apiglimpse/shared';
+import { MAX_JSON_BYTES, createSample, createSender, readJson, resolveSettings } from '@apiglimpse/shared';
 
 export const DEFAULTS = {
   /** Max bytes buffered for JSON request/response body shaping. */
@@ -23,15 +23,14 @@ export function createSampler(options = {}) {
   /** url: the address with its query. Only read here for the kind of sign-in, never sent. */
   function enqueue({ url, ...sampleFields }) {
     try {
-      if (!wants()) return;
+      if (!wants()) return undefined;
 
-      add(createSample({
-        ...sampleFields,
-        authObserved: sampleFields.authObserved ?? observeSignIn({ headers: sampleFields.requestHeaders, url }),
-      }));
+      const sample = createSample(sampleFields);
+      return add(sample, sampleFields.authObserved ? undefined : { headers: sampleFields.requestHeaders, url });
     } catch {
       /* fail-open */
     }
+    return undefined;
   }
 
   return {

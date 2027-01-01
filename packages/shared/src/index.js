@@ -27,6 +27,8 @@ export { UNMATCHED, cleanPath, routeTemplate, pathToSend } from './paths.js';
 
 export { SIGN_IN_WORDS, observeSignIn } from './signIn.js';
 
+export { RULES_ARRIVE_MS, checkSignInRules } from './signInRules.js';
+
 export { createSample, createEnvelope, validateEnvelope } from './envelope.js';
 
 export {

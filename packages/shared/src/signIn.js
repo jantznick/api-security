@@ -1,3 +1,5 @@
+import { readSignInRules } from './signInRules.js';
+
 /**
  * How the caller of one request signed in, as one word. Only the word is ever sent.
  * The same rules exist in every connector; fixtures/sign-in.json keeps them the same.
@@ -8,9 +10,10 @@
  *   api_key  a known API key header, or a key in the web address
  *   cookie   a cookie whose name looks like a session
  *   user     the app itself says there is a user (req.user)
+ *   custom   a header or cookie that the customer named as a sign-in, see signInRules.js
  *   unsure   something is there that we don't know. Never the basis of a finding
  */
-export const SIGN_IN_WORDS = Object.freeze(['none', 'bearer', 'basic', 'cookie', 'api_key', 'user', 'unsure']);
+export const SIGN_IN_WORDS = Object.freeze(['none', 'bearer', 'basic', 'cookie', 'api_key', 'user', 'custom', 'unsure']);
 
 const has = (text, parts) => parts.some((part) => text.includes(part));
 
@@ -50,21 +53,27 @@ const VISITOR_COOKIE = ['anon', 'guest', 'visitor'];
 /** An id of a visit, a device or an ad click. "user_id" could be a sign-in, "assessment_id" is not. */
 const isPlainId = (name) => /[._-]id$/.test(name) && !/user|account|acct|member|customer|client|login|emp|person|uid/.test(name);
 
+const NO_RULES = readSignInRules();
+
 const isValue = (text) => text !== '' && !NO_VALUE.includes(text.toLowerCase().split(/\s+/)[0]);
 /** An author is not a sign-in, and "unauth" says there is none. "authorized" stays. */
 const withoutAuthor = (name) => name.replaceAll('authoriz', 'authz').replaceAll('author', '').replaceAll('unauth', '');
 
-function cookieWord(header) {
+function cookieWord(header, rules) {
   let word = 'none';
   for (const pair of header.split(';')) {
     const at = pair.indexOf('=');
-    const name = withoutAuthor(pair.slice(0, at).trim().toLowerCase().replace(/^__(host|secure)-/, ''));
-    if (at < 1 || !name || !isValue(pair.slice(at + 1).trim())) continue;
+    if (at < 1 || !isValue(pair.slice(at + 1).trim())) continue;
+    const fullName = pair.slice(0, at).trim().toLowerCase();
+    const said = rules.names.get(`cookie ${fullName}`);
+    if (said) return 'custom';
+    const name = withoutAuthor(fullName.replace(/^__(host|secure)-/, ''));
+    if (said === false || word === 'cookie' || !name) continue;
     if (has(name, NOT_A_SIGN_IN) || EVERYDAY_COOKIES.some((start) => name.startsWith(start))) continue;
     const session = has(name, SESSION_COOKIE) || /(^|[._-])(sess|sid$)/.test(name);
-    if (session && !has(name, VISITOR_COOKIE)) return 'cookie';
+    if (session && !has(name, VISITOR_COOKIE) && !rules.off.has('cookie')) word = 'cookie';
     // Names that start with _ belong to analytics and ads.
-    if (session || !(name.startsWith('_') || isPlainId(name))) word = 'unsure';
+    else if (session || !(name.startsWith('_') || isPlainId(name))) word = 'unsure';
   }
   return word;
 }
@@ -113,9 +122,10 @@ function maybeValue(name, value) {
 /**
  * @param {{ headers?: Record<string, unknown>, url?: string, user?: unknown }} request
  *   url: the address with its query; user: whatever the app put on the request, if anything
+ * @param {ReturnType<typeof readSignInRules>} [rules] what the customer says; goes before our own rules
  * @returns {string} one of SIGN_IN_WORDS
  */
-export function observeSignIn({ headers = {}, url = '', user } = {}) {
+export function observeSignIn({ headers = {}, url = '', user } = {}, rules = NO_RULES) {
   try {
     const sent = {};
     for (const [name, value] of Object.entries(headers || {})) {
@@ -125,16 +135,28 @@ export function observeSignIn({ headers = {}, url = '', user } = {}) {
 
     const [scheme, credentials] = (sent.authorization || '').toLowerCase().split(/\s+/);
     if (credentials && !isValue(credentials)) delete sent.authorization;
-    else if (credentials) {
-      if (scheme === 'bearer' || scheme === 'basic') return scheme;
-      if (API_KEY_SCHEMES.includes(scheme)) return 'api_key';
+    for (const [rule, signIn] of rules.names) {
+      const [place, name] = rule.split(' ');
+      if (place !== 'header' || !sent[name]) continue;
+      if (signIn) return 'custom';
+      delete sent[name];
     }
-    if (API_KEY_HEADERS.some((name) => sent[name])) return 'api_key';
+    const cookie = cookieWord(sent.cookie || '', rules);
+    if (cookie === 'custom') return 'custom';
+
+    const on = (kind) => !rules.off.has(kind);
+    if (sent.authorization && credentials) {
+      if ((scheme === 'bearer' || scheme === 'basic') && on(scheme)) return scheme;
+      if (API_KEY_SCHEMES.includes(scheme) && on('api_key')) return 'api_key';
+    }
+    if (API_KEY_HEADERS.some((name) => sent[name]) && on('api_key')) return 'api_key';
 
     const at = String(url || '').indexOf('?');
-    const query = at < 0 ? 'none' : queryWord(String(url).slice(at + 1).split('#')[0]);
-    if (query === 'api_key') return 'api_key';
-    const cookie = cookieWord(sent.cookie || '');
+    let query = at < 0 ? 'none' : queryWord(String(url).slice(at + 1).split('#')[0]);
+    if (query === 'api_key') {
+      if (on('api_key')) return 'api_key';
+      query = 'unsure';
+    }
     if (cookie === 'cookie') return 'cookie';
     const known = userWord(user);
     if (known === 'user') return 'user';

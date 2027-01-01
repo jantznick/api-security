@@ -1,5 +1,7 @@
 import { resolveConnection } from './connection.js';
 import { createEnvelope } from './envelope.js';
+import { observeSignIn } from './signIn.js';
+import { readSignInRules } from './signInRules.js';
 
 const DEFAULTS = {
   sampleRate: 1,
@@ -61,6 +63,9 @@ function hostOf(url) {
  * throws, never makes the app wait. What doesn't fit is counted, and the count goes along as `lost`.
  * The first message can be empty: a hello, so the dashboard can say "connected" before any request.
  *
+ * Every answer brings what the customer says about sign-ins (signInRules.js). The last rules stay when we
+ * can't be reached. Before the first ones are there nobody is called signed in or not: that is "unsure".
+ *
  * @param {ReturnType<typeof resolveSettings>} cfg
  */
 export function createSender(cfg) {
@@ -81,6 +86,9 @@ export function createSender(cfg) {
   let wake = null;
   /** Someone waits for flush(): only then may a timer keep the app running. */
   let awaited = false;
+  /** @type {ReturnType<typeof readSignInRules> | null} */
+  let rules = null;
+  let waiting = 0;
   /** @type {Promise<void> | null} */
   let running = null;
 
@@ -121,10 +129,20 @@ export function createSender(cfg) {
     return buffer.splice(0, count);
   }
 
+  /** A collector that says nothing about rules has none. A broken answer changes nothing. */
+  function learn(text) {
+    try {
+      rules = readSignInRules(JSON.parse(text).signInRules);
+    } catch {
+      /* the next answer has them too */
+    }
+  }
+
   async function send(batch) {
     const lostBefore = lost;
     let status;
     let retryAfter;
+    let text = '';
     try {
       const envelope = createEnvelope({ apiKey: cfg.apiKey, samples: batch, lost });
       const res = await fetch(`${cfg.agentUrl}/v1/samples`, {
@@ -135,7 +153,7 @@ export function createSender(cfg) {
       });
       status = res.status;
       retryAfter = res.headers.get('retry-after');
-      await res.arrayBuffer(); // frees the connection
+      text = await res.text(); // also frees the connection
     } catch {
       if (!status) return failed(batch.length);
     }
@@ -157,6 +175,7 @@ export function createSender(cfg) {
     } else if (status < 300) {
       lost -= lostBefore;
       say('API Glimpse: connected.', console.log);
+      learn(text);
     } else {
       lost += batch.length;
     }
@@ -178,7 +197,10 @@ export function createSender(cfg) {
         tooManyAt = Date.now();
       }
       nextAt = Date.now() + gap;
+      const first = !rules;
       await send(takeBatch());
+      // What waited for the first rules doesn't wait another second.
+      if (first && rules && (waiting || awaited)) nextAt = 0;
     } while (buffer.length && !paused());
     running = null;
     awaited = false;
@@ -191,13 +213,27 @@ export function createSender(cfg) {
     return running;
   }
 
-  /** Resolves when all that waited was sent, or can't be sent now. */
-  function flush() {
+  function sendNow() {
     const done = sendSoon();
     awaited = Boolean(running);
     timer?.ref?.();
     return done;
   }
+
+  /** Resolves when all that waited was sent, or can't be sent now. Also what waited for the first rules. */
+  const flush = () => (rules ? sendNow() : sendNow().then(sendNow));
+
+  function put(sample) {
+    if (refused) return;
+    if (buffer.length >= cfg.maxBufferSize) {
+      buffer.shift();
+      lost += 1;
+    }
+    buffer.push(sample);
+    if (buffer.length >= cfg.maxBatchSize) sendSoon();
+  }
+
+  const placed = (sample, request) => ({ ...sample, authObserved: rules ? observeSignIn(request, rules) : 'unsure' });
 
   return {
     buffer,
@@ -206,14 +242,22 @@ export function createSender(cfg) {
     /** Is this one of the requests to look at? */
     wants: () => cfg.enabled && !refused && (cfg.sampleRate >= 1 || Math.random() < cfg.sampleRate),
 
-    add(sample) {
-      if (refused) return;
-      if (buffer.length >= cfg.maxBufferSize) {
-        buffer.shift();
-        lost += 1;
+    /**
+     * @param {object} sample
+     * @param {{ headers?: object, url?: string, user?: unknown }} [request] to see how the caller signed in.
+     *   Only looked at here, never sent
+     * @returns {Promise<void> | undefined} only when the rules have to come first
+     */
+    add(sample, request) {
+      if (!request) return put(sample);
+      if (!rules && !refused && !paused() && waiting < cfg.maxBufferSize) {
+        waiting += 1;
+        return sendSoon().then(() => {
+          waiting -= 1;
+          put(placed(sample, request));
+        });
       }
-      buffer.push(sample);
-      if (buffer.length >= cfg.maxBatchSize) sendSoon();
+      return put(placed(sample, request));
     },
 
     start() {

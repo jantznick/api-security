@@ -7,6 +7,7 @@ import EmptyState from '../components/EmptyState';
 import SchemaTree from '../components/SchemaTree';
 import ServiceLayout from '../components/ServiceLayout';
 import Severity from '../components/Severity';
+import { signInWords } from '../lib/signIns';
 import { timeWords } from '../lib/when';
 
 const isGraphQL = (path) => /\/graphql\/?$/i.test(path);
@@ -102,8 +103,15 @@ export default function EndpointDetail() {
           <Card className="mt-8 p-5">
             <div className="grid gap-6 sm:grid-cols-3">
               <MetaBlock label="Answers went to">
-                {(Array.isArray(endpoint.authModes) ? endpoint.authModes : []).join(', ') ||
-                  'No successful answer yet'}
+                {signInWords(endpoint.authModes) || 'No successful answer yet'}
+                {endpoint.unknownSignIn ? (
+                  <p className="mt-1 text-ink-600">
+                    Something looks like a sign-in, but we don’t know it.{' '}
+                    <Link to={`${basePath}/settings#sign-in`} className="font-medium text-signal-700 hover:text-signal-800">
+                      Name it here
+                    </Link>
+                  </p>
+                ) : null}
               </MetaBlock>
               <MetaBlock label="Status codes">
                 <span className="font-mono">

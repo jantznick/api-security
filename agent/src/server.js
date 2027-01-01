@@ -175,7 +175,8 @@ app.post('/v1/samples', async (req, res) => {
   // Every app that starts says hello once, so this is not one write per message.
   const { lost } = req.body;
   const hello = req.body.samples.length === 0;
-  res.status(202).json({ accepted: req.body.samples.length });
+  // The rules go along with every answer: no extra call, and a change is there within a minute (the key cache).
+  res.status(202).json({ accepted: req.body.samples.length, ...(identity.signInRules ? { signInRules: identity.signInRules } : {}) });
 
   setImmediate(() => {
     try {

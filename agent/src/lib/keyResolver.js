@@ -73,6 +73,7 @@ export function createKeyResolver({ ingestUrl, ttlMs = DEFAULT_TTL_MS, fetchImpl
       projectId: serviceId,
       projectName: identity.serviceName || identity.projectName,
       apiKeyId: identity.apiKeyId,
+      signInRules: identity.signInRules ?? null,
       apiKey,
     };
     cache.set(apiKey, { expiresAt: Date.now() + ttlMs, value });

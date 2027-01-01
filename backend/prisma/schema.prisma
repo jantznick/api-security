@@ -328,6 +328,9 @@ model Service {
   protectVersion Int      @default(1)
   /// express | fastify | nestjs | next, as picked on "Connect your app"
   framework      String?
+  /// What the customer says counts as a sign-in: { off, names }, see packages/shared/src/signInRules.js. null: only ours
+  signInRules    Json?
+  signInRulesAt  DateTime?
   /// The connector said hello for the first time
   helloAt        DateTime?
   /// First and last request that was one of the app's endpoints; lastRequestAt also counts others
@@ -412,7 +415,7 @@ model EndpointAnswerDay {
   endpointId    String
   endpoint      Endpoint  @relation(fields: [endpointId], references: [id], onDelete: Cascade)
   day           DateTime  @db.Date
-  /// none | bearer | basic | cookie | api_key | user | unsure
+  /// none | bearer | basic | cookie | api_key | user | custom | unsure
   signIn        String
   /// 2xx
   ok            Int       @default(0)

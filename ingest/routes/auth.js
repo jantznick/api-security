@@ -15,6 +15,7 @@ router.get('/introspect', requireApiKey, (req, res) => {
     projectId: service.id,
     projectName: service.name,
     apiKeyId: req.apiKeyId,
+    signInRules: service.signInRules ?? null,
   });
 });
 

@@ -170,3 +170,37 @@ it('"Something else?" is only a total', async () => {
   assert.equal((await call('POST', '/projects/uses', { language: 'my secret' })).status, 400);
   assert.equal((await totalsSince(today))['uses:python'], before + 1);
 });
+
+it('how users sign in: saved per service, checked, and the endpoint pages count afresh', async () => {
+  const { call } = await signUp('signs');
+  const { projectId, serviceId } = await call('POST', '/projects/start', {});
+  const path = `/projects/${projectId}/services/${serviceId}`;
+  assert.deepEqual((await call('GET', path)).service.signInRules, { off: [], names: [] });
+
+  const hour = 3_600_000;
+  const before = new Date(Date.now() - hour);
+  const endpoint = await prisma.endpoint.create({ data: { serviceId, method: 'GET', pathTemplate: '/api/me', authModes: ['unsure'] } });
+  const signIn = (word, at) => prisma.endpointAnswerDay.create({ data: { endpointId: endpoint.id, day: today, signIn: word, ok: 1, firstOkAt: at, lastOkAt: at } });
+  await signIn('unsure', before);
+  const shown = async () => {
+    const one = (await call('GET', `/inventory/${serviceId}/endpoints/${endpoint.id}`)).endpoint;
+    const [listed] = (await call('GET', `/inventory/${serviceId}/endpoints`)).endpoints;
+    assert.deepEqual(listed.authModes, one.authModes);
+    return [one.authModes, one.unknownSignIn];
+  };
+  assert.deepEqual(await shown(), [['unsure'], true]);
+
+  const signInRules = { off: ['basic'], names: [{ in: 'header', name: 'X-Telegram-Init-Data', signIn: true }] };
+  assert.deepEqual((await call('PATCH', path, { signInRules })).service.signInRules, signInRules);
+  const wrong = await call('PATCH', path, { signInRules: { names: [{ in: 'header', name: 'X-Staff: jo', signIn: true }] } });
+  assert.deepEqual([wrong.status, /not the value/.test(wrong.error)], [400, true]);
+  assert.deepEqual((await call('GET', path)).service.signInRules, signInRules);
+  assert.deepEqual(await shown(), [['unsure'], true], 'nobody called it since');
+
+  await prisma.service.update({ where: { id: serviceId }, data: { signInRulesAt: new Date(Date.now() - hour / 2) } });
+  await signIn('custom', new Date());
+  assert.deepEqual(await shown(), [['custom'], false]);
+
+  const stranger = await signUp('stranger');
+  assert.equal((await stranger.call('PATCH', path, { signInRules })).status, 404);
+});

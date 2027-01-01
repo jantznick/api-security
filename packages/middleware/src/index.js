@@ -1,4 +1,4 @@
-import { createSample, createSender, observeSignIn, readJson, resolveCallerHints, resolveSettings } from '@apiglimpse/shared';
+import { createSample, createSender, readJson, resolveCallerHints, resolveSettings } from '@apiglimpse/shared';
 import { routeOf } from './route.js';
 
 function isJsonContentType(res) {
@@ -111,9 +111,8 @@ export function apiSensor(options = {}) {
             responseBodyCaptured,
             responseBodyPartly,
             caller,
-            authObserved: observeSignIn({ headers: req.headers, url: req.originalUrl || req.url, user: req.user }),
           });
-          sender.add(sample);
+          sender.add(sample, { headers: req.headers, url: req.originalUrl || req.url, user: req.user });
         } catch {
           /* fail-open */
         }

@@ -1,4 +1,4 @@
-import { MAX_JSON_BYTES, cleanPath, createSample, createSender, observeSignIn, readJson, resolveCallerHints, resolveSettings } from '@apiglimpse/shared';
+import { MAX_JSON_BYTES, cleanPath, createSample, createSender, readJson, resolveCallerHints, resolveSettings } from '@apiglimpse/shared';
 
 const DEFAULTS = {
   /**
@@ -298,9 +298,8 @@ export function createApiSensor(options = {}) {
           headers: reqHeaders,
           callers: cfg.callers,
         }),
-        authObserved: observeSignIn({ headers: reqHeaders, url: request?.url }),
       });
-      add(sample);
+      await add(sample, { headers: reqHeaders, url: request?.url });
     } catch {
       /* fail-open */
     }

@@ -366,3 +366,14 @@ it('knows where people sign in', () => {
   assert.ok(!isSignInEndpoint('DELETE', '/api/auth/users/{id}'));
   assert.ok(!isSignInEndpoint('DELETE', '/api/auth/keys'));
 });
+
+it('a visitor cookie that no longer counts as a sign-in is not a lost sign-in', () => {
+  const at = (hours) => new Date(Date.UTC(2027, 0, 10) + hours * 3_600_000);
+  const answers = [
+    { day: at(0), signIn: 'cookie', ok: 50, firstOkAt: at(1), lastOkAt: at(40) },
+    { day: at(48), signIn: 'none', ok: 9, firstOkAt: at(49), lastOkAt: at(50) },
+  ];
+  assert.ok(signInWentMissing(answers), 'without a change of the rules it is one');
+  assert.equal(signInWentMissing(answers, at(48)), null);
+  assert.ok(signInWentMissing(answers, at(-100)), 'a change from before all this says nothing');
+});

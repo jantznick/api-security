@@ -11,6 +11,8 @@ let lost;
 let retryAfter;
 let lines;
 let answer;
+/** What the collector says in its answer. undefined: nothing that can be read */
+let reply;
 const realFetch = globalThis.fetch;
 
 /** A fresh copy each time: the lines are said once per process. */
@@ -38,6 +40,7 @@ beforeEach(() => {
   retryAfter = undefined;
   lines = [];
   answer = () => 202;
+  reply = {};
   globalThis.fetch = async (_url, init) => {
     const body = JSON.parse(init.body);
     const { samples } = body;
@@ -45,7 +48,7 @@ beforeEach(() => {
     lost.push(body.lost ?? 0);
     const status = answer(samples);
     if (!status) throw new Error('no network');
-    return new Response('{}', { status, headers: retryAfter ? { 'retry-after': retryAfter } : {} });
+    return new Response(reply ? JSON.stringify(reply) : '<html>', { status, headers: retryAfter ? { 'retry-after': retryAfter } : {} });
   };
   mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'] });
   for (const kind of ['log', 'warn']) mock.method(console, kind, (line) => void lines.push(line));
@@ -215,4 +218,61 @@ it('an app that closes sends what waits at once', async () => {
 it('a share of the requests, and all of them when the setting is not a number', async () => {
   assert.equal((await sender({ sampleRate: 0 })).wants(), false);
   assert.equal((await sender({ sampleRate: 'all' })).wants(), true);
+});
+
+const STAFF = { off: [], names: [{ in: 'header', name: 'X-Staff', signIn: true }] };
+const jo = { headers: { 'x-staff': 'jo' } };
+const words = () => messages.flat().map((sample) => sample.authObserved);
+
+it('the first request waits for the rules, and for nothing else', async () => {
+  reply = { signInRules: STAFF };
+  const { add } = await sender({ maxBatchSize: 1 });
+  add({}, jo);
+  await seconds(0);
+  await settle();
+  assert.deepEqual([messages.length, words()], [2, ['custom']], 'a hello, and right after it the request');
+});
+
+it('a change of the rules is there with the next answer', async () => {
+  const { add } = await sender();
+  await seconds(1);
+  add({}, jo);
+  await seconds(1);
+  reply = { signInRules: STAFF };
+  add({}, jo);
+  await seconds(1);
+  add({}, jo);
+  await seconds(1);
+  assert.deepEqual(words(), ['none', 'none', 'custom']);
+});
+
+it('keeps the last rules while we cannot be reached, and after an answer that makes no sense', async () => {
+  reply = { signInRules: STAFF };
+  const { add } = await sender();
+  await seconds(1);
+  answer = () => 0;
+  add({}, jo);
+  await seconds(60);
+  answer = () => 202;
+  reply = undefined;
+  add({}, jo);
+  await seconds(20);
+  add({}, jo);
+  await seconds(2);
+  assert.deepEqual([...new Set(words())], ['custom']);
+});
+
+it('without any rules yet nobody is called signed in or not', async () => {
+  answer = () => 0;
+  const { add, flush } = await sender();
+  const added = add({}, jo);
+  await seconds(1);
+  await added;
+  answer = () => 202;
+  reply = { signInRules: STAFF };
+  await seconds(20);
+  add({}, jo);
+  await seconds(2);
+  await flush();
+  assert.deepEqual(words().slice(-2), ['unsure', 'custom']);
 });
