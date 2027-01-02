@@ -246,6 +246,32 @@ it('a change of the rules is there with the next answer', async () => {
   assert.deepEqual(words(), ['none', 'none', 'custom']);
 });
 
+it('a quiet app asks for the rules before it judges a request, and is silent until then', async () => {
+  const { add, flush } = await sender();
+  await seconds(120);
+  assert.equal(messages.length, 1);
+  reply = { signInRules: STAFF };
+  add({}, jo);
+  add({}, jo);
+  await flush();
+  assert.deepEqual([messages.map((m) => m.length), words()], [[0, 0, 2], ['custom', 'custom']]);
+  add({}, jo);
+  await seconds(1);
+  assert.equal(messages.length, 4, 'fresh rules are not asked for again');
+});
+
+it('a quiet app that cannot reach us judges by the last rules, and loses no request', async () => {
+  reply = { signInRules: STAFF };
+  const { add } = await sender();
+  await seconds(60);
+  answer = () => 0;
+  add({}, jo);
+  await seconds(0);
+  answer = () => 202;
+  await seconds(3);
+  assert.deepEqual(words(), ['custom']);
+});
+
 it('keeps the last rules while we cannot be reached, and after an answer that makes no sense', async () => {
   reply = { signInRules: STAFF };
   const { add } = await sender();

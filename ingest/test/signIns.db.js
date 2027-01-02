@@ -3,10 +3,10 @@
  * (throwaway) database. What the app sends is read on the way, to see that no value is in it.
  * Run: DATABASE_URL=... npm run test:db   (after prisma migrate deploy)
  */
-import { after, before, it } from 'node:test';
+import { after, before, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { createSample, createSender, resolveSettings } from '@apiglimpse/shared';
+import { RULES_ARRIVE_MS, createSample, createSender, resolveSettings } from '@apiglimpse/shared';
 
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is needed (an empty test database)');
 
@@ -44,17 +44,23 @@ after(async () => {
   await prisma.$disconnect();
 });
 
-/** The app starts, answers these calls and stops. A new key each time, because the collector remembers one for a minute. */
-async function appRuns(calls) {
+async function appStarts() {
   const key = `ask_${crypto.randomBytes(24).toString('hex')}`;
   await prisma.apiKey.create({ data: { serviceId: service.id, keyHash: hash(key), keyPrefix: 'ask_' } });
-  const sender = createSender(resolveSettings({ apiKey: key, agentUrl: `http://127.0.0.1:${collector.address().port}` }));
+  return createSender(resolveSettings({ apiKey: key, agentUrl: `http://127.0.0.1:${collector.address().port}` }));
+}
+function answers(sender, calls) {
   for (const [path, headers] of calls) {
     sender.add(createSample({
       method: 'GET', route: path, path, statusCode: 200, requestHeaders: headers,
       responseHeaders: { 'content-type': 'application/json' }, responseBody: { email: 'jane@example.com' }, responseBodyCaptured: true,
     }), { headers, url: path });
   }
+}
+/** The app starts, answers these calls and stops. A new key each time, because the collector remembers one for a minute. */
+async function appRuns(calls) {
+  const sender = await appStarts();
+  answers(sender, calls);
   await sender.stop();
 }
 async function kinds(path, expected) {
@@ -92,4 +98,36 @@ it('one rule takes an app from "unsure" to signed in, and shows what a visitor c
 
   assert.ok(sent.length >= 4);
   for (const body of sent) for (const value of ['s3cr3t', 'jane', 'query_id']) assert.ok(!body.includes(value), `${value} was sent`);
+});
+
+it('an app that keeps running and hears nothing in between is right on the first call after a rule', async () => {
+  const calls = [['/api/quiet/profile', TELEGRAM], ['/api/quiet/customers', VISITOR]];
+  const sender = await appStarts();
+  sender.start();
+  answers(sender, calls);
+  await sender.flush();
+  await kinds('/api/quiet/profile', { unsure: 1 });
+  await kinds('/api/quiet/customers', { unsure: 1 });
+
+  const names = [{ in: 'header', name: 'X-Telegram-Init-Data', signIn: true }, { in: 'cookie', name: 'visitor_session_id', signIn: false }];
+  const changed = Date.now();
+  await prisma.service.update({ where: { id: service.id }, data: { signInRules: { off: [], names }, signInRulesAt: new Date(changed) } });
+  const before = sent.length;
+  mock.timers.enable({ apis: ['Date'], now: changed + RULES_ARRIVE_MS + 1000 }); // two minutes without a call
+  try {
+    answers(sender, calls);
+    await sender.flush();
+    await kinds('/api/quiet/profile', { custom: 1, unsure: 1 });
+    await kinds('/api/quiet/customers', { none: 1, unsure: 1 });
+    assert.deepEqual((await finding('/api/quiet/customers')).map((f) => [f.check, f.status]), [['data_without_sign_in', 'open']]);
+    // The endpoint page shows only what was counted from RULES_ARRIVE_MS after the change.
+    const shown = await prisma.endpointAnswerDay.findMany({
+      where: { endpoint: { serviceId: service.id, pathTemplate: '/api/quiet/profile' }, lastOkAt: { gt: new Date(changed + RULES_ARRIVE_MS) } },
+    });
+    assert.deepEqual(shown.map((row) => row.signIn), ['custom']);
+  } finally {
+    mock.timers.reset();
+    await sender.stop();
+  }
+  for (const body of sent.slice(before)) assert.ok(!body.includes('s3cr3t'), 'a value was sent');
 });
