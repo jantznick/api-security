@@ -95,7 +95,9 @@ like the other limits. Email is in every plan.
 
 What a customer says about sign-ins (`Service.signInRules`, ticket 37) comes back in the answer to `/v1/samples`. No second
 address, no timer, and it also works on hosts where nothing runs between requests. The collector keeps a key for a minute, so a
-change needs about that long. Until an app has its first rules every caller is "unsure": a restart must not make a false alarm.
+change needs about that long. An app that heard nothing for 15 seconds asks again when a request comes, and judges it after the
+answer, so the first call in a quiet app is right too. Traceable's Java agent (30 seconds) and Unleash's Node SDK (15) ask on a
+timer; we don't, because some hosts stop timers between requests and a silent app would keep sending. Until an app has its first rules every caller is "unsure": a restart must not make a false alarm.
 
 After a change, the kinds on the endpoint pages are counted afresh, and signed-in answers from before it don't count as proof that
 a sign-in went missing. Otherwise marking a visitor cookie as "not a sign-in" would itself look like a lost sign-in.

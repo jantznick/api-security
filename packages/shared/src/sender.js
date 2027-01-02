@@ -22,6 +22,9 @@ const FASTER_AFTER_MS = 5 * 60_000;
 /** A refused key is tried again this often, so a mistake on our side doesn't need a restart of the app. */
 const REFUSED_PAUSE_MS = 5 * 60_000;
 
+/** A request is not judged by rules older than this: a quiet app asks for them first. */
+const RULES_FRESH_MS = 15_000;
+
 /**
  * What every Node connector can be told: options first, then the environment, then the default.
  * @param {object} options
@@ -65,6 +68,8 @@ function hostOf(url) {
  *
  * Every answer brings what the customer says about sign-ins (signInRules.js). The last rules stay when we
  * can't be reached. Before the first ones are there nobody is called signed in or not: that is "unsure".
+ * An app that heard nothing for a while asks again when a request comes, before it is judged. Not on a timer:
+ * some hosts stop those between requests.
  *
  * @param {ReturnType<typeof resolveSettings>} cfg
  */
@@ -88,10 +93,12 @@ export function createSender(cfg) {
   let awaited = false;
   /** @type {ReturnType<typeof readSignInRules> | null} */
   let rules = null;
+  let rulesAt = 0;
   let waiting = 0;
   /** @type {Promise<void> | null} */
   let running = null;
 
+  const stale = () => !rules || Date.now() - rulesAt > RULES_FRESH_MS;
   const paused = () => Date.now() < pausedUntil;
   const pause = (ms) => {
     pausedUntil = Date.now() + ms;
@@ -133,6 +140,7 @@ export function createSender(cfg) {
   function learn(text) {
     try {
       rules = readSignInRules(JSON.parse(text).signInRules);
+      rulesAt = Date.now();
     } catch {
       /* the next answer has them too */
     }
@@ -197,10 +205,10 @@ export function createSender(cfg) {
         tooManyAt = Date.now();
       }
       nextAt = Date.now() + gap;
-      const first = !rules;
+      const asked = stale();
       await send(takeBatch());
-      // What waited for the first rules doesn't wait another second.
-      if (first && rules && (waiting || awaited)) nextAt = 0;
+      // What waited for the rules doesn't wait another second.
+      if (asked && !stale() && (waiting || awaited)) nextAt = 0;
     } while (buffer.length && !paused());
     running = null;
     awaited = false;
@@ -208,7 +216,7 @@ export function createSender(cfg) {
 
   function sendSoon() {
     if (running) return running;
-    if (!cfg.enabled || paused() || (greeted && !buffer.length && !lost)) return Promise.resolve();
+    if (!cfg.enabled || paused() || (greeted && !buffer.length && !lost && !(waiting && stale()))) return Promise.resolve();
     running = sendAll();
     return running;
   }
@@ -220,8 +228,8 @@ export function createSender(cfg) {
     return done;
   }
 
-  /** Resolves when all that waited was sent, or can't be sent now. Also what waited for the first rules. */
-  const flush = () => (rules ? sendNow() : sendNow().then(sendNow));
+  /** Resolves when all that waited was sent, or can't be sent now. Also what waited for the rules. */
+  const flush = () => (rules && !waiting ? sendNow() : sendNow().then(sendNow));
 
   function put(sample) {
     if (refused) return;
@@ -250,7 +258,7 @@ export function createSender(cfg) {
      */
     add(sample, request) {
       if (!request) return put(sample);
-      if (!rules && !refused && !paused() && waiting < cfg.maxBufferSize) {
+      if (stale() && !refused && !paused() && waiting < cfg.maxBufferSize) {
         waiting += 1;
         return sendSoon().then(() => {
           waiting -= 1;
