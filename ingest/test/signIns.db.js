@@ -102,6 +102,7 @@ it('one rule takes an app from "unsure" to signed in, and shows what a visitor c
 
 it('an app that keeps running and hears nothing in between is right on the first call after a rule', async () => {
   const calls = [['/api/quiet/profile', TELEGRAM], ['/api/quiet/customers', VISITOR]];
+  await prisma.service.update({ where: { id: service.id }, data: { signInRules: { off: [], names: [] }, signInRulesAt: null } });
   const sender = await appStarts();
   sender.start();
   answers(sender, calls);
